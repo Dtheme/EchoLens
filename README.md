@@ -33,10 +33,25 @@
 
 ## Screenshots
 
-<picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/screenshots/overview-mobile.webp" />
-  <img src="docs/assets/screenshots/overview.webp" width="960" alt="A bilingual conversation in EchoLens, shown in live captions, the menu bar, Quick Translate, and session history." />
-</picture>
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/live-captions-compact.webp" />
+    <img src="docs/assets/screenshots/live-captions.webp" width="750" alt="Live bilingual captions from the microphone and system audio" />
+  </picture>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/menu-bar.webp" width="252" alt="EchoLens menu bar with both audio channels active" />
+  &ensp;
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/session-detail-compact.webp" />
+    <img src="docs/assets/screenshots/session-history.webp" width="546" alt="Session history with original speech and translations" />
+  </picture>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/quick-translate.webp" width="500" alt="Quick Translate showing an English sentence and its Chinese translation" />
+</p>
 
 ## Installation
 
