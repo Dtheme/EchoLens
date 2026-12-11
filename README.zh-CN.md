@@ -49,9 +49,29 @@
   </picture>
 </p>
 
-<p align="center">
-  <img src="docs/assets/screenshots/quick-translate.webp" width="500" alt="快译窗口中的英文原句和中文译文" />
+<p>
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-translation-compact.webp" />
+    <img align="left" src="docs/assets/screenshots/document-translation.webp" width="520" alt="文档翻译中的富兰克林《自传》第九章节选，显示英文原文和中文译文" />
+  </picture>
 </p>
+
+<p align="right">
+  <img src="docs/assets/screenshots/region-translation.webp" width="284" alt="选区识图卡片中的英文原文和中文译文" />
+</p>
+
+<p align="right">
+  <img src="docs/assets/screenshots/quick-translate.webp" width="284" alt="快译窗口中的英文原句和中文译文" />
+</p>
+
+<p align="right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/brand-dark.webp" />
+    <img src="docs/assets/screenshots/brand-light.webp" width="132" alt="EchoLens" />
+  </picture>
+</p>
+
+<br clear="all" />
 
 ## 安装与构建
 

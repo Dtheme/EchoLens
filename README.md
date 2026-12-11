@@ -49,9 +49,29 @@
   </picture>
 </p>
 
-<p align="center">
-  <img src="docs/assets/screenshots/quick-translate.webp" width="500" alt="Quick Translate showing an English sentence and its Chinese translation" />
+<p>
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-translation-compact.webp" />
+    <img align="left" src="docs/assets/screenshots/document-translation.webp" width="520" alt="Document translation of an excerpt from chapter IX of Benjamin Franklin’s Autobiography, with the English text and a Chinese translation" />
+  </picture>
 </p>
+
+<p align="right">
+  <img src="docs/assets/screenshots/region-translation.webp" width="284" alt="Recognized English text from a screen selection and its Chinese translation" />
+</p>
+
+<p align="right">
+  <img src="docs/assets/screenshots/quick-translate.webp" width="284" alt="Quick Translate showing an English sentence and its Chinese translation" />
+</p>
+
+<p align="right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/brand-dark.webp" />
+    <img src="docs/assets/screenshots/brand-light.webp" width="132" alt="EchoLens" />
+  </picture>
+</p>
+
+<br clear="all" />
 
 ## Installation
 
