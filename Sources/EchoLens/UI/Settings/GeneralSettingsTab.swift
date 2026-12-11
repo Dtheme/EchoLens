@@ -1,0 +1,200 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+
+struct GeneralSettingsTab: View {
+    private struct RetentionChange {
+        let previous: TranscriptRetentionPolicy
+        let policy: TranscriptRetentionPolicy
+        let count: Int
+    }
+
+    @Environment(AppState.self) private var state
+    @Environment(\.openWindow) private var openWindow
+    @Binding var settingsSection: SettingsSection
+    @AppStorage(QuickTranslationDraftRetention.preferenceKey) private var draftRetention = QuickTranslationDraftRetention.clear
+    @AppStorage(TranscriptRetentionPolicy.preferenceKey) private var transcriptRetention = TranscriptRetentionPolicy.forever
+    @AppStorage(EchoLensUpdates.autoCheckKey) private var automaticallyCheckUpdates = false
+
+    @State private var launchAtLogin = false
+    @State private var loginStatusNote: String?
+    @State private var retentionPreviewTask: Task<Void, Never>?
+    @State private var retentionChange: RetentionChange?
+    @State private var retentionError: String?
+
+    var body: some View {
+        @Bindable var bindableState = state
+        SettingsPane {
+            SettingsGroup("启动") {
+                Toggle("登录时启动", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, newValue in
+                        updateLaunchAtLogin(enabled: newValue)
+                    }
+
+                if let loginStatusNote {
+                    Text(loginStatusNote)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            SettingsGroup("Echo快译") {
+                Toggle("自动读取剪贴板", isOn: $bindableState.quickTranslationAutoImport)
+                    .help("打开空白快译窗口时自动导入剪贴板文本或图片")
+                LabeledContent("翻译引擎") {
+                    HStack(spacing: 8) {
+                        if state.quickTranslationEngineChoice == .customAI {
+                            Button("配置接口") {
+                                state.openQuickTranslationCloudSetup()
+                                settingsSection = .translation
+                            }
+                        }
+                        EchoMenuPicker("Echo快译引擎", selection: Binding(
+                            get: { state.quickTranslationEngineChoice },
+                            set: { if !state.chooseQuickTranslationEngine($0) { settingsSection = .translation } }
+                        ), options: TranslationEngineChoice.allCases, optionTitle: \.displayName)
+                    }
+                }
+
+                LabeledContent("关闭窗口后") {
+                    EchoMenuPicker("Echo快译内容保留时长", selection: $draftRetention,
+                                   options: QuickTranslationDraftRetention.allCases) { $0.title }
+                        .onChange(of: draftRetention) { _, value in
+                            QuickTranslationController.shared.setDraftRetention(value)
+                        }
+                }
+            }
+
+            ShortcutSettings()
+
+            SettingsGroup("会话记录") {
+                Toggle("自动保存会话", isOn: $bindableState.saveTranscripts)
+                    .onChange(of: state.saveTranscripts) { _, _ in
+                        SessionController.shared.applyTranscriptSettingsChange()
+                    }
+
+                retentionControls
+
+                LabeledContent("存储位置") {
+                    Button("在访达中显示") {
+                        NSWorkspace.shared.open(TranscriptLog.directory)
+                    }
+                    .help(TranscriptLog.directory.path(percentEncoded: false))
+                }
+            }
+
+            SettingsGroup("工具与诊断") {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { toolActions }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 10) { toolActions }
+                }
+                if EchoLensUpdates.isConfigured {
+                    Toggle("自动检查更新", isOn: $automaticallyCheckUpdates)
+                    Button("检查更新…", action: EchoLensUpdates.checkForUpdates)
+                }
+            }
+        }
+        .onAppear(perform: refreshLoginStatus)
+        .onDisappear { retentionPreviewTask?.cancel() }
+        .alert("更改会话保留期限？", isPresented: Binding(
+            get: { retentionChange != nil },
+            set: { if !$0 { retentionChange = nil } }
+        ), presenting: retentionChange) { change in
+            Button("确认更改") {
+                if transcriptRetention == change.previous { transcriptRetention = change.policy }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { change in
+            Text("将设为\(change.policy.title)。目前有 \(change.count) 场会话超过期限，将移到废纸篓。")
+        }
+    }
+
+    @ViewBuilder
+    private var toolActions: some View {
+        Button("会前检查…") { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
+        Button("文档与字幕翻译…") { showWorkspaceWindow(WindowID.documentTranslation, with: openWindow) }
+    }
+
+    @ViewBuilder
+    private var retentionControls: some View {
+        LabeledContent("保留期限") {
+            EchoMenuPicker("会话保留期限", selection: Binding(
+                get: { transcriptRetention }, set: selectRetention
+            ), options: TranscriptRetentionPolicy.allCases, optionTitle: \.title)
+            .disabled(retentionPreviewTask != nil)
+        }
+        if retentionPreviewTask != nil {
+            Text("正在计算受影响的会话…").font(.caption).foregroundStyle(.secondary)
+        } else if let retentionError {
+            Text(retentionError).font(.caption).foregroundStyle(.secondary)
+        } else if transcriptRetention != .forever, let result = TranscriptLog.shared.lastRetentionResult {
+            if result.failedCount > 0 {
+                Text("已移到废纸篓 \(result.trashedCount) 场，\(result.failedCount) 场清理失败。")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let failure = result.failureMessage {
+                    Text(failure).font(.caption).foregroundStyle(.secondary)
+                }
+            } else if let failure = result.failureMessage {
+                Text(failure).font(.caption).foregroundStyle(.secondary)
+            } else if result.trashedCount > 0 {
+                Text("已将 \(result.trashedCount) 场过期会话移到废纸篓。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func selectRetention(_ policy: TranscriptRetentionPolicy) {
+        guard policy != transcriptRetention else { return }
+        retentionError = nil
+        let previous = transcriptRetention
+        guard let days = policy.days, days < (previous.days ?? .max) else {
+            transcriptRetention = policy
+            return
+        }
+
+        retentionPreviewTask = Task { @MainActor in
+            defer { retentionPreviewTask = nil }
+            do {
+                let count = try await TranscriptLog.shared.previewRetention(policy)
+                guard !Task.isCancelled, transcriptRetention == previous else { return }
+                retentionChange = RetentionChange(previous: previous, policy: policy, count: count)
+            } catch is CancellationError {
+                return
+            } catch {
+                retentionError = "无法检查会话：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func refreshLoginStatus() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = (status == .enabled || status == .requiresApproval)
+        switch status {
+        case .requiresApproval:
+            loginStatusNote = "请在「系统设置 → 通用 → 登录项」中允许 EchoLens。"
+        case .notFound:
+            loginStatusNote = "请从 EchoLens.app 运行以启用登录时启动。"
+        default:
+            loginStatusNote = nil
+        }
+    }
+
+    private func updateLaunchAtLogin(enabled: Bool) {
+        let currentStatus = SMAppService.mainApp.status
+        let currentlyEnabled = (currentStatus == .enabled || currentStatus == .requiresApproval)
+        guard enabled != currentlyEnabled else { return }
+
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            refreshLoginStatus()
+        } catch {
+            loginStatusNote = "无法设置登录时启动：\(error.localizedDescription)"
+            launchAtLogin = currentlyEnabled
+        }
+    }
+}

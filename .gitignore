@@ -1,0 +1,11 @@
+.build/
+build/
+.swiftpm/
+xcuserdata/
+.DS_Store
+.worktrees/
+
+# Unused artwork from before the project rename.
+/Assets/EchoLens-Poster.jpg
+/Assets/EchoLens-Poster.png
+/Assets/EchoLens-Preview.jpg

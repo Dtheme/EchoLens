@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 272" width="940" height="272" role="img" aria-label="EchoLens Pipeline">
+  <style>
+    .bg { fill: #FAFAFA; stroke: #E4E4E7; }
+    .panel { fill: #FFFFFF; stroke: #D4D4D8; }
+    .panel-end { fill: #18181B; stroke: #27272A; }
+    .title { fill: #18181B; }
+    .body { fill: #3F3F46; }
+    .meta { fill: #71717A; }
+    .rule { stroke: #E4E4E7; }
+    .wire { stroke: #A1A1AA; }
+    .end-title { fill: #F4F4F5; }
+    .end-body { fill: #D4D4D8; }
+    .end-rule { stroke: #27272A; }
+    .accent-dot { fill: #18181B; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0D1117; stroke: #21262D; }
+      .panel { fill: #161B22; stroke: #30363D; }
+      .panel-end { fill: #1C2128; stroke: #3D444D; }
+      .title { fill: #F0F6FC; }
+      .body { fill: #C9D1D9; }
+      .meta { fill: #8B949E; }
+      .rule { stroke: #21262D; }
+      .wire { stroke: #6E7681; }
+      .end-title { fill: #F0F6FC; }
+      .end-body { fill: #C9D1D9; }
+      .end-rule { stroke: #30363D; }
+      .accent-dot { fill: #D8FA76; }
+    }
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    }
+  </style>
+
+  <rect x="0.75" y="0.75" width="938.5" height="270.5" rx="10" class="bg" stroke-width="1"/>
+
+  <!-- Connectors -->
+  <g class="wire" stroke-width="1.25" fill="none">
+    <path d="M210 62 C232 62, 232 104, 252 104"/>
+    <path d="M210 136 C232 136, 232 104, 252 104"/>
+    <path d="M210 212 C240 212, 444 212, 476 176"/>
+    <path d="M446 118 L476 118"/>
+    <path d="M686 136 L716 136"/>
+    <path d="M247 100.5 L252.5 104 L247 107.5"/>
+    <path d="M471 114.5 L476.5 118 L471 121.5"/>
+    <path d="M711 132.5 L716.5 136 L711 139.5"/>
+  </g>
+
+  <!-- Input 1: Microphone -->
+  <rect x="22" y="24" width="188" height="68" rx="8" class="panel" stroke-width="1"/>
+  <text x="36" y="47" font-size="12.5" font-weight="600" class="title">Microphone Input</text>
+  <text x="36" y="66" font-size="11" class="meta">AVAudioEngine, 80 Hz HPF &amp; AGC</text>
+
+  <!-- Input 2: System Audio Tap -->
+  <rect x="22" y="102" width="188" height="68" rx="8" class="panel" stroke-width="1"/>
+  <text x="36" y="125" font-size="12.5" font-weight="600" class="title">Scoped Process Tap</text>
+  <text x="36" y="144" font-size="11" class="meta">Core Audio per-app isolation</text>
+
+  <!-- Input 3: Screen OCR & Documents -->
+  <rect x="22" y="180" width="188" height="68" rx="8" class="panel" stroke-width="1"/>
+  <text x="36" y="203" font-size="12.5" font-weight="600" class="title">Screen OCR &amp; Documents</text>
+  <text x="36" y="222" font-size="11" class="meta">Region Vision OCR, PDF, DOCX, SRT</text>
+
+  <!-- Stage 2: Audio DSP & Multilingual Speech -->
+  <rect x="254" y="24" width="192" height="224" rx="8" class="panel" stroke-width="1"/>
+  <text x="270" y="48" font-size="12.5" font-weight="600" class="title">Speech &amp; Signal Layer</text>
+  <line x1="270" y1="60" x2="430" y2="60" class="rule" stroke-width="1"/>
+  <text x="270" y="82" font-size="11.5" font-weight="500" class="body">EchoGuard Suppression</text>
+  <text x="270" y="99" font-size="11" class="meta">500 ms envelope, 15 ms ramp</text>
+  <text x="270" y="125" font-size="11.5" font-weight="500" class="body">Multilingual Pair Arbiter</text>
+  <text x="270" y="142" font-size="11" class="meta">Script &amp; lexical auto-detection</text>
+  <text x="270" y="168" font-size="11.5" font-weight="500" class="body">Diarization &amp; Overlap Split</text>
+  <text x="270" y="185" font-size="11" class="meta">Speaker clustering &amp; local ONNX</text>
+  <text x="270" y="211" font-size="11.5" font-weight="500" class="body">WAL Session Journal</text>
+  <text x="270" y="228" font-size="11" class="meta">Crash-safe .jsonl write-ahead log</text>
+
+  <!-- Stage 3: Translation Layer -->
+  <rect x="478" y="24" width="208" height="224" rx="8" class="panel" stroke-width="1"/>
+  <text x="494" y="48" font-size="12.5" font-weight="600" class="title">Translation Layer</text>
+  <line x1="494" y1="60" x2="670" y2="60" class="rule" stroke-width="1"/>
+  <text x="494" y="82" font-size="11.5" font-weight="500" class="body">On-Device Engine</text>
+  <text x="494" y="99" font-size="11" class="meta">Offline speech &amp; system translation</text>
+  <text x="494" y="125" font-size="11.5" font-weight="500" class="body">Streaming Audio Protocol</text>
+  <text x="494" y="142" font-size="11" class="meta">Bidirectional WebSocket audio stream</text>
+  <text x="494" y="168" font-size="11.5" font-weight="500" class="body">Streaming Text Endpoints</text>
+  <text x="494" y="185" font-size="11" class="meta">Draft preview, context &amp; glossary</text>
+  <text x="494" y="211" font-size="11.5" font-weight="500" class="body">Document AST &amp; Batch Codec</text>
+  <text x="494" y="228" font-size="11" class="meta">Concurrent batches with retry salvage</text>
+
+  <!-- Stage 4: Surfaces & Storage -->
+  <rect x="718" y="24" width="200" height="224" rx="8" class="panel-end" stroke-width="1"/>
+  <circle cx="734" cy="44" r="3" class="accent-dot"/>
+  <text x="744" y="48" font-size="12.5" font-weight="600" class="end-title">Surfaces &amp; Archives</text>
+  <line x1="732" y1="60" x2="902" y2="60" class="end-rule" stroke-width="1"/>
+  <text x="732" y="84" font-size="11.5" class="end-body">Click-through subtitle bar</text>
+  <text x="732" y="110" font-size="11.5" class="end-body">Multi-lane live danmaku</text>
+  <text x="732" y="136" font-size="11.5" class="end-body">Anchored region OCR card</text>
+  <text x="732" y="162" font-size="11.5" class="end-body">Typeset PDF, DOCX &amp; subtitles</text>
+  <text x="732" y="188" font-size="11.5" class="end-body">SQLite FTS5 full-text search</text>
+  <text x="732" y="214" font-size="11.5" class="end-body">MD, TXT, SRT, VTT &amp; ZIP export</text>
+</svg>
