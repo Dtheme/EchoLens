@@ -197,22 +197,22 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
 
 ## Development
 
-Use Xcode with the macOS 26 SDK or later and Swift 6.2 or later.
+EchoLens 0.1.0 (build 1) was built with Xcode 27.1 and the macOS 27 SDK. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
 
-Open `EchoLens.xcodeproj`, select the `EchoLens` scheme with `My Mac`, and press <kbd>⌘</kbd><kbd>R</kbd> to launch Debug or <kbd>⌘</kbd><kbd>U</kbd> to run the test suite. Both the Xcode project and `Package.swift` (`swift test`) compile directly against `Sources/EchoLens` and `Tests/EchoLensTests`.
+Open `EchoLens.xcodeproj`, select the `EchoLens` scheme and **My Mac**, then press **⌘R** to run the app or **⌘U** to run its tests. From the repository root, `swift test` runs the tests through Swift Package Manager. To run them through Xcode, use the shared scheme.
 
 ```sh
 xcodebuild -project EchoLens.xcodeproj -scheme EchoLens -destination 'platform=macOS' test
 ```
 
-`Scripts/build_app.sh` prefers a local `Apple Development` certificate when available (or an explicit `SIGN_IDENTITY` environment variable) so macOS preserves Microphone, System Audio, and Screen Recording permissions across rebuilds.
+To build a local app bundle, run `./Scripts/build_app.sh release`. It writes `build/EchoLens.app` and uses your `Apple Development` certificate when available, falling back to ad hoc signing. Set `SIGN_IDENTITY` to reuse a specific certificate across builds.
 
 <details>
-<summary><b>Release Packaging and Notarization</b></summary>
+<summary><b>Package a signed release</b></summary>
 
-<br />
+The v0.1.0 DMG is signed with Developer ID and notarized by Apple. This version uses [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) for updates.
 
-`Scripts/package_release.sh` signs the Hardened Runtime release bundle with `Developer ID Application`, packages the UDZO DMG, submits it to Apple `notarytool`, staples the notarization ticket, and generates an optional HTTPS update manifest JSON:
+To package your own release, set up a `Developer ID Application` certificate and a `notarytool` keychain profile. The example uses the version and build number from v0.1.0. Increase the build number for each new release.
 
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
@@ -221,18 +221,16 @@ ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=1 \
 ./Scripts/package_release.sh
 ```
 
-Configure the `notarytool` keychain profile before running. Artifacts are written to `build/releases/`. To enable update checks, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs and publish the generated JSON at the manifest URL.
+The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-1.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
 
 </details>
 
 <details>
-<summary><b>Verification Notes and v1.0 Roadmap</b></summary>
+<summary><b>Checking per-app audio capture</b></summary>
 
-<br />
+Choose an app under **Settings → Audio**, then open **Settings → General → Pre-Meeting Check** to see its audio level alongside the microphone level. Browser capture includes all audible tabs in the selected browser.
 
-- **Pre-Meeting Check**: Available under *Settings &gt; General* to test microphone input levels, scoped application audio levels, and sample translation. Diagnostic reports support preview, redaction, and export.
-- **Scoped Audio and Recovery**: Verify with two concurrent audio-playing processes that captions appear exclusively for the selected application, and that interrupting one input logs pause and resume markers without halting the second stream.
-- **Path to v1.0**: Ongoing work covers shared WebKit audio process attribution for Safari and extended dual-source recovery testing across native conferencing clients; see [docs/development-plan.md](docs/development-plan.md).
+With Chrome selected, the system audio meter detected Chrome while Chrome and Safari were playing. It fell silent when only Safari was playing. When Safari is the target, EchoLens reports any shared WebKit audio it cannot attribute to Safari and keeps the selected scope. The remaining Safari and conferencing-app checks are listed in the [audio verification checklist](docs/development-plan.md).
 
 </details>
 
