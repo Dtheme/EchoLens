@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0"><b>获取 v0.1.0 源代码</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>下载 macOS 版</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#安装与构建">安装与构建</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -31,7 +31,14 @@
 
 </div>
 
-<br />
+## 界面预览
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/screenshots/overview-mobile.webp" />
+  <img src="docs/assets/screenshots/overview.webp" width="960" alt="EchoLens 以实时字幕、菜单栏、快译和会话记录展示同一场中英双语对话。" />
+</picture>
+
+查看原图 · [实时字幕](docs/assets/screenshots/live-captions.webp) · [菜单栏](docs/assets/screenshots/menu-bar.webp) · [快译](docs/assets/screenshots/quick-translate.webp) · [会话记录](docs/assets/screenshots/session-history.webp)
 
 ## 安装与构建
 
@@ -40,12 +47,12 @@
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <h3>下载 v0.1.0 源代码</h3>
+      <h3>安装正式版</h3>
       <p>
-        从 <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0">v0.1.0 发布页</a> 下载 ZIP 或 tar.gz 源码包。解压后在项目目录运行 <code>./Scripts/build_app.sh release</code>，即可生成 <code>build/EchoLens.app</code>。
+        下载 <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg">EchoLens 0.1.0 安装包</a>，打开 DMG 后将 EchoLens 拖入「应用程序」。正式版已使用 Developer ID 签名，并通过 Apple 公证。
       </p>
       <p>
-        正式 DMG 将在完成 Developer ID 签名和 Apple 公证后补充至发布页。当前可直接使用本地构建的应用。打开 EchoLens 后，在菜单栏按需授予麦克风和系统音频录制权限。
+        从「应用程序」打开 EchoLens，按菜单栏提示授予麦克风和系统音频录制权限。
       </p>
     </td>
     <td width="50%" valign="top">

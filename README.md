@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0"><b>Get v0.1.0 source code</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>Download for macOS</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#installation">Installation</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -31,7 +31,14 @@
 
 </div>
 
-<br />
+## Screenshots
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/assets/screenshots/overview-mobile.webp" />
+  <img src="docs/assets/screenshots/overview.webp" width="960" alt="A bilingual conversation in EchoLens, shown in live captions, the menu bar, Quick Translate, and session history." />
+</picture>
+
+Full-size screenshots · [Live captions](docs/assets/screenshots/live-captions.webp) · [Menu bar](docs/assets/screenshots/menu-bar.webp) · [Quick Translate](docs/assets/screenshots/quick-translate.webp) · [Session history](docs/assets/screenshots/session-history.webp)
 
 ## Installation
 
@@ -40,12 +47,12 @@ EchoLens requires **macOS 26** or later. The Release build includes both Apple s
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <h3>Download the v0.1.0 source</h3>
+      <h3>Install the signed app</h3>
       <p>
-        The <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0">v0.1.0 release</a> provides the source code as a ZIP or tar.gz archive. Extract it, then run <code>./Scripts/build_app.sh release</code> from the extracted project directory. The script writes <code>build/EchoLens.app</code>.
+        Download the <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg">EchoLens 0.1.0 DMG</a>, open it, and drag EchoLens into Applications. The app is signed with Developer ID and notarized by Apple.
       </p>
       <p>
-        A Developer ID–signed DMG will be added to the release after Apple notarization. You can use the locally built app now. Open it, then use the menu bar to grant Microphone and System Audio Recording permissions when needed.
+        Open EchoLens from Applications. Use its menu bar controls to grant Microphone and System Audio Recording permissions when prompted.
       </p>
     </td>
     <td width="50%" valign="top">
