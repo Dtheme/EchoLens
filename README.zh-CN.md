@@ -197,22 +197,22 @@ cd EchoLens
 
 ## 开发与打包
 
-源码构建需要 Xcode，内含 macOS 26 或更高版本的 SDK，以及 Swift 6.2 或更高版本。
+EchoLens 0.1.0（构建号 1）使用 Xcode 27.1 和 macOS 27 SDK 构建，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
 
-打开 `EchoLens.xcodeproj`，选择 `EchoLens` scheme 和 `My Mac`，按 <kbd>⌘</kbd><kbd>R</kbd> 启动 Debug 版，按 <kbd>⌘</kbd><kbd>U</kbd> 运行单元测试。Xcode 工程目标与 `Package.swift`（支持 `swift test`）共用 `Sources/EchoLens` 源码和 `Tests/EchoLensTests` 测试目录。
+打开 `EchoLens.xcodeproj`，选择 `EchoLens` scheme 和 **My Mac**，按 **⌘R** 启动应用，按 **⌘U** 运行测试。在仓库根目录执行 `swift test` 可通过 Swift Package Manager 运行测试。也可以在命令行使用 Xcode 的共享 scheme 运行同一套测试。
 
 ```sh
 xcodebuild -project EchoLens.xcodeproj -scheme EchoLens -destination 'platform=macOS' test
 ```
 
-`Scripts/build_app.sh` 默认优先选用本机的 `Apple Development` 证书签名，也可通过 `SIGN_IDENTITY` 指定证书身份，减少重新构建后重复触发麦克风、系统音频与屏幕录制授权提示。
+执行 `./Scripts/build_app.sh release` 可生成供本机使用的 `build/EchoLens.app`。脚本优先使用本机的 `Apple Development` 证书，找不到时使用临时签名。需要在多次构建中沿用同一张证书时，可设置 `SIGN_IDENTITY`。
 
 <details>
-<summary><b>公证与发行 DMG 打包</b></summary>
+<summary><b>打包签名公证的正式版</b></summary>
 
-<br />
+v0.1.0 的 DMG 已使用 Developer ID 签名并通过 Apple 公证。此版本通过 [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) 分发更新。
 
-`Scripts/package_release.sh` 使用 `Developer ID Application` 证书启用 Hardened Runtime 签名，生成 DMG、提交 Apple `notarytool` 公证并装订票据，同时按需生成供版本检查使用的 JSON 清单：
+自行发布时，先准备 `Developer ID Application` 证书，并在钥匙串中配置 `notarytool` 公证凭据。下面的示例使用 v0.1.0 的版本号和构建号，每次发布新版时请递增构建号。
 
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
@@ -221,7 +221,16 @@ ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=1 \
 ./Scripts/package_release.sh
 ```
 
-运行前需在钥匙串中配置 `notarytool` 使用的公证资料。构建产物输出至 `build/releases/`。如需启用更新检查，请同时设置 `ECHO_LENS_UPDATE_MANIFEST_URL` 与 `ECHO_LENS_RELEASE_PAGE` 两个公开 HTTPS 地址，并将生成的 JSON 发布至清单地址。
+脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-1.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
+
+</details>
+
+<details>
+<summary><b>查看单个应用的音频电平</b></summary>
+
+在「设置 → 音频」选择目标应用，再打开「设置 → 通用 → 会前检查」，即可查看目标应用和麦克风各自的电平。选择浏览器时，采集范围包括该浏览器内所有正在播放声音的标签页。
+
+选择 Safari 时，如果无法确认共享 WebKit 音频的来源，EchoLens 会提示原因并保留所选范围。
 
 </details>
 
