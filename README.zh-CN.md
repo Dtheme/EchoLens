@@ -33,10 +33,25 @@
 
 ## 界面预览
 
-<picture>
-  <source media="(max-width: 700px)" srcset="docs/assets/screenshots/overview-mobile.webp" />
-  <img src="docs/assets/screenshots/overview.webp" width="960" alt="EchoLens 以实时字幕、菜单栏、快译和会话记录展示同一场中英双语对话。" />
-</picture>
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/live-captions-compact.webp" />
+    <img src="docs/assets/screenshots/live-captions.webp" width="750" alt="麦克风和系统音频的实时双语字幕" />
+  </picture>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/menu-bar.webp" width="252" alt="双路音频均已开启的 EchoLens 菜单栏" />
+  &ensp;
+  <picture>
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/session-detail-compact.webp" />
+    <img src="docs/assets/screenshots/session-history.webp" width="546" alt="显示双语原文和译文的会话记录" />
+  </picture>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/quick-translate.webp" width="500" alt="快译窗口中的英文原句和中文译文" />
+</p>
 
 ## 安装与构建
 
