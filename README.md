@@ -36,42 +36,18 @@
 <p align="center">
   <picture>
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/live-captions-compact.webp" />
-    <img src="docs/assets/screenshots/live-captions.webp" width="750" alt="Live bilingual captions from the microphone and system audio" />
+    <img src="docs/assets/screenshots/live-captions.webp" width="840" alt="Live bilingual captions from the microphone and system audio" />
   </picture>
 </p>
 
 <p align="center">
-  <img src="docs/assets/screenshots/menu-bar.webp" width="252" alt="EchoLens menu bar with both audio channels active" />
-  &ensp;
   <picture>
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/session-detail-compact.webp" />
-    <img src="docs/assets/screenshots/session-history.webp" width="546" alt="Session history with original speech and translations" />
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
+    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="840" alt="EchoLens shows a bilingual session, a translated excerpt from Franklin’s Autobiography, the menu bar, screen-region OCR, and Quick Translate." />
   </picture>
 </p>
-
-<p>
-  <picture>
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-translation-compact.webp" />
-    <img align="left" src="docs/assets/screenshots/document-translation.webp" width="520" alt="Document translation of an excerpt from chapter IX of Benjamin Franklin’s Autobiography, with the English text and a Chinese translation" />
-  </picture>
-</p>
-
-<p align="right">
-  <img src="docs/assets/screenshots/region-translation.webp" width="284" alt="Recognized English text from a screen selection and its Chinese translation" />
-</p>
-
-<p align="right">
-  <img src="docs/assets/screenshots/quick-translate.webp" width="284" alt="Quick Translate showing an English sentence and its Chinese translation" />
-</p>
-
-<p align="right">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/brand-dark.webp" />
-    <img src="docs/assets/screenshots/brand-light.webp" width="132" alt="EchoLens" />
-  </picture>
-</p>
-
-<br clear="all" />
 
 ## Installation
 
