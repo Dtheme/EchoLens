@@ -1,0 +1,200 @@
+import Foundation
+import Translation
+import os
+
+/// On-device translation via Apple's Translation framework.
+/// Uses `TranslationSession(installedSource:target:)` (macOS 26), caching one session per
+/// language pair. Throws `TranslatorError.languageNotInstalled` if the pair isn't downloaded.
+final class AppleTranslator: Translator {
+    let engineID = "apple"
+
+    private struct PairKey: Hashable, Sendable {
+        let from: SpeechLanguage
+        let to: SpeechLanguage
+    }
+
+    /// Serializes session lookup and translation calls for one language pair.
+    private actor SessionWorker {
+        private let from: SpeechLanguage
+        private let to: SpeechLanguage
+        private var session: TranslationSession?
+        private var lastPreview: (source: String, target: String)?
+        private var activeRequest: UUID?
+        private var waiting: [(id: UUID, isPreview: Bool, continuation: CheckedContinuation<Void, Error>)] = []
+
+        init(from: SpeechLanguage, to: SpeechLanguage) {
+            self.from = from
+            self.to = to
+        }
+
+        func translate(_ text: String, isPreview: Bool) async throws -> String {
+            let id = UUID()
+            return try await withTaskCancellationHandler {
+                try await acquire(id, isPreview: isPreview)
+                defer { finishRequest() }
+                try Task.checkCancellation()
+                if let lastPreview, lastPreview.source == text { return lastPreview.target }
+                lastPreview = nil
+                let result = try await performTranslation(text)
+                // A preview may be canceled by the matching final while the model is finishing.
+                if isPreview, !result.isEmpty, text.utf8.count <= 2_048 {
+                    lastPreview = (text, result)
+                }
+                try Task.checkCancellation()
+                return result
+            } onCancel: {
+                Task { await self.cancelRequest(id) }
+            }
+        }
+
+        // Actor reentrancy would otherwise allow overlapping calls while TranslationSession is suspended.
+        private func acquire(_ id: UUID, isPreview: Bool) async throws {
+            try Task.checkCancellation()
+            if activeRequest == nil {
+                activeRequest = id
+                return
+            }
+            try await withCheckedThrowingContinuation { continuation in
+                waiting.append((id, isPreview, continuation))
+            }
+        }
+
+        private func finishRequest() {
+            if waiting.isEmpty {
+                activeRequest = nil
+            } else {
+                let next = waiting.remove(at: waiting.firstIndex(where: { !$0.isPreview }) ?? 0)
+                activeRequest = next.id
+                next.continuation.resume()
+            }
+        }
+
+        private func cancelRequest(_ id: UUID) {
+            if let index = waiting.firstIndex(where: { $0.id == id }) {
+                waiting.remove(at: index).continuation.resume(throwing: CancellationError())
+            }
+        }
+
+        private func performTranslation(_ text: String) async throws -> String {
+            for _ in 0..<2 {
+                try Task.checkCancellation()
+                let activeSession = try await preparedSession()
+                try Task.checkCancellation()
+                do {
+                    // The Apple session can stall if canceled while a preview is in flight.
+                    let response = try await activeSession.translate(text)
+                    return response.targetText
+                } catch TranslationError.notInstalled {
+                    session = nil
+                    try Task.checkCancellation()
+                    throw TranslatorError.languageNotInstalled(pairLabel)
+                } catch TranslationError.nothingToTranslate {
+                    try Task.checkCancellation()
+                    return ""
+                } catch TranslationError.alreadyCancelled {
+                    session = nil
+                    try Task.checkCancellation()
+                } catch TranslationError.unsupportedLanguagePairing,
+                        TranslationError.unsupportedSourceLanguage,
+                        TranslationError.unsupportedTargetLanguage {
+                    session = nil
+                    try Task.checkCancellation()
+                    throw TranslatorError.badResponse("Apple 翻译不支持 \(pairLabel)")
+                } catch {
+                    try Task.checkCancellation()
+                    session = nil
+                    let code = (error as NSError).code
+                    EchoLog.translation.warning("Apple translation failed with error code \(code, privacy: .public)")
+                    throw TranslatorError.badResponse("Apple 翻译暂时不可用（错误 \(code)）")
+                }
+            }
+            throw TranslatorError.badResponse("Apple 翻译会话已结束，请重试")
+        }
+
+        private func preparedSession() async throws -> TranslationSession {
+            if let session {
+                return session
+            }
+            let candidate = TranslationSession(
+                installedSource: from.translationLanguage,
+                target: to.translationLanguage
+            )
+            guard await candidate.isReady else {
+                let availability = await LanguageAvailability().status(
+                    from: from.translationLanguage,
+                    to: to.translationLanguage
+                )
+                try Task.checkCancellation()
+                if availability == .unsupported {
+                    throw TranslatorError.badResponse("Apple 翻译暂不支持 \(pairLabel)")
+                }
+                throw TranslatorError.languageNotInstalled(pairLabel)
+            }
+            try Task.checkCancellation()
+            session = candidate
+            return candidate
+        }
+
+        private var pairLabel: String {
+            "\(from.displayName)→\(to.displayName)"
+        }
+    }
+
+    private actor WorkerRegistry {
+        private var workers: [PairKey: SessionWorker] = [:]
+
+        func worker(for key: PairKey) -> SessionWorker {
+            if let existing = workers[key] {
+                return existing
+            }
+            let created = SessionWorker(from: key.from, to: key.to)
+            workers[key] = created
+            return created
+        }
+
+        func removeAll() {
+            workers.removeAll()
+        }
+    }
+
+    private let registry = WorkerRegistry()
+
+    init() {}
+
+    func resetSessions() async {
+        await registry.removeAll()
+    }
+
+    func translate(_ text: String, from: SpeechLanguage, to: SpeechLanguage,
+                   context: [TranslationContextLine]) async throws -> String {
+        try await translate(text, from: from, to: to, context: context, options: .default)
+    }
+
+    func translate(_ text: String, from: SpeechLanguage, to: SpeechLanguage,
+                   context: [TranslationContextLine], options: TranslationOptions) async throws -> String {
+        try Task.checkCancellation()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        guard !from.matchesTranslationLanguage(to) else { return trimmed }
+
+        let worker = await registry.worker(for: PairKey(from: from, to: to))
+        return try await worker.translate(trimmed, isPreview: options.isPreview)
+    }
+
+    enum PairStatus: Sendable { case installed, downloadable, unsupported }
+
+    /// Availability of a language pair (`LanguageAvailability`).
+    static func status(from: SpeechLanguage, to: SpeechLanguage) async -> PairStatus {
+        guard !from.matchesTranslationLanguage(to) else { return .unsupported }
+        let status = await LanguageAvailability().status(
+            from: from.translationLanguage,
+            to: to.translationLanguage
+        )
+        switch status {
+        case .installed: return .installed
+        case .supported: return .downloadable
+        case .unsupported: return .unsupported
+        @unknown default: return .unsupported
+        }
+    }
+}

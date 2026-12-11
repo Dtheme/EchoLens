@@ -1,0 +1,372 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 100;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		EC0100000000000000000001 /* EchoAppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = EC0300000000000000000005 /* EchoAppIcon.icns */; };
+		EC0100000000000000000002 /* FluidAudio in Frameworks */ = {isa = PBXBuildFile; productRef = EC0F00000000000000000001 /* FluidAudio */; };
+		EC0100000000000000000003 /* FluidAudio-Licenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC0300000000000000000007 /* FluidAudio-Licenses.txt */; };
+		EC0100000000000000000004 /* OverlapONNXRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = EC0F00000000000000000002 /* OverlapONNXRuntime */; };
+		EC0100000000000000000005 /* OverlapSeparation-Licenses.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC0300000000000000000008 /* OverlapSeparation-Licenses.txt */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		EC0200000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EC0800000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EC0700000000000000000001;
+			remoteInfo = EchoLens;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		EC0300000000000000000001 /* EchoLens.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EchoLens.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC0300000000000000000002 /* EchoLensTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EchoLensTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC0300000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		EC0300000000000000000004 /* EchoLens.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EchoLens.entitlements; sourceTree = "<group>"; };
+		EC0300000000000000000005 /* EchoAppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = EchoAppIcon.icns; sourceTree = "<group>"; };
+		EC0300000000000000000006 /* EchoLens.Debug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EchoLens.Debug.entitlements; sourceTree = "<group>"; };
+		EC0300000000000000000007 /* FluidAudio-Licenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "FluidAudio-Licenses.txt"; sourceTree = "<group>"; };
+		EC0300000000000000000008 /* OverlapSeparation-Licenses.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "OverlapSeparation-Licenses.txt"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EC0400000000000000000001 /* EchoLens */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = EchoLens;
+			path = Sources/EchoLens;
+			sourceTree = "<group>";
+		};
+		EC0400000000000000000002 /* EchoLensTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = EchoLensTests;
+			path = Tests/EchoLensTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		EC0500000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				EC0100000000000000000002 /* FluidAudio in Frameworks */,
+				EC0100000000000000000004 /* OverlapONNXRuntime in Frameworks */,
+			);
+		};
+		EC0500000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		EC0600000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				EC0400000000000000000001 /* EchoLens */,
+				EC0400000000000000000002 /* EchoLensTests */,
+				EC0600000000000000000002 /* Resources */,
+				EC0600000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EC0600000000000000000002 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				EC0300000000000000000003 /* Info.plist */,
+				EC0300000000000000000004 /* EchoLens.entitlements */,
+				EC0300000000000000000006 /* EchoLens.Debug.entitlements */,
+				EC0300000000000000000005 /* EchoAppIcon.icns */,
+				EC0300000000000000000007 /* FluidAudio-Licenses.txt */,
+				EC0300000000000000000008 /* OverlapSeparation-Licenses.txt */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		EC0600000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EC0300000000000000000001 /* EchoLens.app */,
+				EC0300000000000000000002 /* EchoLensTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EC0700000000000000000001 /* EchoLens */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EC0D00000000000000000002 /* Build configuration list for PBXNativeTarget "EchoLens" */;
+			buildPhases = (
+				EC0A00000000000000000001 /* Sources */,
+				EC0500000000000000000001 /* Frameworks */,
+				EC0900000000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				EC0400000000000000000001 /* EchoLens */,
+			);
+			name = EchoLens;
+			packageProductDependencies = (
+				EC0F00000000000000000001 /* FluidAudio */,
+				EC0F00000000000000000002 /* OverlapONNXRuntime */,
+			);
+			productName = EchoLens;
+			productReference = EC0300000000000000000001 /* EchoLens.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EC0700000000000000000002 /* EchoLensTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EC0D00000000000000000003 /* Build configuration list for PBXNativeTarget "EchoLensTests" */;
+			buildPhases = (
+				EC0A00000000000000000002 /* Sources */,
+				EC0500000000000000000002 /* Frameworks */,
+				EC0900000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EC0B00000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				EC0400000000000000000002 /* EchoLensTests */,
+			);
+			name = EchoLensTests;
+			productName = EchoLensTests;
+			productReference = EC0300000000000000000002 /* EchoLensTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EC0800000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					EC0700000000000000000002 = {
+						TestTargetID = EC0700000000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = EC0D00000000000000000001 /* Build configuration list for PBXProject "EchoLens" */;
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				zh_CN,
+				en,
+				Base,
+			);
+			mainGroup = EC0600000000000000000001;
+			packageReferences = (
+				EC0E00000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */,
+				EC0E00000000000000000002 /* XCLocalSwiftPackageReference "Packages/OverlapONNXRuntime" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = EC0600000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EC0700000000000000000001 /* EchoLens */,
+				EC0700000000000000000002 /* EchoLensTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		EC0900000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				EC0100000000000000000001 /* EchoAppIcon.icns in Resources */,
+				EC0100000000000000000003 /* FluidAudio-Licenses.txt in Resources */,
+				EC0100000000000000000005 /* OverlapSeparation-Licenses.txt in Resources */,
+			);
+		};
+		EC0900000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		EC0A00000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		EC0A00000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EC0B00000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EC0700000000000000000001 /* EchoLens */;
+			targetProxy = EC0200000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		EC0C00000000000000000001 /* Debug configuration for PBXProject "EchoLens" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		EC0C00000000000000000002 /* Release configuration for PBXProject "EchoLens" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		EC0C00000000000000000003 /* Debug configuration for PBXNativeTarget "EchoLens" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/EchoLens.Debug.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_DEBUG_DYLIB = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.echolens.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		EC0C00000000000000000004 /* Release configuration for PBXNativeTarget "EchoLens" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/EchoLens.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.echolens.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		EC0C00000000000000000005 /* Debug configuration for PBXNativeTarget "EchoLensTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.echolens.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EchoLens.app/Contents/MacOS/EchoLens";
+			};
+			name = Debug;
+		};
+		EC0C00000000000000000006 /* Release configuration for PBXNativeTarget "EchoLensTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.echolens.app.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EchoLens.app/Contents/MacOS/EchoLens";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		EC0D00000000000000000001 /* Build configuration list for PBXProject "EchoLens" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC0C00000000000000000001 /* Debug configuration for PBXProject "EchoLens" */,
+				EC0C00000000000000000002 /* Release configuration for PBXProject "EchoLens" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		EC0D00000000000000000002 /* Build configuration list for PBXNativeTarget "EchoLens" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC0C00000000000000000003 /* Debug configuration for PBXNativeTarget "EchoLens" */,
+				EC0C00000000000000000004 /* Release configuration for PBXNativeTarget "EchoLens" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		EC0D00000000000000000003 /* Build configuration list for PBXNativeTarget "EchoLensTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EC0C00000000000000000005 /* Debug configuration for PBXNativeTarget "EchoLensTests" */,
+				EC0C00000000000000000006 /* Release configuration for PBXNativeTarget "EchoLensTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		EC0E00000000000000000002 /* XCLocalSwiftPackageReference "Packages/OverlapONNXRuntime" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/OverlapONNXRuntime;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		EC0E00000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/FluidInference/FluidAudio.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.18.6;
+			};
+			traits = (
+				Diarizer,
+			);
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		EC0F00000000000000000001 /* FluidAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EC0E00000000000000000001 /* XCRemoteSwiftPackageReference "FluidAudio" */;
+			productName = FluidAudio;
+		};
+		EC0F00000000000000000002 /* OverlapONNXRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EC0E00000000000000000002 /* XCLocalSwiftPackageReference "Packages/OverlapONNXRuntime" */;
+			productName = OverlapONNXRuntime;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = EC0800000000000000000001 /* Project object */;
+}
