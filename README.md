@@ -38,8 +38,6 @@
   <img src="docs/assets/screenshots/overview.webp" width="960" alt="A bilingual conversation in EchoLens, shown in live captions, the menu bar, Quick Translate, and session history." />
 </picture>
 
-Full-size screenshots · [Live captions](docs/assets/screenshots/live-captions.webp) · [Menu bar](docs/assets/screenshots/menu-bar.webp) · [Quick Translate](docs/assets/screenshots/quick-translate.webp) · [Session history](docs/assets/screenshots/session-history.webp)
-
 ## Installation
 
 EchoLens requires **macOS 26** or later. The Release build includes both Apple silicon (`arm64`) and Intel (`x86_64`) in the app and its bundled ONNX Runtime. Apple silicon has been tested. On a Tahoe-compatible Intel Mac, local transcription depends on the speech models Apple makes available for the device and language. End-to-end testing on a physical Intel Mac is pending. [Compatible Macs](https://support.apple.com/en-us/122867) · [Apple SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber)

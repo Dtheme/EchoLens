@@ -38,8 +38,6 @@
   <img src="docs/assets/screenshots/overview.webp" width="960" alt="EchoLens 以实时字幕、菜单栏、快译和会话记录展示同一场中英双语对话。" />
 </picture>
 
-查看原图 · [实时字幕](docs/assets/screenshots/live-captions.webp) · [菜单栏](docs/assets/screenshots/menu-bar.webp) · [快译](docs/assets/screenshots/quick-translate.webp) · [会话记录](docs/assets/screenshots/session-history.webp)
-
 ## 安装与构建
 
 最低系统要求为 **macOS 26**。Release 版主程序与内嵌的 ONNX Runtime 均包含 Apple 芯片（`arm64`）和 Intel（`x86_64`）两种架构。Apple 芯片已实机验证。在兼容 Tahoe 的 Intel Mac 上，实时转写取决于 Apple 为该设备和语言提供的语音模型，Intel 实机端到端测试尚待完成。[兼容的 Mac 机型](https://support.apple.com/zh-cn/122867) · [Apple 语音识别说明](https://developer.apple.com/documentation/speech/speechtranscriber)
