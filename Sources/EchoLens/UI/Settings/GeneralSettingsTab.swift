@@ -38,7 +38,7 @@ struct GeneralSettingsTab: View {
                 }
             }
 
-            SettingsGroup("Echo快译") {
+            SettingsGroup("Echo 快译") {
                 Toggle("自动读取剪贴板", isOn: $bindableState.quickTranslationAutoImport)
                     .help("打开空白快译窗口时自动导入剪贴板文本或图片")
                 LabeledContent("翻译引擎") {
@@ -56,6 +56,13 @@ struct GeneralSettingsTab: View {
                     }
                 }
 
+                if state.quickTranslationAutoImport && state.quickTranslationEngine.isCloud {
+                    Label("剪贴板文字和图片识别结果可能发送至云端", systemImage: "icloud")
+                        .font(.callout)
+                        .foregroundStyle(EchoPanelPalette.detailInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 LabeledContent("关闭窗口后") {
                     EchoMenuPicker("Echo快译内容保留时长", selection: $draftRetention,
                                    options: QuickTranslationDraftRetention.allCases) { $0.title }
@@ -63,6 +70,7 @@ struct GeneralSettingsTab: View {
                             QuickTranslationController.shared.setDraftRetention(value)
                         }
                 }
+                SavedPhrasesSettings(book: state.quickPhrasebook)
             }
 
             ShortcutSettings()

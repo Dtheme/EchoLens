@@ -52,7 +52,7 @@ struct TranslationSettingsTab: View {
                 if configuresQuickTranslation {
                     LabeledContent("Echo快译引擎", value: TranslationEngineChoice.customAI.displayName)
                     if state.quickTranslationEngine != selectedEngine {
-                        Text("配置完成后切换 Echo快译引擎。")
+                        Text("快译引擎待配置")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -74,11 +74,11 @@ struct TranslationSettingsTab: View {
                         )
                     }
                     if state.pendingCloudTranslationEngine != nil {
-                        Text("配置完成后切换引擎。")
+                        Text("引擎待配置")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else if state.needsRestartForTranslationEngine {
-                        Text("停止并重新开始后切换引擎。")
+                        Text("下次会话生效")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -97,7 +97,7 @@ struct TranslationSettingsTab: View {
                     apiKeyFields
                     connectionTestFields
                     if selectedEngine.usesLiveAudio {
-                        Text("实时音频将发送至所选云服务。")
+                        Text("实时音频将发送至云端")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

@@ -262,6 +262,79 @@ struct QuickTranslationModelTests {
         #expect(requestedEngines == [.apple, .custom, .custom, .apple])
     }
 
+    @Test func changingProviderDoesNotResubmitPendingKeyboardInput() async throws {
+        let suite = "EchoLensTests.Debounce.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        var requests = 0
+        let model = QuickTranslationModel(state: state, translate: { _, _, _, engine in
+            requests += 1
+            return .init(text: "译文", source: .english, target: .chinese, engine: engine)
+        })
+        model.didEditFromKeyboard("Local draft", isComposing: false)
+        try #require(state.chooseQuickTranslationEngine(.customAI, keyProvider: { _, _ in "sample" }))
+        model.invalidateIfEngineChanged()
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(requests == 0)
+        #expect(model.input == "Local draft")
+        #expect(model.canTranslate)
+    }
+
+    @Test func byteLimitAndUndoAvailabilityAgreeWithTheEditor() {
+        let model = QuickTranslationModel()
+        model.input = String(repeating: "👩🏽‍💻", count: 2_000)
+        #expect(model.input.count == 2_000)
+        #expect(model.exceedsLimit)
+        #expect(!model.canTranslate)
+        model.clear()
+        #expect(model.canUndoClear)
+        #expect(model.undoClear())
+        #expect(!model.canUndoClear)
+    }
+
+    @Test func copiedFeedbackExpiresWithoutLosingTheResult() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = QuickTranslationModel(copyFeedbackDuration: .milliseconds(40), translate: { _, _, _, engine in
+            .init(text: "译文", source: .english, target: .chinese, engine: engine)
+        })
+        model.didPaste("Text")
+        try #require(await waitFor { model.result != nil })
+        #expect(model.copyResult(to: board))
+        #expect(model.didCopy)
+        try #require(await waitFor { !model.didCopy })
+        #expect(model.result?.text == "译文")
+        #expect(board.string(forType: .string) == "译文")
+    }
+
+    @Test func retainedDraftAndPinnedRegionUseTheirOwnCurrentDirection() async throws {
+        let suite = "EchoLensTests.SharedDirection.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        let quick = QuickTranslationModel(state: state, retention: .fiveMinutes, translate: { _, _, _, engine in
+            .init(text: "原译文", source: .english, target: .chinese, engine: engine)
+        })
+        quick.didPaste("A retained draft")
+        try #require(await waitFor { quick.result != nil })
+        quick.didHide()
+
+        let region = AnchoredRegionTranslationModel(state: state)
+        region.togglePin()
+        region.setDirection(source: .japanese, target: .english)
+        quick.prepareToShow()
+        #expect(quick.result == nil)
+        #expect(quick.input == "A retained draft")
+        #expect(quick.needsManualTranslation)
+        quick.setDirection(source: .english, target: .chinese)
+        #expect(!quick.needsManualTranslation)
+        #expect(region.source == .japanese)
+        #expect(region.target == .english)
+        quick.stop()
+        #expect(quick.needsManualTranslation)
+    }
+
     private func makeImage() throws -> QuickTranslationImage {
         let context = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                              space: CGColorSpaceCreateDeviceRGB(),

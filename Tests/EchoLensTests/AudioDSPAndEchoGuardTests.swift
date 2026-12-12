@@ -422,6 +422,37 @@ struct AudioDSPAndEchoGuardTests {
 
     // MARK: - SystemAudioTap.extractTapMono
 
+    @Test func integerStereoWithOppositePhaseRetainsSpeechInBothCapturePaths() throws {
+        let mono = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+        let output = try #require(AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: 8))
+        let samples = try #require(output.floatChannelData?[0])
+        for common: AVAudioCommonFormat in [.pcmFormatInt16, .pcmFormatInt32] {
+            for interleaved in [true, false] {
+                let format = try #require(AVAudioFormat(
+                    commonFormat: common, sampleRate: 48_000, channels: 2, interleaved: interleaved
+                ))
+                let source = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8))
+                source.frameLength = 8
+                for frame in 0..<8 {
+                    let i = frame * source.stride
+                    let sign = frame.isMultiple(of: 2) ? 1 : -1
+                    if let data = source.int16ChannelData {
+                        data[0][i] = Int16(sign * 16_384)
+                        data[1][i] = -data[0][i]
+                    } else if let data = source.int32ChannelData {
+                        data[0][i] = Int32(sign * 1_073_741_824)
+                        data[1][i] = -data[0][i]
+                    }
+                }
+                let raw = Array(UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList))
+                #expect(SystemAudioTap.extractTapMono(from: raw, startIndex: 0, format: format, into: output))
+                #expect(samples[0] == 0.5 && samples[7] == -0.5)
+                #expect(AudioDownmixer.writeMonoFloat32(from: source, into: output))
+                #expect(samples[0] == 0.5 && samples[7] == -0.5)
+            }
+        }
+    }
+
     @Test func extractTapMonoHandlesInterleavedNonInterleavedInt16Int32AndBounds() throws {
         let monoFormat = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
         let destination = try #require(AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: 16))

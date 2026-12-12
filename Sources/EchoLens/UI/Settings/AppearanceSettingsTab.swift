@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AppearanceSettingsTab: View {
     @Environment(AppState.self) private var state
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @State private var screens: [NSScreen] = NSScreen.screens
     @State private var fontSizeDraft: Double?
@@ -21,6 +22,11 @@ struct AppearanceSettingsTab: View {
                           onEditingChanged: fontSizeEditingChanged)
                 sliderRow("背景不透明度", value: $bindableState.overlayOpacity, in: 0...1.0, step: 0.02,
                           displayValue: "\(Int((state.overlayOpacity * 100).rounded()))%")
+                if reduceTransparency {
+                    Text("系统已开启「减少透明度」")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
 
                 LabeledContent("主题") {
                     ViewThatFits(in: .horizontal) {

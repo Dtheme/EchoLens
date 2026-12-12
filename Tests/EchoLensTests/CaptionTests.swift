@@ -1,9 +1,37 @@
 import Foundation
+import Observation
+import os
 import Testing
 @testable import EchoLens
 
 @MainActor
 struct CaptionTests {
+    // ECHOLENS_BENCHMARK=1 swift test --filter echoMatchingBenchmark
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ECHOLENS_BENCHMARK"] == "1"))
+    func echoMatchingBenchmark() {
+        let store = CaptionStore()
+        for _ in 0..<300 {
+            let event = TranscriptEvent(segmentID: UUID(), text: "这是最后一句演示用的重复中文原文，需要正常处理回声",
+                                        isFinal: true, language: .chinese)
+            store.upsert(source: .system, speaker: "系统音频", event: event, target: .english)
+        }
+        let clock = ContinuousClock()
+        for window: TimeInterval in [0, 60] {
+            for _ in 0..<3 {
+                var matches = 0
+                let elapsed = clock.measure {
+                    for _ in 0..<100 {
+                        if store.isLikelyEcho("我选择去参加后天上午的另一个会议", language: .chinese, window: window) {
+                            matches += 1
+                        }
+                    }
+                }
+                #expect(matches == 0)
+                print("100 echo checks, 300 \(window == 0 ? "expired" : "recent") captions: \(elapsed)")
+            }
+        }
+    }
+
     @Test func finalCaptionRejectsDelayedVolatileUpdates() {
         let store = CaptionStore()
         let id = UUID()
@@ -82,6 +110,25 @@ struct CaptionTests {
         #expect(!store.isLikelyEcho("That should work only if we upgrade the controller", language: .english))
     }
 
+    @Test func echoMatchingChecksTimeAndLocaleWithoutLosingUnicodeOrTheOverlapBoundary() throws {
+        let store = CaptionStore()
+        upsert("ÉCOLE... Café", id: UUID(), isFinal: true, in: store)
+        let englishUK = try #require(SpeechLanguage(rawValue: "en-GB"))
+        #expect(store.isLikelyEcho("école café", language: englishUK))
+        #expect(!store.isLikelyEcho("école café", language: englishUK, window: -1))
+
+        upsert("ABCDE", id: UUID(), isFinal: true, in: store)
+        #expect(store.isLikelyEcho("abcdef", language: .english))   // 4 of 5 bigrams
+        #expect(!store.isLikelyEcho("abcdefg", language: .english)) // 4 of 6
+
+        let text = "今天下午的会议"
+        store.upsert(source: .system, speaker: "系统音频",
+                     event: TranscriptEvent(segmentID: UUID(), text: text, isFinal: true, language: .chinese),
+                     target: .english)
+        let traditional = try #require(SpeechLanguage(rawValue: "zh-TW"))
+        #expect(!store.isLikelyEcho(text, language: traditional))
+    }
+
     @Test func supplementsKeepPrimaryCaptionsAndDoNotBecomeEchoEvidence() throws {
         let store = CaptionStore()
         let primaryID = UUID()
@@ -151,6 +198,20 @@ struct CaptionTests {
         for item in store.items {
             #expect(store.caption(id: item.id) == item)
         }
+        #expect(store.captions(before: middleID).isEmpty)
+        #expect(store.captions(before: supplementIDs[25]).map(\.id) == store.items.dropLast().map(\.id))
+
+        store.remove(id: supplementIDs[10])
+        for _ in 0..<5 {
+            upsert("Another caption", id: UUID(), isFinal: true, in: store)
+        }
+        #expect(store.items.count == 323)
+        #expect(store.items.count(where: \.isOverlapSupplement) == 23)
+        store.clear()
+        for _ in 0..<301 {
+            upsert("Fresh session", id: UUID(), isFinal: true, in: store)
+        }
+        #expect(store.items.count == 300)
     }
 
     @Test func recentFinalsIgnoresVolatileChurnAndTracksFinalUpdatesAndDeletions() throws {
@@ -209,6 +270,39 @@ struct CaptionTests {
         let revBeforeNil = store.revision
         store.setTranslation(nil, engine: "apple", for: emptyID, isStreaming: true)
         #expect(store.revision == revBeforeNil)
+    }
+
+    @Test func endingAStreamWithTheSameTextKeepsAllFinalSnapshotsInSync() {
+        let store = CaptionStore()
+        let id = UUID()
+        upsert("Hello", id: id, isFinal: true, in: store)
+        store.setTranslation("你好", engine: "cloud", for: id, isStreaming: true)
+        store.setTranslation("你好", engine: "cloud", for: id)
+        #expect(store.streamingIDs.isEmpty)
+        #expect(store.recentFinals == store.items)
+        #expect(store.recent(limit: 1, finalOnly: true) == store.recentFinals)
+    }
+
+    @Test func observationTracksInsertionsAndOnlyRealStreamingTransitions() {
+        let store = CaptionStore()
+        let id = UUID()
+        let inserted = OSAllocatedUnfairLock(initialState: false)
+        _ = withObservationTracking { store.caption(id: id) } onChange: {
+            inserted.withLock { $0 = true }
+        }
+        upsert("Hello", id: id, isFinal: true, in: store)
+        #expect(inserted.withLock { $0 })
+
+        store.setTranslation("你", engine: "cloud", for: id, isStreaming: true)
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        _ = withObservationTracking { store.streamingIDs } onChange: {
+            changed.withLock { $0 = true }
+        }
+        store.setTranslation("你好", engine: "cloud", for: id, isStreaming: true)
+        store.finishStreaming(for: UUID())
+        #expect(!changed.withLock { $0 })
+        store.finishStreaming(for: id)
+        #expect(changed.withLock { $0 })
     }
 
     @Test func echoMatchingCatchesFourCharacterChineseEchoesWhilePreservingShortReplies() {

@@ -120,6 +120,46 @@ struct QuickTranslationClipboardTests {
         #expect(explicitText == "Sensitive password")
     }
 
+    @Test func asyncReaderFallsBackAfterDamagedPreferredFormat() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let item = NSPasteboardItem()
+        item.setData(Data([1, 2]), forType: .png)
+        let bitmap = NSBitmapImageRep(cgImage: try makeCGImage(width: 32, height: 16))
+        item.setData(try #require(bitmap.tiffRepresentation), forType: .tiff)
+        try #require(board.writeObjects([item]))
+        #expect(QuickTranslationClipboard.containsImage(in: board))
+        guard case .image(let image) = try await QuickTranslationClipboard.readAsync(from: board) else {
+            Issue.record("Valid TIFF should be used when the PNG is corrupt")
+            return
+        }
+        #expect(image.cgImage.width == 32)
+    }
+
+    @Test func editingOrReplacingClipboardDuringImportCannotOverwriteTheDraft() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(board.setData(try imageData(width: 64, height: 48), forType: .png))
+        let model = QuickTranslationModel(recognizeImage: { _ in
+            Issue.record("Superseded image should not reach recognition")
+            return ""
+        })
+        model.didPasteClipboard(from: board)
+        #expect(model.isImportingImage)
+        model.didEditFromKeyboard("new draft", isComposing: true)
+        #expect(!model.isImportingImage)
+        #expect(model.image == nil)
+        model.didPasteClipboard(from: board)
+        board.clearContents()
+        board.setString("replacement", forType: .string)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while model.isImportingImage && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(!model.isImportingImage)
+        #expect(model.input == "new draft")
+        #expect(model.image == nil)
+        #expect(model.failure == nil)
+    }
+
     private func makeCGImage(width: Int, height: Int) throws -> CGImage {
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
                                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),

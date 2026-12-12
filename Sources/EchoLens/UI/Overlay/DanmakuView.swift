@@ -11,6 +11,8 @@ struct DanmakuBullet: Identifiable {
     var translation: String?
     let lane: Int
     var spawnTime: TimeInterval
+    // Keep motion independent of the lifetime used by Reduce Motion.
+    var distanceOffset: CGFloat = 0
     var updatedAt: Date
     var estimatedWidth: CGFloat
     var pause: (time: TimeInterval, x: CGFloat)?
@@ -28,7 +30,7 @@ struct DanmakuBullet: Identifiable {
         if let pause {
             return min(max(pause.x, 1 - estimatedWidth), screenWidth - 1)
         }
-        return screenWidth - CGFloat(elapsed(at: now)) * CGFloat(max(40, speed))
+        return screenWidth - distanceOffset - CGFloat(elapsed(at: now)) * CGFloat(max(40, speed))
     }
 }
 
@@ -42,9 +44,9 @@ final class DanmakuStore {
     var onHasBulletsChanged: ((Bool) -> Void)?
     fileprivate var typography = DanmakuTypography(fontStyle: .standard, fontSize: 26, showOriginal: true)
 
-    private var seenFinalIDs: Set<UUID> = []
+    @ObservationIgnored private(set) var seenFinalIDs: Set<UUID> = []
     private var currentScreenWidth: CGFloat = 1440
-    private var currentSpeed: Double = 140
+    fileprivate private(set) var currentSpeed: Double = 140
     private var pruneTask: Task<Void, Never>?
     private var lastHasBullets = false
 
@@ -135,12 +137,10 @@ final class DanmakuStore {
 
     private func resume(_ id: UUID, at now: TimeInterval) {
         guard let index = bullets.firstIndex(where: { $0.id == id }), let pause = bullets[index].pause else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            bullets[index].spawnTime += max(0, now - pause.time)
-        } else {
-            let x = bullets[index].leadingEdge(at: now, screenWidth: currentScreenWidth, speed: currentSpeed)
-            bullets[index].spawnTime = now - Double(currentScreenWidth - x) / max(40, currentSpeed)
-        }
+        let bullet = bullets[index]
+        let x = bullet.leadingEdge(at: now, screenWidth: currentScreenWidth, speed: currentSpeed)
+        bullets[index].distanceOffset = currentScreenWidth - x - CGFloat(bullet.elapsed(at: now)) * CGFloat(max(40, currentSpeed))
+        bullets[index].spawnTime += max(0, now - pause.time)
         bullets[index].pause = nil
         ensurePruneLoop()
     }
@@ -160,7 +160,8 @@ final class DanmakuStore {
         lanes: Int,
         showOriginal: Bool,
         fontSize: Double,
-        fontStyle: SubtitleFontStyle
+        fontStyle: SubtitleFontStyle,
+        now: TimeInterval = Date.timeIntervalSinceReferenceDate
     ) {
         if typography.fontStyle != fontStyle || typography.fontSize != fontSize || typography.showOriginal != showOriginal {
             typography = DanmakuTypography(fontStyle: fontStyle, fontSize: fontSize, showOriginal: showOriginal)
@@ -183,8 +184,21 @@ final class DanmakuStore {
         defer { notifyHasBulletsIfChanged() }
 
         currentScreenWidth = screenWidth
-        currentSpeed = speed
-        let now = Date.timeIntervalSinceReferenceDate
+        if currentSpeed != speed {
+            let delta = CGFloat(max(40, currentSpeed) - max(40, speed))
+            for index in bullets.indices where bullets[index].pause == nil {
+                let age = bullets[index].elapsed(at: now)
+                bullets[index].distanceOffset += CGFloat(age) * delta
+            }
+            currentSpeed = speed
+        }
+
+        // CaptionStore supplies a rolling window. Amortize cleanup across evictions
+        // instead of rebuilding the ID set for every streamed translation token.
+        if seenFinalIDs.count > max(maxBullets, captions.count * 2) {
+            seenFinalIDs.formIntersection(captions.lazy.map(\.id))
+            seenFinalIDs.formUnion(bullets.lazy.map(\.id))
+        }
         let laneCount = max(1, lanes)
         if bullets.contains(where: \.isOverlapSupplement) {
             let stillPresent = Set(captions.lazy.filter(\.isOverlapSupplement).map(\.id))
@@ -226,7 +240,7 @@ final class DanmakuStore {
                 let translation = caption.translation.map(Self.singleLine).flatMap { $0.isEmpty ? nil : $0 }
                 let speakerLabel = caption.isOverlapSupplement ? "补译" : (caption.detectedSpeaker == nil ? nil : speaker)
                 let width = typography.width(original: original, translation: translation, speakerLabel: speakerLabel)
-                if caption.isOverlapSupplement, Date().timeIntervalSince(caption.updatedAt) > 6 {
+                if caption.isOverlapSupplement, now - caption.updatedAt.timeIntervalSinceReferenceDate > 6 {
                     seenFinalIDs.insert(caption.id)
                     continue
                 }
@@ -390,7 +404,7 @@ struct DanmakuView: View {
 
                 ZStack(alignment: .topLeading) {
                     ForEach(store.bullets) { bullet in
-                        let frame = store.frame(for: bullet, screenSize: geo.size, speed: state.danmakuSpeed,
+                        let frame = store.frame(for: bullet, screenSize: geo.size, speed: store.currentSpeed,
                                                 lanes: state.danmakuLanes, reduceMotion: reduceMotion, now: now)
                         if frame.maxX > 0 && frame.minX < geo.size.width {
                             DanmakuCaptionView(
@@ -416,6 +430,8 @@ struct DanmakuView: View {
 }
 
 private struct DanmakuCaptionView: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     let bullet: DanmakuBullet
     let colorPreset: SpeakerColorPreset
     let typography: DanmakuTypography
@@ -427,7 +443,7 @@ private struct DanmakuCaptionView: View {
     var body: some View {
         let palette = SubtitleThemePalette(theme: theme, textColorRGB: textColorRGB)
         let shape = RoundedRectangle(cornerRadius: 8)
-        let strength = min(max(opacity, 0), 1)
+        let strength = SubtitleThemePalette.backgroundStrength(opacity, reduceTransparency: reduceTransparency)
 
         HStack(spacing: DanmakuTypography.spacing) {
             Circle()

@@ -47,12 +47,6 @@ struct SourceCardView: View {
         state.isEnabled(source)
     }
 
-    private var isMeterLive: Bool {
-        !state.isCapturePaused && !state.isStopping
-            && state.audioSourceIssues[source] == nil
-            && !state.audioSourcesRecovering.contains(source)
-    }
-
     private var speakerName: String? {
         let name = state.speakerName(for: source)
         return name == source.defaultSpeakerName ? nil : name
@@ -171,7 +165,7 @@ struct SourceCardView: View {
 
                 Text(source.displayName)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isEnabled ? EchoPanelPalette.consoleTitle : EchoPanelPalette.consoleInk.opacity(0.68))
+                    .foregroundStyle(isEnabled ? EchoPanelPalette.consoleTitle : EchoPanelPalette.consoleInk)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
@@ -190,18 +184,13 @@ struct SourceCardView: View {
                 Spacer(minLength: 0)
 
                 if state.isRunning && isEnabled {
-                    MicroLevelMeter(
-                        level: source == .microphone ? state.micLevel : state.systemLevel,
-                        isLive: isMeterLive,
-                        tint: EchoPanelPalette.meterInk
-                    )
+                    MicroLevelMeter(source: source)
                 }
             }
 
             sourceDetails
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .animation(reduceMotion ? nil : PanelMotion.change, value: state.micGated)
         .animation(reduceMotion ? nil : PanelMotion.feedback, value: isEnabled)
         .onAppear {
             if source == .system {
@@ -210,21 +199,16 @@ struct SourceCardView: View {
         }
         .onChange(of: state.systemAudioAppBundleID) { _, newValue in
             if source == .system {
-                resolvedAppName = Self.resolveAppName(newValue)
+                resolvedAppName = Self.resolveAppName(for: newValue)
             }
         }
-    }
-
-    private static func resolveAppName(_ bundleID: String?) -> String? {
-        resolveAppName(for: bundleID)
     }
 
     @ViewBuilder
     private var sourceDetails: some View {
         let app = systemAudioScope
         let speaker = speakerName
-        let isSuppressingEcho = source == .microphone && state.micGated
-        if app != nil || speaker != nil || isSuppressingEcho {
+        if app != nil || speaker != nil {
             VStack(alignment: .leading, spacing: 3) {
                 if let app {
                     sourceDetail("仅采集 \(app)", symbol: "macwindow")
@@ -233,10 +217,6 @@ struct SourceCardView: View {
                 if let speaker {
                     sourceDetail(speaker, symbol: "person")
                         .accessibilityLabel("发言者 \(speaker)")
-                }
-
-                if isSuppressingEcho {
-                    sourceDetail("回声抑制中", symbol: "waveform")
                 }
             }
         }
@@ -258,12 +238,12 @@ struct SourceCardView: View {
     }
 
     private var directionMenu: some View {
-        let tint = EchoPanelPalette.consoleInk.opacity(isEnabled ? 1 : 0.68)
+        let tint = EchoPanelPalette.consoleInk
         return InlineValueMenu(
             "\(source.displayName)翻译方向",
             selection: directionTitle,
             detail: currentSourceSelection.isAutomatic ? .inline("自动", tint: tint) : nil,
-            tint: EchoPanelPalette.consoleTitle.opacity(isEnabled ? 1 : 0.6),
+            tint: EchoPanelPalette.consoleTitle,
             leadingPadding: 0
         ) {
         if requiresEngineSwitchFromDoubao {

@@ -17,7 +17,10 @@ final class CaptionStore {
     /// Captions whose translation is currently receiving streamed tokens.
     private(set) var streamingIDs: Set<UUID> = []
 
-    private var indexByID: [UUID: Int] = [:]
+    // The visible collection drives observation. Reindexing a full store after
+    // eviction must not emit hundreds of extra notifications on the main actor.
+    @ObservationIgnored private var indexByID: [UUID: Int] = [:]
+    @ObservationIgnored private var supplementCount = 0
     private let maxItems = 300
     private let maxSupplements = 24
 
@@ -39,7 +42,7 @@ final class CaptionStore {
                 c.targetLanguage = target
                 c.translation = nil
                 c.translationEngine = nil
-                streamingIDs.remove(c.id)
+                finishStreaming(for: c.id)
             }
             let becameFinal = !c.isFinal && event.isFinal
             c.isFinal = c.isFinal || event.isFinal
@@ -63,13 +66,13 @@ final class CaptionStore {
         indexByID[c.id] = items.count - 1
         if event.isFinal { finalizedCount += 1 }
         var evictedFinalID: UUID?
-        if items.count > maxItems, items.count(where: { !$0.isOverlapSupplement }) > maxItems,
+        if items.count - supplementCount > maxItems,
            let evicted = items.firstIndex(where: { $0.isFinal && !$0.isOverlapSupplement })
             ?? items.firstIndex(where: { !$0.isOverlapSupplement }) {
             let removed = items.remove(at: evicted)
             indexByID.removeValue(forKey: removed.id)
             reindex(from: evicted)
-            streamingIDs.remove(removed.id)
+            finishStreaming(for: removed.id)
             if removed.isFinal { evictedFinalID = removed.id }
         }
         if event.isFinal || (evictedFinalID != nil && recentFinals.contains(where: { $0.id == evictedFinalID })) {
@@ -88,12 +91,10 @@ final class CaptionStore {
         items.append(caption)
         indexByID[caption.id] = items.count - 1
         finalizedCount += 1
-        if items.count(where: \.isOverlapSupplement) > maxSupplements,
+        supplementCount += 1
+        if supplementCount > maxSupplements,
            let oldest = items.firstIndex(where: \.isOverlapSupplement) {
-            let removed = items.remove(at: oldest)
-            indexByID.removeValue(forKey: removed.id)
-            reindex(from: oldest)
-            streamingIDs.remove(removed.id)
+            remove(id: items[oldest].id)
         }
         syncRecentFinals()
         return true
@@ -145,29 +146,26 @@ final class CaptionStore {
         guard let idx = indexByID[id] else { return }
         let effectiveEngine = text == nil ? nil : engine
         let effectiveStreaming = isStreaming && text != nil
-        if items[idx].translation == text,
-           items[idx].translationEngine == effectiveEngine,
-           streamingIDs.contains(id) == effectiveStreaming {
+        let wasStreaming = streamingIDs.contains(id)
+        var c = items[idx]
+        if c.translation == text, c.translationEngine == effectiveEngine, wasStreaming == effectiveStreaming {
             return
         }
-        var c = items[idx]
-        let contentChanged = c.translation != text || c.translationEngine != effectiveEngine
         c.translation = text
         c.translationEngine = effectiveEngine
         c.updatedAt = Date()
         items[idx] = c
-        if effectiveStreaming {
-            streamingIDs.insert(id)
-        } else {
-            streamingIDs.remove(id)
+        if wasStreaming != effectiveStreaming {
+            if effectiveStreaming { streamingIDs.insert(id) }
+            else { streamingIDs.remove(id) }
         }
-        if contentChanged && c.isFinal {
+        if c.isFinal {
             updateRecentFinalIfPresent(c)
         }
     }
 
     func finishStreaming(for id: UUID) {
-        streamingIDs.remove(id)
+        if streamingIDs.contains(id) { streamingIDs.remove(id) }
     }
 
     func restoreTranslation(from caption: Caption) {
@@ -182,13 +180,13 @@ final class CaptionStore {
                 updateRecentFinalIfPresent(c)
             }
         }
-        streamingIDs.remove(caption.id)
+        finishStreaming(for: caption.id)
     }
 
     func removeVolatile() {
         var removedAny = false
         for item in items where !item.isFinal {
-            streamingIDs.remove(item.id)
+            finishStreaming(for: item.id)
             indexByID.removeValue(forKey: item.id)
             removedAny = true
         }
@@ -200,15 +198,23 @@ final class CaptionStore {
     func remove(id: UUID) {
         guard let idx = indexByID.removeValue(forKey: id) else { return }
         let removed = items.remove(at: idx)
+        if removed.isOverlapSupplement { supplementCount -= 1 }
         reindex(from: idx)
-        streamingIDs.remove(id)
+        finishStreaming(for: id)
         if removed.isFinal && recentFinals.contains(where: { $0.id == id }) {
             syncRecentFinals()
         }
     }
 
     func caption(id: UUID) -> Caption? {
-        indexByID[id].map { items[$0] }
+        let snapshot = items
+        return indexByID[id].map { snapshot[$0] }
+    }
+
+    func captions(before id: UUID) -> ArraySlice<Caption> {
+        let snapshot = items
+        guard let index = indexByID[id] else { return [] }
+        return snapshot[..<index]
     }
 
     func latest(for source: AudioSource) -> Caption? {
@@ -217,14 +223,14 @@ final class CaptionStore {
 
     func recent(limit: Int, finalOnly: Bool = false) -> [Caption] {
         guard limit > 0 else { return [] }
-        if finalOnly && limit == 5 { return recentFinals }
-        let filtered = finalOnly ? items.filter(\.isFinal) : items
-        return Array(filtered.suffix(limit))
+        guard finalOnly else { return Array(items.suffix(limit)) }
+        return limit == 5 ? recentFinals : computeRecentFinals(limit: limit)
     }
 
     func clear() {
         items.removeAll()
         indexByID.removeAll()
+        supplementCount = 0
         streamingIDs.removeAll()
         if !recentFinals.isEmpty {
             recentFinals.removeAll()
@@ -232,17 +238,18 @@ final class CaptionStore {
     }
 
     private func reindex(from startIndex: Int) {
-        for idx in startIndex..<items.count {
-            indexByID[items[idx].id] = idx
+        let snapshot = items
+        for idx in startIndex..<snapshot.count {
+            indexByID[snapshot[idx].id] = idx
         }
     }
 
-    private func computeRecentFinals() -> [Caption] {
+    private func computeRecentFinals(limit: Int = 5) -> [Caption] {
         var result: [Caption] = []
-        result.reserveCapacity(5)
+        result.reserveCapacity(min(limit, items.count))
         for item in items.reversed() where item.isFinal {
             result.append(item)
-            if result.count == 5 { break }
+            if result.count == limit { break }
         }
         result.reverse()
         return result
@@ -271,41 +278,47 @@ final class CaptionStore {
         let a = Self.bigrams(text)
         guard a.count >= minBigrams else { return false }
         let cutoff = Date().addingTimeInterval(-window)
+        let required = max(minBigrams, a.count - a.count / 5) // ceil(80% of the mic bigrams)
         for c in items.reversed() {
+            // A draft can be updated out of order. Skip stale entries before
+            // any Locale work, but keep looking for earlier active drafts.
             guard !c.isOverlapSupplement, c.source == .system,
-                  c.sourceLanguage.matchesTranslationLanguage(language),
-                  (c.speechUpdatedAt ?? c.updatedAt) >= cutoff else { continue }
+                  (c.speechUpdatedAt ?? c.updatedAt) >= cutoff,
+                  c.sourceLanguage == language || c.sourceLanguage.matchesTranslationLanguage(language) else { continue }
             let b = Self.bigrams(c.original)
-            guard b.count >= minBigrams else { continue }
+            guard b.count >= required else { continue }
             var overlap = 0
-            for gram in a where b.contains(gram) { overlap += 1 }
-            if overlap >= minBigrams, Double(overlap) / Double(a.count) >= 0.8 { return true }
+            for gram in a where b.contains(gram) {
+                overlap += 1
+                if overlap >= required { return true }
+            }
         }
         return false
     }
 
     private static func bigrams(_ s: String) -> Set<UInt64> {
-        var scalars: [UInt32] = []
-        scalars.reserveCapacity(s.count)
+        var set = Set<UInt64>()
+        set.reserveCapacity(min(128, s.utf8.count))
+        var previous: UInt32?
+        func append(_ scalar: UInt32) {
+            if let previous {
+                set.insert((UInt64(previous) << 32) | UInt64(scalar))
+            }
+            previous = scalar
+        }
         for ch in s where ch.isLetter || ch.isNumber {
             if let ascii = ch.asciiValue {
                 let lower = (ascii >= 65 && ascii <= 90) ? (ascii &+ 32) : ascii
-                scalars.append(UInt32(lower))
+                append(UInt32(lower))
             } else if ch.unicodeScalars.count == 1,
                       let scalar = ch.unicodeScalars.first,
                       !scalar.properties.isCased {
-                scalars.append(scalar.value)
+                append(scalar.value)
             } else {
                 for scalar in ch.lowercased().unicodeScalars {
-                    scalars.append(scalar.value)
+                    append(scalar.value)
                 }
             }
-        }
-        guard scalars.count >= 2 else { return [] }
-        var set = Set<UInt64>()
-        set.reserveCapacity(scalars.count - 1)
-        for i in 0..<(scalars.count - 1) {
-            set.insert((UInt64(scalars[i]) << 32) | UInt64(scalars[i + 1]))
         }
         return set
     }

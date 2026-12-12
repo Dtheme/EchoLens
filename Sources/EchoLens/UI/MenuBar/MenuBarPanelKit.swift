@@ -32,14 +32,7 @@ struct MenuBarMaterial: View {
                     .opacity(isTranslating ? 1 : 0)
             }
 
-            EchoPanelPalette.surface.opacity(reduceTransparency ? 1 : (isTranslating ? 0.63 : 0.92))
-
-            if let grain = EchoSurfaceTexture.grain {
-                Image(decorative: grain, scale: 2)
-                    .resizable(resizingMode: .tile)
-                    .interpolation(.none)
-                    .opacity(isTranslating ? 0 : 1)
-            }
+            EchoPanelPalette.surface.opacity(reduceTransparency ? 1 : (isTranslating ? 0.86 : 0.96))
         }
         .animation(reduceMotion ? nil : PanelMotion.material, value: isTranslating)
         .allowsHitTesting(false)
@@ -217,10 +210,7 @@ struct InlineValueMenu<Content: View>: View {
                 HStack(spacing: 6) {
                     Text(selection)
                         .font(.system(size: 13))
-                        .foregroundStyle(
-                            tint.map { AnyShapeStyle($0) }
-                                ?? (hovered || detail != nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                        )
+                        .foregroundStyle(tint ?? (hovered ? EchoPanelPalette.liveDot : EchoPanelPalette.consoleTitle))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(1)
@@ -231,10 +221,7 @@ struct InlineValueMenu<Content: View>: View {
 
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(
-                            tint.map { AnyShapeStyle($0) }
-                                ?? (hovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                        )
+                        .foregroundStyle(tint ?? (hovered ? EchoPanelPalette.liveDot : EchoPanelPalette.consoleInk))
                         .frame(width: 8)
                         .accessibilityHidden(true)
                 }
@@ -261,7 +248,7 @@ struct InlineValueMenu<Content: View>: View {
     private func detailText(_ text: String, tint: Color?) -> some View {
         Text(text)
             .font(.system(size: 11.5))
-            .foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+            .foregroundStyle(tint ?? EchoPanelPalette.detailInk)
             .lineLimit(1)
             .truncationMode(.middle)
     }
@@ -278,7 +265,7 @@ struct MicroIconToggle: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? AnyShapeStyle(EchoPanelPalette.iconInk) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isOn ? EchoPanelPalette.liveDot : EchoPanelPalette.iconInk)
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(PanelControlButtonStyle(cornerRadius: 5, isSelected: isOn))
@@ -289,37 +276,52 @@ struct MicroIconToggle: View {
 }
 
 struct MicroLevelMeter: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let level: Float
-    let isLive: Bool
-    var tint: Color = EchoPanelPalette.primaryFill
+    @Environment(AppState.self) private var state
+    let source: AudioSource
 
     private static let heights: [CGFloat] = [3, 4, 6, 8, 7, 9, 10, 8, 6, 4]
 
+    // Only this leaf subscribes to sample changes. A gated mic never adds a row.
     var body: some View {
-        let input = isLive && level.isFinite ? min(max(Double(level), 0), 1) : 0
-        let displayLevel = pow(input, 1.25)
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(Self.heights.indices, id: \.self) { index in
-                let shape = RoundedRectangle(cornerRadius: 1)
-                let height = Self.heights[index]
-                let fraction = min(max(displayLevel * Double(Self.heights.count) - Double(index), 0), 1)
-                shape.fill(EchoPanelPalette.detailInk.opacity(isLive ? 0.24 : 0.13))
-                    .frame(width: 2, height: height)
-                    .overlay(alignment: .bottom) {
-                        shape.fill(index >= 8 ? EchoPanelPalette.warning : tint)
-                            .frame(height: height * CGFloat(fraction))
-                    }
+        let gated = source == .microphone && state.micGated
+        let unavailable = state.audioSourceIssues[source] != nil || state.audioSourcesRecovering.contains(source)
+        Group {
+            if unavailable {
+                Image(systemName: "exclamationmark.triangle")
+                    .foregroundStyle(EchoPanelPalette.warning)
+                    .accessibilityLabel("音频不可用")
+                    .help("音频不可用")
+            } else if gated && !state.isCapturePaused {
+                Image(systemName: "waveform.slash")
+                    .foregroundStyle(EchoPanelPalette.consoleInk)
+                    .accessibilityLabel("回声抑制中")
+                    .help("回声抑制中")
+            } else {
+                meter
             }
         }
-        .animation(.linear(duration: 0.07), value: displayLevel)
-        .transaction { transaction in
-            if reduceMotion || !isLive {
-                transaction.animation = nil
-                transaction.disablesAnimations = true
+        .font(.system(size: 11, weight: .medium))
+        .frame(width: 38, height: 12, alignment: .trailing)
+    }
+
+    private var meter: some View {
+        let live = !state.isCapturePaused && !state.isStopping
+        let level = live ? (source == .microphone ? state.micLevel : state.systemLevel) : 0
+        let input = level.isFinite ? min(max(Double(level), 0), 1) : 0
+        let amount = CGFloat(pow(input, 1.25)) * CGFloat(Self.heights.count)
+        return Canvas { context, size in
+            for (index, height) in Self.heights.enumerated() {
+                var bar = CGRect(x: CGFloat(index) * 4, y: size.height - height, width: 2, height: height)
+                context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(EchoPanelPalette.detailInk.opacity(0.22)))
+                let fraction = min(max(amount - CGFloat(index), 0), 1)
+                if fraction > 0 {
+                    bar.size.height = height * fraction
+                    bar.origin.y = size.height - bar.height
+                    let tint = index >= 8 ? EchoPanelPalette.warning : EchoPanelPalette.liveDot
+                    context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(tint))
+                }
             }
         }
-        .frame(width: 38, height: 12, alignment: .bottomTrailing)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -371,7 +373,7 @@ struct PanelNotice: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
-        .background(EchoPanelPalette.rowHover, in: RoundedRectangle(cornerRadius: 7))
+        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
         .transition(.opacity)
     }
 }
@@ -389,7 +391,7 @@ struct PanelFooterButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: 12))
-                .foregroundStyle(isEnabled && isHovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isEnabled && isHovered ? EchoPanelPalette.consoleTitle : EchoPanelPalette.consoleInk)
                 .padding(.horizontal, 8)
                 .frame(height: 28)
                 .modifier(PanelControlSurface(

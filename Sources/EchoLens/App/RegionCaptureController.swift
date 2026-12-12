@@ -13,7 +13,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
     private static let cardWidth = AnchoredRegionTranslationView.cardWidth
     private static let initialCardHeight: CGFloat = 132
-    private static let maximumCardHeight: CGFloat = 460
+    private static let maximumCardHeight: CGFloat = 496
     private static let minimumWindowDimension: CGFloat = 48
 
     private let model = AnchoredRegionTranslationModel()
@@ -475,7 +475,8 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
     }
 
     private func confirmCopyAndDismiss() {
-        if model.displayTranslationText != nil {
+        guard !model.isTranslating, !model.isRecognizingOCR else { return }
+        if model.result != nil {
             if model.copyTranslation() {
                 dismissCard()
             }

@@ -5,8 +5,7 @@ struct QuickTranslationView: View {
     @State private var pasteRequest = 0
     @State private var inputHeight = QuickTranslationInput.minimumHeight
     @State private var resultHeight: CGFloat = 24
-    @State private var languages = SpeechLanguage.automaticPair
-    @State private var targets = SpeechLanguage.automaticPair
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let model: QuickTranslationModel
     let onClose: @MainActor () -> Void
@@ -15,7 +14,7 @@ struct QuickTranslationView: View {
     var onWindowMoved: @MainActor (NSWindow) -> Void = { _ in }
 
     private var showsOutput: Bool {
-        model.result != nil || model.isRecognizingImage || model.isTranslating || model.failure != nil
+        model.result != nil || model.isImportingImage || model.isRecognizingImage || model.isTranslating || model.failure != nil
             || model.exceedsLimit || model.clipboardFeedback != nil
     }
 
@@ -37,18 +36,8 @@ struct QuickTranslationView: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
             onHeightChange(height)
         }
+        .onChange(of: [model.source, model.target]) { model.invalidateIfDirectionChanged() }
         .onChange(of: model.configuredEngine) { model.invalidateIfEngineChanged() }
-        .task(id: [model.source.rawValue, model.configuredEngine.rawValue]) {
-            let source = model.source
-            let engine = model.configuredEngine
-            let catalog = await LanguageCapabilities.catalog()
-            let options = await LanguageCapabilities.targets(
-                for: source, engine: engine, catalog: catalog, allowsMultilingualDetection: true
-            )
-            guard !Task.isCancelled else { return }
-            languages = engine == .apple ? catalog.translation : LanguageCapabilities.sorted(catalog.translation + catalog.speech)
-            targets = options
-        }
         .accessibilityAction(named: Text("关闭 Echo快译")) { onClose() }
     }
 
@@ -71,19 +60,33 @@ struct QuickTranslationView: View {
                     .padding(.vertical, 8)
             }
 
-            HStack(spacing: 4) {
-                if model.hasDraft {
-                    Button("清空", action: model.clear)
+            HStack(spacing: 3) {
+                if model.needsManualTranslation {
+                    Button("立即翻译", systemImage: "arrow.right", action: model.translate)
+                        .buttonStyle(QuickTranslationCommand(appearance: .prominent))
+                        .help("立即翻译（回车）")
+                }
+                if model.canUndoClear {
+                    Button("撤销清空", systemImage: "arrow.uturn.backward") { _ = model.undoClear() }
+                        .help("撤销清空（⌘Z）")
+                } else if !model.input.isEmpty || model.image != nil {
+                    Button("清空", systemImage: "xmark.circle.fill", action: model.clear)
                         .help(model.image == nil ? "清空内容（⌘Z 撤销）" : "删除图片（Delete，⌘Z 撤销）")
                 }
-                Button("粘贴") {
+                Button("粘贴", systemImage: "doc.on.clipboard") {
                     if model.image != nil { model.didPasteClipboard() }
                     else { pasteRequest &+= 1 }
                 }
                 .help("粘贴并翻译（⌘V）")
 
-                directionMenu
+                QuickTranslationDirectionMenu(
+                    source: model.source, target: model.target,
+                    engine: model.configuredEngine, setDirection: model.setDirection
+                )
+                .padding(.leading, 3)
             }
+            .labelStyle(.iconOnly)
+            .fixedSize()
             .buttonStyle(QuickTranslationCommand())
             .frame(height: toolbarHeight)
         }
@@ -114,15 +117,14 @@ struct QuickTranslationView: View {
                 caret: NSColor(EchoPanelPalette.liveDot),
                 onEdit: model.didEditFromKeyboard(_:isComposing:),
                 onPaste: model.didPaste,
-                onPasteImage: model.didPasteImage,
-                onPasteError: model.reportPasteError,
+                onPasteImage: { model.didPasteClipboard() },
                 onPasteUnavailable: model.pasteUnavailable,
                 onHeightChange: { inputHeight = $0 }
             )
             .frame(height: model.input.isEmpty ? QuickTranslationInput.minimumHeight : inputHeight)
 
             if model.input.isEmpty {
-                Text("输入或粘贴")
+                Text("原文")
                     .font(.system(size: 17))
                     .foregroundStyle(EchoPanelPalette.detailInk)
                     .padding(.top, 1)
@@ -133,75 +135,17 @@ struct QuickTranslationView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var directionMenu: some View {
-        let sourceLabel = model.source.concrete?.shortName ?? "自动"
-        let targetLabel = model.target.concrete?.shortName ?? model.source.concrete?.counterpart.shortName
-        let label = targetLabel.map { "\(sourceLabel) → \($0)" } ?? sourceLabel
-
-        return Menu {
-            Button("自动中英互译") { setDirection(.auto, .auto) }
-                .disabled(model.source == .auto && model.target == .auto)
-            Button("中译英") { setDirection(.chinese, .english) }
-                .disabled(model.source == .chinese && model.target == .english)
-            Button("英译中") { setDirection(.english, .chinese) }
-                .disabled(model.source == .english && model.target == .chinese)
-
-            Divider()
-
-            Menu("原语言") {
-                languageOption(model.target == .auto ? "自动识别（中英）" : "自动识别", selected: model.source == .auto) {
-                    setDirection(.auto, model.target)
-                }
-                ForEach(languages) { language in
-                    let source = LanguageSelection(language: language)
-                    languageOption(language.displayName, selected: source == model.source) {
-                        let target = model.target.concrete.map { language.matchesTranslationLanguage($0) } == true
-                            ? LanguageSelection.auto : model.target
-                        setDirection(source, target)
-                    }
-                }
-            }
-
-            Menu("目标语言") {
-                languageOption("自动目标", selected: model.target == .auto) { setDirection(model.source, .auto) }
-                ForEach(targets) { language in
-                    let target = LanguageSelection(language: language)
-                    languageOption(language.displayName, selected: target == model.target) { setDirection(model.source, target) }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(label)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(QuickTranslationCommand(appearance: .selected))
-        .accessibilityLabel("翻译方向")
-        .accessibilityValue("\(model.source.concrete?.displayName ?? "自动识别") → \(model.target.concrete?.displayName ?? "自动目标")")
-    }
-
-    private func languageOption(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(selected ? "✓ \(title)" : title) }
-            .disabled(selected)
-    }
-
-    private func setDirection(_ source: LanguageSelection, _ target: LanguageSelection) {
-        model.setDirection(source: source, target: target)
-    }
-
     @ViewBuilder
     private var output: some View {
-        if let result = model.result {
-            VStack(alignment: .leading, spacing: 6) {
+        if model.isImportingImage {
+            status("正在读取图片…", color: EchoPanelPalette.detailInk) {
+                Button("停止", action: model.stop)
+            }
+        } else if let result = model.result {
+            VStack(alignment: .leading, spacing: 10) {
                 ScrollView {
                     Text(result.text)
-                        .font(.system(size: 17))
+                        .font(.system(size: 17, weight: .medium))
                         .lineSpacing(4)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -211,40 +155,74 @@ struct QuickTranslationView: View {
                 }
                 .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, 22)))
 
+                TranslationReviewNote(original: model.original, translation: result.text).equatable()
+
                 HStack(spacing: 10) {
-                    Text(model.clipboardFeedback ?? "\(result.source.displayName) → \(result.target.displayName)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(model.clipboardFeedback == nil ? EchoPanelPalette.detailInk : EchoPanelPalette.warning)
-                    Spacer(minLength: 8)
+                    if let feedback = model.clipboardFeedback {
+                        Text(feedback).foregroundStyle(EchoPanelPalette.warning)
+                    } else {
+                        Text("\(result.source.displayName) → \(result.target.displayName)")
+                            .lineLimit(1)
+                        Text(result.providerLabel)
+                            .foregroundStyle(EchoPanelPalette.detailInk)
+                            .lineLimit(1)
+                            .padding(.leading, 4)
+                            .overlay(alignment: .leading) {
+                                Rectangle().fill(EchoPanelPalette.hairline)
+                                    .frame(width: 1, height: 10).offset(x: -4)
+                            }
+                    }
+                    Spacer(minLength: 4)
+                    if result.isSavedPhrase {
+                        Button("重新翻译", systemImage: "arrow.clockwise", action: model.retranslate)
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(QuickTranslationCommand())
+                            .help("用\(model.configuredEngine.displayName)重新翻译（⌘回车）")
+                    }
+                    SavedPhraseButton(book: model.phrasebook, original: model.original, result: result,
+                                      onFailure: model.reportPhraseError)
                     Button {
                         model.copyResult()
                     } label: {
-                        if model.didCopy {
-                            Text("已复制")
-                        } else {
-                            HStack(spacing: 6) {
-                                Text("复制译文")
-                                Image(systemName: "return")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                        Label(model.didCopy ? "已复制" : "复制译文", systemImage: model.didCopy ? "checkmark" : "doc.on.doc")
+                            .frame(minWidth: 72)
+                            .contentTransition(reduceMotion ? .identity : .opacity)
+                            .animation(reduceMotion ? nil : PanelMotion.feedback, value: model.didCopy)
                     }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                     .accessibilityLabel(model.didCopy ? "已复制译文" : "复制译文")
                     .accessibilityHint("按回车复制译文并关闭窗口")
-                    .help("Enter 复制译文并关闭")
+                    .help("复制译文（⇧⌘C） · 回车复制并关闭")
                 }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(EchoPanelPalette.detailInk)
                 .buttonStyle(QuickTranslationCommand(appearance: .prominent))
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, 42)
+            .padding(.trailing, 12)
             .padding(.top, 12)
-            .padding(.bottom, 4)
+            .padding(.bottom, 8)
+            .overlay(alignment: .topLeading) {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(EchoPanelPalette.liveDot)
+                    .frame(width: 34, height: 22)
+                    .padding(.top, 12)
+                    .accessibilityHidden(true)
+            }
         } else if model.isRecognizingImage {
             status("正在识别图片文字…", color: EchoPanelPalette.detailInk) {
                 Button("停止", action: model.cancelTranslation)
             }
         } else if model.isTranslating {
+            if let partial = model.streamingText {
+                Text(partial)
+                    .font(.system(size: 17, weight: .medium))
+                    .lineSpacing(4)
+                    .lineLimit(4)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+            }
             status("正在翻译…", color: EchoPanelPalette.detailInk) {
                 Button("停止", action: model.cancelTranslation)
             }
@@ -257,7 +235,7 @@ struct QuickTranslationView: View {
                 }
             }
         } else if model.exceedsLimit {
-            status("最多 \(QuickTextTranslation.maximumCharacters) 字，请分段翻译", color: EchoPanelPalette.warning) {
+            status("原文超过 \(QuickTextTranslation.maximumCharacters) 字", color: EchoPanelPalette.warning) {
                 EmptyView()
             }
         } else if let clipboardFeedback = model.clipboardFeedback {
@@ -283,6 +261,115 @@ struct QuickTranslationView: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 12)
+    }
+}
+
+/// Both floating windows share their language preferences and must show the same direction.
+struct QuickTranslationDirectionMenu: View {
+    let source: LanguageSelection
+    let target: LanguageSelection
+    let engine: TranslationEngine
+    let setDirection: (LanguageSelection, LanguageSelection) -> Void
+
+    @State private var languages = SpeechLanguage.tier1LiveLanguages
+    @State private var targets = SpeechLanguage.tier1LiveLanguages
+
+    var body: some View {
+        let label = compactDirectionLabel
+        return Menu {
+            Button("自动中英互译") { setDirection(.auto, .auto) }
+                .disabled(source == .auto && target == .auto)
+            Button("自动中日互译") { setDirection(.bilingual(.chineseJapanese), .auto) }
+                .disabled(source == .bilingual(.chineseJapanese) && target == .auto)
+            Button("英译中") { setDirection(.english, .chinese) }
+                .disabled(source == .english && target == .chinese)
+            Button("中译英") { setDirection(.chinese, .english) }
+                .disabled(source == .chinese && target == .english)
+            Button("日译中") { setDirection(.japanese, .chinese) }
+                .disabled(source == .japanese && target == .chinese)
+
+            Divider()
+
+            Menu("原语言") {
+                languageOption(
+                    target == .auto ? "自动识别（中⇄英）" : "自动识别",
+                    selected: source == .auto
+                ) {
+                    setDirection(.auto, target)
+                }
+                ForEach(Array(BilingualPair.commonPresets.dropFirst())) { pair in
+                    let selection = LanguageSelection.bilingual(pair)
+                    languageOption(pair.displayName, selected: source == selection) {
+                        setDirection(selection, .auto)
+                    }
+                }
+                Divider()
+                ForEach(languages) { language in
+                    let candidate = LanguageSelection(language: language)
+                    languageOption(language.menuDisplayName, selected: candidate == source) {
+                        let nextTarget = target.concrete.map { language.matchesTranslationLanguage($0) } == true
+                            ? LanguageSelection.auto
+                            : target
+                        setDirection(candidate, nextTarget)
+                    }
+                }
+            }
+
+            Menu("目标语言") {
+                languageOption("自动目标", selected: target == .auto) {
+                    setDirection(source, .auto)
+                }
+                ForEach(targets) { language in
+                    let candidate = LanguageSelection(language: language)
+                    languageOption(language.menuDisplayName, selected: candidate == target) {
+                        setDirection(source, candidate)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(label).lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(QuickTranslationCommand(appearance: .selected))
+        .accessibilityLabel("翻译方向")
+        .accessibilityValue(label)
+        .help("翻译方向 · " + label)
+        .task(id: [source.rawValue, engine.rawValue]) {
+            let catalog = await LanguageCapabilities.catalog()
+            guard !Task.isCancelled else { return }
+            let available = engine == .apple ? catalog.translation : catalog.sortedLanguages
+            if !available.isEmpty { languages = available }
+            let options = await LanguageCapabilities.targets(
+                for: source, engine: engine, catalog: catalog, allowsMultilingualDetection: true
+            )
+            guard !Task.isCancelled else { return }
+            targets = options
+        }
+    }
+
+    private var compactDirectionLabel: String {
+        if let concreteSource = source.concrete {
+            let targetSymbol = (target.concrete ?? concreteSource.counterpart).compactSymbol
+            return "\(concreteSource.compactSymbol) → \(targetSymbol)"
+        }
+        if let concreteTarget = target.concrete {
+            return "\(source.shortName) → \(concreteTarget.compactSymbol)"
+        }
+        return source.bilingualPair?.compactPairTitle ?? source.shortName
+    }
+
+    private func languageOption(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if selected { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

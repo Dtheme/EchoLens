@@ -143,7 +143,6 @@ struct SubtitleBarView: View {
                         maxCardHeight: maxAvailableHeight,
                         streamingIDs: state.captions.streamingIDs,
                         isPinned: state.subtitlePinned,
-                        isOptionHover: state.optionHoverUnlocked && !state.subtitleInteractive,
                         isExplicitInteractive: state.subtitleInteractive,
                         onTogglePin: { OverlayController.shared.setSubtitlePinned(!state.subtitlePinned) },
                         onLayoutEdit: { OverlayController.shared.toggleLayoutEditing() },

@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct DocumentTranslationView: View {
-    struct QueuedDocument: Identifiable {
+    struct QueuedDocument: Identifiable, Sendable {
         let url: URL
         let format: TranslationDocumentFormat
         var exportFormat: TranslationDocumentFormat
@@ -15,6 +15,7 @@ struct DocumentTranslationView: View {
         var completedSegments: Int = 0
         var estimatedRemainingSeconds: Double?
         var resolvedPairLabel: String?
+        var translationTarget: SpeechLanguage?
         var isTranslated: Bool = false
 
         var id: URL { url }
@@ -30,8 +31,30 @@ struct DocumentTranslationView: View {
         }
 
         var canExport: Bool {
-            guard let ast, !ast.segments.isEmpty else { return false }
-            return isTranslated || ast.translatedSegmentCount > 0
+            totalSegments > 0 && (isTranslated || completedSegments > 0)
+        }
+
+        mutating func restoreTranslation(from previous: Self) {
+            let chosenFormat = exportFormat
+            self = previous
+            exportFormat = chosenFormat
+        }
+
+        mutating func applyProgress(_ progress: BatchTranslationProgress) {
+            // Each callback carries a delta. Cancellation may prevent earlier deltas
+            // from arriving, so only count translations present in the exportable AST.
+            for update in progress.updates {
+                guard ast?.segments.indices.contains(update.segmentID) == true else { continue }
+                if ast?.segments[update.segmentID].engineTranslatedText == nil {
+                    completedSegments += 1
+                }
+                ast?.applyEngineTranslation(update.translation, forSegmentID: update.segmentID)
+            }
+            if completedSegments == totalSegments {
+                estimatedRemainingSeconds = 0
+            } else if progress.completedSegments == completedSegments {
+                estimatedRemainingSeconds = progress.estimatedRemainingSeconds
+            }
         }
     }
 
@@ -54,6 +77,8 @@ struct DocumentTranslationView: View {
 
     @State private var documents: [QueuedDocument] = []
     @State private var parseTasks: [URL: Task<Void, Never>] = [:]
+    @State private var waitingForParse: (url: URL, completion: AsyncStream<Void>.Continuation)?
+    private static let concurrentParseLimit = 2
     @State private var catalog = LanguageCapabilities.Catalog()
     @State private var outputLayout: DocumentOutputLayout = .bilingualTranslationFirst
     @State private var engineChoice: TranslationEngineChoice = .apple
@@ -62,6 +87,7 @@ struct DocumentTranslationView: View {
     @State private var target = LanguageSelection.auto
 
     @State private var operation: Task<Void, Never>?
+    @State private var isExporting = false
     @State private var activeFile: URL?
     @State private var selectedFile: URL?
     @State private var statusMessage: String?
@@ -72,6 +98,8 @@ struct DocumentTranslationView: View {
     @State private var focusedPDFPage: Int = 1
     @State private var editingSegmentKey: SegmentEditKey?
     @State private var editingDraft: String = ""
+    @State private var review: DocumentReview?
+    @State private var reviewingFile: URL?
 
     private struct SegmentEditKey: Equatable {
         let fileURL: URL
@@ -163,6 +191,7 @@ struct DocumentTranslationView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .disabled(isExporting)
                 .fixedSize()
                 .help("输出排版")
             }
@@ -176,9 +205,11 @@ struct DocumentTranslationView: View {
 
                 if !documents.isEmpty {
                     exportToolbarItem
+                        .disabled(editingSegmentKey != nil)
 
                     if let operation {
                         Button("停止") {
+                            statusMessage = "正在停止…"
                             operation.cancel()
                         }
                         .keyboardShortcut(".", modifiers: .command)
@@ -186,7 +217,7 @@ struct DocumentTranslationView: View {
                         Button("开始翻译", action: translateFiles)
                             .buttonStyle(EchoButtonStyle(.prominent))
                             .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(documents.allSatisfy(\.isParsing))
+                            .disabled(editingSegmentKey != nil || !documents.contains { $0.totalSegments > 0 })
                     }
                 }
             }
@@ -198,6 +229,7 @@ struct DocumentTranslationView: View {
             isDropTargeted = targeted && operation == nil
         }
         .onAppear {
+            startPendingParses()
             if !didInitializeSettings {
                 didInitializeSettings = true
                 let prefersCloud = (state.translationEngine.isCloud && !state.translationEngine.usesLiveAudio)
@@ -212,12 +244,22 @@ struct DocumentTranslationView: View {
             }
         }
         .onChange(of: selectedFile) { _, _ in
+            closeReview()
             cancelInlineEditing()
             focusedPDFPage = 1
         }
+        .task(id: reviewingFile) {
+            guard let file = reviewingFile, let doc = selectedDocument, doc.url == file,
+                  let segments = doc.ast?.segments else { return }
+            let result = try? await DocumentReview.scan(segments)
+            guard !Task.isCancelled, reviewingFile == file, selectedFile == file else { return }
+            review = result
+        }
         .onDisappear {
+            closeReview()
             operation?.cancel()
             for task in parseTasks.values { task.cancel() }
+            parseTasks.removeAll()
         }
         .echoWorkspaceStyle()
     }
@@ -333,7 +375,7 @@ struct DocumentTranslationView: View {
 
     private var emptyDropView: some View {
         VStack(spacing: 15) {
-            Image(systemName: "doc.badge.plus")
+            Image(systemName: isDropTargeted ? "square.and.arrow.down" : "doc.badge.plus")
                 .font(.system(size: 24, weight: .medium))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(EchoPanelPalette.iconInk)
@@ -341,20 +383,21 @@ struct DocumentTranslationView: View {
                 .background(EchoPanelPalette.channel, in: .rect(cornerRadius: 13))
                 .accessibilityHidden(true)
 
-            VStack(spacing: 7) {
-                Text("拖入文档或字幕")
-                    .font(.system(size: 22, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-
-                Text("支持 PDF、Word、Markdown、TXT、SRT、VTT、ASS")
-                    .font(.system(size: 13))
-                    .foregroundStyle(EchoPanelPalette.detailInk)
-                    .multilineTextAlignment(.center)
-            }
+            Text(isDropTargeted ? "添加文件" : "文档与字幕")
+                .font(.system(size: 20, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
 
             Button("选择文件…", action: chooseFiles)
                 .buttonStyle(EchoButtonStyle(.prominent))
+                .help("添加一个或多个文件（⌘O）")
                 .padding(.top, 3)
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.callout)
+                    .foregroundStyle(EchoPanelPalette.warning)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: 420)
         .padding(.horizontal, 24)
@@ -380,21 +423,25 @@ struct DocumentTranslationView: View {
             .padding(.top, 12)
             .padding(.bottom, 3)
 
-            List(selection: $selectedFile) {
+            List(selection: Binding(
+                get: { selectedFile },
+                set: { if editingSegmentKey == nil { selectedFile = $0 } }
+            )) {
                 ForEach(documents) { doc in
                     SidebarFileRow(
                         document: doc,
+                        isQueued: doc.isParsing && parseTasks[doc.url] == nil,
                         isActive: activeFile == doc.url,
-                        canRemove: operation == nil,
+                        canRemove: operation == nil && editingSegmentKey == nil,
                         onRemove: { removeDocument(doc.url) }
                     )
                     .tag(doc.id)
                     .contextMenu {
-                        if doc.canExport && operation == nil {
+                        if doc.canExport && operation == nil && editingSegmentKey == nil {
                             Button("导出…") { saveSingleDocument(doc) }
                         }
                         Button("在访达中显示") { revealInFinder(doc.url) }
-                        if operation == nil {
+                        if operation == nil && editingSegmentKey == nil {
                             Divider()
                             Button("移除", role: .destructive) { removeDocument(doc.url) }
                             if documents.count > 1 {
@@ -404,10 +451,11 @@ struct DocumentTranslationView: View {
                     }
                 }
             }
+            .disabled(editingSegmentKey != nil)
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .onDeleteCommand {
-                if let selectedFile, operation == nil {
+                if let selectedFile, operation == nil, editingSegmentKey == nil {
                     removeDocument(selectedFile)
                 }
             }
@@ -420,6 +468,7 @@ struct DocumentTranslationView: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
+                            .help(statusMessage)
                     }
                     Spacer(minLength: 0)
                     if needsSettingsShortcut && operation == nil {
@@ -493,6 +542,23 @@ struct DocumentTranslationView: View {
 
             Spacer(minLength: 8)
 
+            if doc.canExport {
+                Button {
+                    if reviewingFile == doc.url { closeReview() }
+                    else { reviewingFile = doc.url }
+                } label: {
+                    if reviewingFile == doc.url {
+                        Label("全部段落", systemImage: "list.bullet")
+                    } else {
+                        Label("核对译文", systemImage: "checklist")
+                    }
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(operation != nil || editingSegmentKey != nil)
+                .help(reviewingFile == doc.url ? "全部段落" : "核对译文")
+            }
+
             if doc.format == .pdf {
                 Toggle(isOn: $showsOriginalPDFSplit) {
                     Label("原稿", systemImage: "sidebar.left")
@@ -511,6 +577,7 @@ struct DocumentTranslationView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .disabled(isExporting)
                 .controlSize(.small)
                 .fixedSize()
                 .help("导出格式")
@@ -524,7 +591,7 @@ struct DocumentTranslationView: View {
     @ViewBuilder
     private func stageBody(for doc: QueuedDocument) -> some View {
         if doc.isParsing {
-            ProgressView("正在解析…")
+            ProgressView(parseTasks[doc.url] == nil ? "等待解析…" : "正在解析…")
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let failure = doc.parseFailure {
@@ -534,7 +601,7 @@ struct DocumentTranslationView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 if operation == nil {
-                    Button("重试") { scheduleParse(for: doc.url) }
+                    Button("重试") { retryParse(for: doc.url) }
                         .controlSize(.small)
                 }
             }
@@ -563,6 +630,8 @@ struct DocumentTranslationView: View {
 
     private func segmentList(doc: QueuedDocument, ast: TranslationDocumentAST) -> some View {
         let gutterWidth: CGFloat = doc.format.isSubtitle ? 132 : 76
+        let checking = reviewingFile == doc.url
+        let segments = checking ? (review?.flagged ?? []) : ast.segments
 
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 7) {
@@ -570,24 +639,42 @@ struct DocumentTranslationView: View {
                     PanelNotice(symbol: "exclamationmark.circle", tint: EchoPanelPalette.warning, message: failure)
                 }
 
-                ForEach(ast.segments) { segment in
+                if checking {
+                    if let review {
+                        Label(review.flagged.isEmpty
+                              ? "未发现差异 · \(ast.segments.count) 段"
+                              : "待核对  \(review.flagged.count) / \(ast.segments.count)",
+                              systemImage: review.flagged.isEmpty ? "checkmark.circle" : "checklist")
+                            .font(.headline)
+                            .padding(.top, 8)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                    } else {
+                        ProgressView("正在核对译文…").controlSize(.small)
+                            .frame(maxWidth: .infinity).padding(.top, 24)
+                    }
+                }
+
+                ForEach(segments) { segment in
                     let isEditing = editingSegmentKey == SegmentEditKey(fileURL: doc.url, segmentID: segment.id)
 
                     SegmentInspectorRow(
                         format: doc.format,
                         segment: segment,
-                        layout: outputLayout,
+                        layout: checking ? .bilingualOriginalFirst : outputLayout,
+                        warning: checking ? review?.warnings[segment.id] : nil,
                         gutterWidth: gutterWidth,
-                        canEditInline: operation == nil && segment.translatedText != nil,
+                        canEditInline: operation == nil && editingSegmentKey == nil && (checking || segment.translatedText != nil),
                         isEditing: isEditing,
                         editingDraft: $editingDraft,
                         onActivateRow: {
+                            guard editingSegmentKey == nil else { return }
                             if let page = segment.pageNumber {
                                 focusedPDFPage = page
                             }
-                            if operation == nil, let currentTrans = segment.translatedText {
+                            if operation == nil, checking || segment.translatedText != nil {
                                 editingSegmentKey = SegmentEditKey(fileURL: doc.url, segmentID: segment.id)
-                                editingDraft = currentTrans
+                                editingDraft = segment.translatedText ?? ""
                             }
                         },
                         onCommitEdit: {
@@ -604,6 +691,7 @@ struct DocumentTranslationView: View {
             }
             .padding(8)
         }
+        .id(doc.url.absoluteString + (checking ? "#review" : "#all"))
     }
 
     // MARK: - Queue Operations
@@ -622,59 +710,77 @@ struct DocumentTranslationView: View {
     @discardableResult
     private func appendFiles(_ urls: [URL]) -> Bool {
         var known = Set(documents.map(\.url))
-        var addedURLs: [URL] = []
+        let originalCount = documents.count
 
-        for url in urls where url.isFileURL {
-            guard let format = TranslationDocumentFormat(fileExtension: url.pathExtension) else {
+        var unsupported = 0
+        var duplicates = 0
+        var overflow = 0
+        for url in urls {
+            guard url.isFileURL, let format = TranslationDocumentFormat(fileExtension: url.pathExtension) else {
+                unsupported += 1
+                continue
+            }
+            guard known.insert(url).inserted else {
+                duplicates += 1
                 continue
             }
             guard documents.count < 30 else {
-                statusMessage = "单次最多添加 30 个文件"
-                break
+                overflow += 1
+                continue
             }
-            if known.insert(url).inserted {
-                documents.append(
-                    QueuedDocument(
-                        url: url,
-                        format: format,
-                        exportFormat: format.defaultExportFormat
-                    )
-                )
-                addedURLs.append(url)
-            }
+            documents.append(QueuedDocument(url: url, format: format, exportFormat: format.defaultExportFormat))
         }
+        var notices: [String] = []
+        if unsupported > 0 { notices.append("\(unsupported) 个文件格式不支持") }
+        if duplicates > 0 { notices.append("已跳过 \(duplicates) 个重复文件") }
+        if overflow > 0 { notices.append("队列上限为 30 个文件，另有 \(overflow) 个未添加") }
+        statusMessage = notices.isEmpty ? nil : notices.joined(separator: "，")
+        needsSettingsShortcut = false
 
         if selectedFile == nil {
             selectedFile = documents.first?.url
         }
-        for url in addedURLs {
-            scheduleParse(for: url)
+        startPendingParses()
+        return documents.count > originalCount
+    }
+
+    private func retryParse(for url: URL) {
+        guard let idx = documents.firstIndex(where: { $0.url == url }) else { return }
+        documents[idx].isParsing = true
+        documents[idx].parseFailure = nil
+        documents[idx].translationFailure = nil
+        startPendingParses()
+    }
+
+    private func startPendingParses() {
+        // Leave room for the active translator and avoid rasterizing an entire
+        // queue of scanned PDFs at the same time.
+        for doc in documents where doc.isParsing && parseTasks[doc.url] == nil {
+            guard parseTasks.count < Self.concurrentParseLimit else { break }
+            scheduleParse(for: doc.url)
         }
-        return !addedURLs.isEmpty
     }
 
     private func scheduleParse(for url: URL) {
-        parseTasks[url]?.cancel()
-        if let idx = documents.firstIndex(where: { $0.url == url }) {
-            documents[idx].isParsing = true
-            documents[idx].parseFailure = nil
-        }
-
         let task = Task { @MainActor in
-            defer { parseTasks.removeValue(forKey: url) }
+            defer {
+                // A removed file may have been added back under the same URL.
+                if !Task.isCancelled {
+                    parseTasks.removeValue(forKey: url)
+                    if waitingForParse?.url == url { waitingForParse?.completion.finish() }
+                    startPendingParses()
+                }
+            }
             do {
-                let parsedAST = try await Task.detached(priority: .userInitiated) {
-                    try await TranslationDocumentAST.parse(url: url)
-                }.value
+                let parsedAST = try await TranslationDocumentAST.parse(url: url)
                 try Task.checkCancellation()
                 if let idx = documents.firstIndex(where: { $0.url == url }) {
                     documents[idx].ast = parsedAST
                     documents[idx].isParsing = false
                     documents[idx].parseFailure = nil
                 }
-            } catch is CancellationError {
-                return
             } catch {
+                guard !Task.isCancelled else { return }
                 if let idx = documents.firstIndex(where: { $0.url == url }) {
                     documents[idx].isParsing = false
                     documents[idx].parseFailure = error.localizedDescription
@@ -685,14 +791,12 @@ struct DocumentTranslationView: View {
     }
 
     private func removeDocument(_ url: URL) {
-        guard operation == nil else { return }
+        guard operation == nil, editingSegmentKey == nil else { return }
         parseTasks[url]?.cancel()
         parseTasks.removeValue(forKey: url)
-        if editingSegmentKey?.fileURL == url {
-            cancelInlineEditing()
-        }
         let oldIndex = documents.firstIndex { $0.url == url }
         documents.removeAll { $0.url == url }
+        startPendingParses()
         if selectedFile == url {
             if let oldIndex, !documents.isEmpty {
                 selectedFile = documents[min(oldIndex, documents.count - 1)].url
@@ -707,7 +811,7 @@ struct DocumentTranslationView: View {
     }
 
     private func clearQueue() {
-        guard operation == nil else { return }
+        guard operation == nil, editingSegmentKey == nil else { return }
         for task in parseTasks.values { task.cancel() }
         parseTasks.removeAll()
         cancelInlineEditing()
@@ -719,9 +823,21 @@ struct DocumentTranslationView: View {
 
     // MARK: - Inline Post-Editing
 
+    private func closeReview() {
+        reviewingFile = nil
+        review = nil
+    }
+
+    private func recheckSegment(index: Int, segmentID: Int) {
+        guard reviewingFile == documents[index].url, let segments = documents[index].ast?.segments,
+              segments.indices.contains(segmentID) else { return }
+        review?.recheck(segments[segmentID])
+    }
+
     private func commitInlineEditing(fileURL: URL, segmentID: Int) {
         if let idx = documents.firstIndex(where: { $0.url == fileURL }) {
             documents[idx].ast?.updateUserTranslation(editingDraft, forSegmentID: segmentID)
+            recheckSegment(index: idx, segmentID: segmentID)
         }
         cancelInlineEditing()
     }
@@ -729,6 +845,7 @@ struct DocumentTranslationView: View {
     private func restoreOriginalSegmentTranslation(fileURL: URL, segmentID: Int) {
         if let idx = documents.firstIndex(where: { $0.url == fileURL }) {
             documents[idx].ast?.restoreEngineTranslation(forSegmentID: segmentID)
+            recheckSegment(index: idx, segmentID: segmentID)
         }
         cancelInlineEditing()
     }
@@ -741,7 +858,8 @@ struct DocumentTranslationView: View {
     // MARK: - Batch Translation
 
     private func translateFiles() {
-        cancelInlineEditing()
+        guard operation == nil, editingSegmentKey == nil else { return }
+        closeReview()
         needsSettingsShortcut = false
         statusMessage = nil
 
@@ -771,21 +889,6 @@ struct DocumentTranslationView: View {
             backend = CloudBatchTranslationBackend(engine: engine, config: config, apiKey: key)
         }
 
-        for idx in documents.indices {
-            documents[idx].translationFailure = nil
-            documents[idx].completedSegments = 0
-            documents[idx].estimatedRemainingSeconds = nil
-            documents[idx].isTranslated = false
-            if var ast = documents[idx].ast {
-                for segIdx in ast.segments.indices {
-                    ast.segments[segIdx].translatedText = nil
-                    ast.segments[segIdx].engineTranslatedText = nil
-                    ast.segments[segIdx].isUserEdited = false
-                }
-                documents[idx].ast = ast
-            }
-        }
-
         operation = Task { @MainActor in
             defer {
                 activeFile = nil
@@ -800,29 +903,18 @@ struct DocumentTranslationView: View {
                 activeFile = fileURL
                 if selectedFile == nil { selectedFile = fileURL }
 
-                if let pendingParse = parseTasks[fileURL] {
-                    await pendingParse.value
+                if documents[index].isParsing {
+                    // Stopping translation should not wait for a queued PDF or
+                    // cancel its independent import and preview.
+                    let (stream, completion) = AsyncStream<Void>.makeStream()
+                    waitingForParse = (fileURL, completion)
+                    var iterator = stream.makeAsyncIterator()
+                    _ = await iterator.next()
+                    waitingForParse = nil
                 }
                 guard !Task.isCancelled else { break }
 
-                if documents[index].ast == nil && documents[index].parseFailure == nil {
-                    do {
-                        let parsed = try await Task.detached(priority: .userInitiated) {
-                            try await TranslationDocumentAST.parse(url: fileURL)
-                        }.value
-                        documents[index].ast = parsed
-                        documents[index].isParsing = false
-                    } catch is CancellationError {
-                        break
-                    } catch {
-                        documents[index].isParsing = false
-                        documents[index].parseFailure = error.localizedDescription
-                        documents[index].translationFailure = error.localizedDescription
-                        continue
-                    }
-                }
-
-                guard let initialAST = documents[index].ast else {
+                guard var initialAST = documents[index].ast else {
                     documents[index].translationFailure = documents[index].parseFailure ?? "无法读取文件"
                     continue
                 }
@@ -835,6 +927,9 @@ struct DocumentTranslationView: View {
                     statusMessage = "正在翻译 \(index + 1) / \(documents.count)"
                 }
 
+                // Keep the last exportable version intact if a retranslation fails.
+                let previous = documents[index]
+                documents[index].translationFailure = nil
                 do {
                     let sample = initialAST.languageSample(maxCharacters: 800)
                     let resolvedReq = try await QuickTextTranslation.resolveRequest(
@@ -843,6 +938,15 @@ struct DocumentTranslationView: View {
                         to: selectedTarget,
                         engine: engine
                     )
+                    try Task.checkCancellation()
+                    if previous.canExport {
+                        initialAST.prepareForRetranslation(preservingEdits: previous.translationTarget == resolvedReq.target)
+                        documents[index].ast = initialAST
+                    }
+                    documents[index].completedSegments = 0
+                    documents[index].estimatedRemainingSeconds = nil
+                    documents[index].isTranslated = false
+                    documents[index].translationTarget = resolvedReq.target
                     documents[index].resolvedPairLabel = "\(resolvedReq.source.compactSymbol) → \(resolvedReq.target.compactSymbol)"
 
                     let onBatchProgress: @MainActor @Sendable (BatchTranslationProgress) -> Void = { progress in
@@ -864,9 +968,9 @@ struct DocumentTranslationView: View {
                     documents[index].completedSegments = translatedAST.segments.count
                     documents[index].estimatedRemainingSeconds = 0
                     documents[index].isTranslated = true
-                } catch is CancellationError {
-                    break
                 } catch {
+                    if previous.canExport { documents[index].restoreTranslation(from: previous) }
+                    if Task.isCancelled || error is CancellationError { break }
                     if let failure = QuickTextTranslation.providerFailure(for: error) {
                         documents[index].translationFailure = failure.message
                         if failure.destination != nil {
@@ -893,12 +997,8 @@ struct DocumentTranslationView: View {
 
     @MainActor
     private func applyLiveBatchProgress(_ progress: BatchTranslationProgress, for fileURL: URL) {
-        guard let docIdx = documents.firstIndex(where: { $0.url == fileURL }) else { return }
-        documents[docIdx].completedSegments = progress.completedSegments
-        documents[docIdx].estimatedRemainingSeconds = progress.estimatedRemainingSeconds
-        for update in progress.updates {
-            documents[docIdx].ast?.applyEngineTranslation(update.translation, forSegmentID: update.segmentID)
-        }
+        guard !Task.isCancelled, let docIdx = documents.firstIndex(where: { $0.url == fileURL }) else { return }
+        documents[docIdx].applyProgress(progress)
     }
 
     // MARK: - Export
@@ -912,20 +1012,12 @@ struct DocumentTranslationView: View {
 
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
-        panel.allowedContentTypes = [targetFormat.contentType]
+        panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? targetFormat.contentType]
         panel.nameFieldStringValue = "\(baseName).\(ext)"
         panel.prompt = "导出"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-        let scoped = destination.startAccessingSecurityScopedResource()
-        defer { if scoped { destination.stopAccessingSecurityScopedResource() } }
-
-        do {
-            let exportedData = try ast.exportData(as: targetFormat, layout: outputLayout)
-            try exportedData.write(to: destination, options: .atomic)
-        } catch {
-            statusMessage = "导出失败：\(error.localizedDescription)"
-        }
+        startExport([doc], to: destination, inFolder: false)
     }
 
     private func saveAllFinished() {
@@ -943,23 +1035,53 @@ struct DocumentTranslationView: View {
         panel.prompt = "导出"
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
-        let scoped = folder.startAccessingSecurityScopedResource()
-        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        startExport(ready, to: folder, inFolder: true)
+    }
 
-        for doc in ready {
-            guard let ast = doc.ast else { continue }
-            do {
-                let data = try ast.exportData(as: doc.exportFormat, layout: outputLayout)
-                let ext = doc.exportFormat.preferredFileExtension(originalExtension: ast.originalFileExtension)
-                try writeUniqueFile(data: data, originalURL: doc.url, targetExtension: ext, layout: outputLayout, toFolder: folder)
-            } catch {
-                statusMessage = "导出失败：\(error.localizedDescription)"
-                return
+    private func startExport(_ ready: [QueuedDocument], to destination: URL, inFolder: Bool) {
+        guard operation == nil else { return }
+        let layout = outputLayout
+        isExporting = true
+        needsSettingsShortcut = false
+        operation = Task { @MainActor in
+            let scoped = destination.startAccessingSecurityScopedResource()
+            defer {
+                if scoped { destination.stopAccessingSecurityScopedResource() }
+                isExporting = false
+                operation = nil
             }
+            for (index, doc) in ready.enumerated() {
+                statusMessage = "正在导出 \(index + 1) / \(ready.count)"
+                do {
+                    try await Self.exportDocument(doc, layout: layout, to: destination, inFolder: inFolder)
+                } catch is CancellationError {
+                    statusMessage = "已停止，已导出 \(index) 个文件"
+                    return
+                } catch {
+                    statusMessage = "导出失败：\(doc.url.lastPathComponent) · \(error.localizedDescription)"
+                    return
+                }
+            }
+            statusMessage = "已导出 \(ready.count) 个文件"
         }
     }
 
-    private func writeUniqueFile(
+    @concurrent
+    static func exportDocument(
+        _ doc: QueuedDocument, layout: DocumentOutputLayout, to destination: URL, inFolder: Bool
+    ) async throws {
+        guard let ast = doc.ast else { throw WorkbenchError.emptyDocument }
+        let data = try ast.exportData(as: doc.exportFormat, layout: layout)
+        try Task.checkCancellation()
+        if inFolder {
+            let ext = doc.exportFormat.preferredFileExtension(originalExtension: ast.originalFileExtension)
+            try writeUniqueFile(data: data, originalURL: doc.url, targetExtension: ext, layout: layout, toFolder: destination)
+        } else {
+            try data.write(to: destination, options: .atomic)
+        }
+    }
+
+    nonisolated private static func writeUniqueFile(
         data: Data,
         originalURL: URL,
         targetExtension: String,
@@ -973,6 +1095,7 @@ struct DocumentTranslationView: View {
 
         let stem = originalURL.deletingPathExtension().lastPathComponent + (layout.isBilingual ? "-双语" : "-译文")
         for number in 1...1_000 {
+            try Task.checkCancellation()
             let disambiguator = number == 1 ? "" : "-\(number)"
             let candidate = folder
                 .appending(component: stem + disambiguator)
@@ -1009,6 +1132,7 @@ struct DocumentTranslationView: View {
 
 private struct SidebarFileRow: View {
     let document: DocumentTranslationView.QueuedDocument
+    let isQueued: Bool
     let isActive: Bool
     let canRemove: Bool
     let onRemove: () -> Void
@@ -1045,10 +1169,7 @@ private struct SidebarFileRow: View {
 
             Spacer(minLength: 4)
 
-            if document.isParsing || isActive {
-                ProgressView()
-                    .controlSize(.small)
-            } else if isHovered && canRemove {
+            if isHovered && canRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
@@ -1057,6 +1178,14 @@ private struct SidebarFileRow: View {
                 .buttonStyle(.plain)
                 .help("移除")
                 .accessibilityLabel("移除 \(document.url.lastPathComponent)")
+            } else if isActive && document.completedSegments > 0 {
+                ProgressView(value: document.progressFraction)
+                    .progressViewStyle(.circular)
+                    .controlSize(.small)
+                    .accessibilityLabel("翻译进度")
+            } else if !isQueued && (document.isParsing || isActive) {
+                ProgressView()
+                    .controlSize(.small)
             } else if hasError {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 12))
@@ -1083,11 +1212,17 @@ private struct SidebarFileRow: View {
             return err
         }
         if document.isParsing {
-            return "解析中…"
+            return isQueued ? "等待解析…" : "解析中…"
         }
         let total = document.totalSegments
         if isActive {
-            return "\(document.completedSegments) / \(total)"
+            let progress = "\(document.completedSegments) / \(total)"
+            guard let seconds = document.estimatedRemainingSeconds, seconds >= 1 else { return progress }
+            let time = seconds >= 60 ? "\(Int(ceil(seconds / 60))) 分钟" : "\(Int(ceil(seconds))) 秒"
+            return "\(progress) · 约剩 \(time)"
+        }
+        if document.canExport && !document.isTranslated {
+            return "已译 \(document.completedSegments) / \(total)"
         }
         if let pages = document.ast?.pageCount {
             return "\(pages) 页"
@@ -1102,6 +1237,7 @@ private struct SegmentInspectorRow: View {
     let format: TranslationDocumentFormat
     let segment: TranslationSegment
     let layout: DocumentOutputLayout
+    let warning: String?
     let gutterWidth: CGFloat
     let canEditInline: Bool
     let isEditing: Bool
@@ -1120,7 +1256,14 @@ private struct SegmentInspectorRow: View {
             leftGutter
                 .frame(width: gutterWidth, alignment: .leading)
 
-            rightContent
+            VStack(alignment: .leading, spacing: 7) {
+                if let warning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(EchoPanelPalette.warning)
+                }
+                rightContent
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14)
@@ -1203,6 +1346,7 @@ private struct SegmentInspectorRow: View {
                     Button("完成", action: onCommitEdit)
                         .keyboardShortcut(.return, modifiers: .command)
                         .controlSize(.small)
+                        .disabled(editingDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                     if let engineOriginal = segment.engineTranslatedText,
                        (segment.isUserEdited || editingDraft.trimmingCharacters(in: .whitespacesAndNewlines) != engineOriginal) {

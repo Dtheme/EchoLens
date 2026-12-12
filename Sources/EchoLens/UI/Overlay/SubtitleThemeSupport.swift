@@ -50,12 +50,19 @@ struct SubtitleThemePalette {
 
     func secondaryTextColor(isFinal: Bool) -> Color {
         if let customTextColor { return customTextColor.opacity(isFinal ? 0.84 : 0.78) }
-        if isLight { return ink.opacity(isFinal ? 0.8 : 0.74) }
-        return warmWhite.opacity(isFinal ? 0.84 : 0.78)
+        if theme == .highContrast { return .white }
+        return (isLight ? ink : warmWhite).opacity(isFinal ? 0.94 : 0.88)
     }
 
     var metadataColor: Color {
-        isLight ? ink.opacity(0.78) : warmWhite.opacity(0.78)
+        (isLight ? ink : warmWhite).opacity(0.90)
+    }
+
+    // Zero explicitly hides the background. Otherwise honor the system preference
+    // at render time without overwriting the user's saved slider value.
+    static func backgroundStrength(_ opacity: Double, reduceTransparency: Bool) -> Double {
+        guard opacity > 0 else { return 0 }
+        return reduceTransparency ? 1 : min(opacity, 1)
     }
 
     var dividerColor: Color {
@@ -81,7 +88,7 @@ struct SubtitleThemeBackground<Surface: InsettableShape>: View {
     var showScrimForCinematic = false
 
     var body: some View {
-        let strength = min(max(opacity, 0), 1)
+        let strength = SubtitleThemePalette.backgroundStrength(opacity, reduceTransparency: reduceTransparency)
         let palette = SubtitleThemePalette(theme: theme)
 
         if strength > 0, theme != .cinematic || showScrimForCinematic {
@@ -134,6 +141,8 @@ struct SubtitleSpeakerLabel: View {
 }
 
 struct SubtitleCaptionText: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     let caption: Caption
     let style: SubtitleStyle
     let fontSize: CGFloat
@@ -141,6 +150,12 @@ struct SubtitleCaptionText: View {
 
     private var palette: SubtitleThemePalette { SubtitleThemePalette(theme: style.theme, textColorRGB: style.textColorRGB) }
     private var lineSpacing: CGFloat { max(2, round(fontSize * 0.12)) }
+
+    private var textShadow: Color {
+        guard style.textColorRGB == nil else { return .clear }
+        let strength = SubtitleThemePalette.backgroundStrength(style.opacity, reduceTransparency: reduceTransparency)
+        return (palette.isLight ? Color.white : Color.black).opacity(max(0, 0.8 - strength))
+    }
 
     var body: some View {
         let original = caption.original
@@ -160,6 +175,7 @@ struct SubtitleCaptionText: View {
             }
         }
         .multilineTextAlignment(style.textAlignment)
+        .shadow(color: textShadow, radius: 0.9, y: 0.5)
     }
 
     private func primaryText(_ text: String) -> some View {

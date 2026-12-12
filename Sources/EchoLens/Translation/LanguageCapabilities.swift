@@ -9,105 +9,138 @@ enum LanguageCapabilities {
         let to: SpeechLanguage
     }
 
-    private final class StatusCache: @unchecked Sendable {
-        private let entries = OSAllocatedUnfairLock<[PairKey: AppleTranslator.PairStatus]>(initialState: [:])
-        private let observer: NSObjectProtocol
+    /// Each device probe is shared by all callers, even if one view cancels its request.
+    final class ProbeCache<Key: Hashable & Sendable, Value: Sendable>: @unchecked Sendable {
+        private struct State {
+            var generation = 0
+            var tasks: [Key: Task<Value, Never>] = [:]
+        }
 
-        init() {
-            observer = NotificationCenter.default.addObserver(
-                forName: .echoLensTranslationStatusChanged,
-                object: nil,
-                queue: nil
-            ) { [entries] _ in
-                entries.withLock { $0.removeAll() }
+        private let state = OSAllocatedUnfairLock(initialState: State())
+        private var observers: [NSObjectProtocol] = []
+
+        init(invalidateOn notifications: [Notification.Name] = []) {
+            observers = notifications.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
+                    self?.invalidate()
+                }
             }
         }
 
         deinit {
-            NotificationCenter.default.removeObserver(observer)
-        }
-
-        func status(for key: PairKey) -> AppleTranslator.PairStatus? {
-            entries.withLock { $0[key] }
-        }
-
-        func store(_ status: AppleTranslator.PairStatus, for key: PairKey) {
-            entries.withLock { $0[key] = status }
+            for observer in observers { NotificationCenter.default.removeObserver(observer) }
         }
 
         func invalidate() {
-            entries.withLock { $0.removeAll() }
+            state.withLock {
+                $0.generation &+= 1
+                $0.tasks.removeAll()
+            }
+        }
+
+        func value(for key: Key, cacheIf: (Value) -> Bool = { _ in true },
+                   load: @escaping @Sendable () async -> Value) async -> Value {
+            while true {
+                let (task, generation) = state.withLock { state in
+                    if let task = state.tasks[key] { return (task, state.generation) }
+                    let task = Task { await load() }
+                    state.tasks[key] = task
+                    return (task, state.generation)
+                }
+                let result = await task.value
+                let keep = cacheIf(result)
+                let current = state.withLock { state in
+                    guard generation == state.generation else { return false }
+                    if !keep, state.tasks[key] == task { state.tasks[key] = nil }
+                    return true
+                }
+                // A language pack may have changed while this probe was suspended.
+                if current || Task.isCancelled { return result }
+            }
         }
     }
 
-    private static let statusCache = StatusCache()
+    private static let statusCache = ProbeCache<PairKey, AppleTranslator.PairStatus>(
+        invalidateOn: [.echoLensTranslationStatusChanged]
+    )
+    private static let catalogCache = ProbeCache<Locale, Catalog>(
+        invalidateOn: [.echoLensTranslationStatusChanged, NSLocale.currentLocaleDidChangeNotification]
+    )
 
     static func appleStatus(from source: SpeechLanguage, to target: SpeechLanguage) async -> AppleTranslator.PairStatus {
-        let key = PairKey(from: source, to: target)
-        if let cached = statusCache.status(for: key) {
-            return cached
+        await statusCache.value(for: PairKey(from: source, to: target)) {
+            await AppleTranslator.status(from: source, to: target)
         }
-        let status = await AppleTranslator.status(from: source, to: target)
-        statusCache.store(status, for: key)
-        return status
     }
 
     static func invalidateAppleStatusCache() {
         statusCache.invalidate()
+        catalogCache.invalidate()
     }
 
     struct Catalog: Sendable {
-        var speech: [SpeechLanguage] = SpeechLanguage.tier1LiveLanguages
-        var translation: [SpeechLanguage] = SpeechLanguage.tier1LiveLanguages
+        let speech: [SpeechLanguage]
+        let translation: [SpeechLanguage]
+        let sortedLanguages: [SpeechLanguage]
+        fileprivate let liveSources: [SpeechLanguage]
+        fileprivate let cloudTargets: [SpeechLanguage]
+
+        private static let fallback = Catalog(speech: SpeechLanguage.tier1LiveLanguages,
+                                              translation: SpeechLanguage.tier1LiveLanguages)
+        init() { self = Self.fallback }
+
+        var isComplete: Bool { !speech.isEmpty && !translation.isEmpty }
+
+        init(speech: [SpeechLanguage], translation: [SpeechLanguage]) {
+            // Sort the union once. Filtering it preserves the order in every picker.
+            let spoken = Set(speech)
+            let translated = Set(translation)
+            let combined = spoken.union(translated)
+            sortedLanguages = LanguageCapabilities.sorted(combined)
+            let tier1 = SpeechLanguage.tier1LiveLanguages
+            let remainder = sortedLanguages.filter { !tier1.contains($0) }
+            let prioritized = tier1.filter(combined.contains) + remainder
+            self.speech = prioritized.filter(spoken.contains)
+            self.translation = prioritized.filter(translated.contains)
+            liveSources = tier1 + remainder.filter(spoken.contains)
+            cloudTargets = prioritized
+        }
     }
 
     static func catalog() async -> Catalog {
-        async let speech = speechLanguages()
-        async let translation = translationLanguages()
-        return await Catalog(speech: speech, translation: translation)
+        await catalogCache.value(for: .current, cacheIf: \.isComplete) {
+            async let speech = speechLanguages()
+            async let translation = translationLanguages()
+            return await Catalog(speech: speech, translation: translation)
+        }
     }
 
-    static func speechLanguages() async -> [SpeechLanguage] {
+    private static func speechLanguages() async -> [SpeechLanguage] {
         let locales = await SpeechTranscriber.supportedLocales
-        return prioritized(locales.compactMap { SpeechLanguage(rawValue: $0.identifier(.bcp47)) })
+        return locales.compactMap { SpeechLanguage(rawValue: $0.identifier(.bcp47)) }
     }
 
-    static func translationLanguages() async -> [SpeechLanguage] {
+    private static func translationLanguages() async -> [SpeechLanguage] {
         let languages = await LanguageAvailability().supportedLanguages
-        return prioritized(languages.compactMap { entry in
-            if entry.languageCode?.identifier == "zh" {
+        let english = SpeechLanguage.english.translationLanguage.minimalIdentifier
+        let tier1 = SpeechLanguage.tier1LiveLanguages.filter { !$0.isChinese }
+        return languages.compactMap { entry in
+            let code = entry.languageCode?.identifier ?? entry.minimalIdentifier
+            if code == "zh" {
                 return entry.maximalIdentifier.contains("Hant") ? SpeechLanguage(rawValue: "zh-Hant") : .chinese
             }
-            if entry.minimalIdentifier == SpeechLanguage.english.translationLanguage.minimalIdentifier { return .english }
-            let code = entry.languageCode?.identifier ?? entry.minimalIdentifier
-            if let tier1 = SpeechLanguage.tier1LiveLanguages.first(where: { !$0.isChinese && $0.languageCode == code }) {
-                return tier1
-            }
-            return SpeechLanguage(rawValue: entry.minimalIdentifier)
-        })
-    }
-
-    static func sorted(_ languages: [SpeechLanguage]) -> [SpeechLanguage] {
-        Array(Set(languages)).sorted { lhs, rhs in
-            let comparison = lhs.displayName.localizedStandardCompare(rhs.displayName)
-            return comparison == .orderedSame ? lhs.rawValue < rhs.rawValue : comparison == .orderedAscending
+            if entry.minimalIdentifier == english { return .english }
+            return tier1.first { $0.languageCode == code } ?? SpeechLanguage(rawValue: entry.minimalIdentifier)
         }
     }
 
-    /// Orders Tier-1 live languages at the top in canonical order, followed by remaining locales sorted alphabetically.
-    static func prioritized(_ languages: [SpeechLanguage]) -> [SpeechLanguage] {
-        let unique = Set(languages)
-        var result: [SpeechLanguage] = []
-        result.reserveCapacity(unique.count)
-        var included = Set<SpeechLanguage>()
-
-        for tier1 in SpeechLanguage.tier1LiveLanguages where unique.contains(tier1) {
-            result.append(tier1)
-            included.insert(tier1)
-        }
-        let remainder = sorted(Array(unique.subtracting(included)))
-        result.append(contentsOf: remainder)
-        return result
+    private static func sorted(_ languages: Set<SpeechLanguage>) -> [SpeechLanguage] {
+        languages.map { (language: $0, name: $0.displayName) }.sorted { lhs, rhs in
+            let comparison = lhs.name.localizedStandardCompare(rhs.name)
+            return comparison == .orderedSame
+                ? lhs.language.rawValue < rhs.language.rawValue
+                : comparison == .orderedAscending
+        }.map(\.language)
     }
 
     /// Returns `true` strictly when `source` and `target` stay within bidirectional or directed Chinese ⇄ English (`zh ⇄ en`).
@@ -145,7 +178,7 @@ enum LanguageCapabilities {
         if engine.usesLiveAudio {
             return SpeechLanguage.automaticPair
         }
-        return prioritized(SpeechLanguage.tier1LiveLanguages + catalog.speech)
+        return catalog.liveSources
     }
 
     static func supports(_ source: SpeechLanguage, target: SpeechLanguage, for engine: TranslationEngine) async -> Bool {
@@ -166,11 +199,9 @@ enum LanguageCapabilities {
         catalog: Catalog,
         allowsMultilingualDetection: Bool = false
     ) async -> [SpeechLanguage] {
-        if engine.usesLiveAudio { return [] }
+        if engine.usesLiveAudio || Task.isCancelled { return [] }
         let sourceLanguages = source.requiredAssets
-        let baseCandidates = engine == .apple
-            ? prioritized(catalog.translation)
-            : prioritized(catalog.translation + catalog.speech)
+        let baseCandidates = engine == .apple ? catalog.translation : catalog.cloudTargets
 
         if source == .auto, allowsMultilingualDetection {
             return baseCandidates
@@ -194,7 +225,8 @@ enum LanguageCapabilities {
                 }
                 candidates = anchorTargets.isEmpty ? SpeechLanguage.automaticPair : anchorTargets
             } else {
-                candidates = prioritized(SpeechLanguage.automaticPair + baseCandidates)
+                let anchors = SpeechLanguage.automaticPair
+                candidates = anchors + baseCandidates.filter { !anchors.contains($0) }
             }
         } else {
             candidates = baseCandidates
@@ -208,11 +240,11 @@ enum LanguageCapabilities {
 
         let supportedSet = await withTaskGroup(of: SpeechLanguage?.self) { group in
             for target in candidates {
-                group.addTask {
+                _ = group.addTaskUnlessCancelled {
                     let translatedSources = sourceLanguages.filter { !$0.matchesTranslationLanguage(target) }
                     guard !translatedSources.isEmpty else { return nil }
                     for from in translatedSources {
-                        guard await supports(from, target: target, for: engine) else { return nil }
+                        guard !Task.isCancelled, await supports(from, target: target, for: engine) else { return nil }
                     }
                     return target
                 }

@@ -231,6 +231,7 @@ enum PDFDocumentCodec {
         }
 
         for block in blocks {
+            try Task.checkCancellation()
             let source = block.sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
             let translatedRaw = block.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
             let translated = translatedRaw.isEmpty ? source : translatedRaw
@@ -331,6 +332,7 @@ enum PDFDocumentCodec {
         }
 
         for item in items {
+            try Task.checkCancellation()
             let totalUTF16 = item.attributed.length
             guard totalUTF16 > 0 else { continue }
 
@@ -345,6 +347,7 @@ enum PDFDocumentCodec {
 
             var offset = 0
             while offset < totalUTF16 {
+                try Task.checkCancellation()
                 var availableHeight = cursorY - contentBottom
                 if availableHeight < 24 && !currentPage.isEmpty {
                     flushPage()
@@ -430,6 +433,10 @@ enum PDFDocumentCodec {
         let paperWhite = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
 
         for (pageIdx, placedFrames) in pages.enumerated() {
+            if Task.isCancelled {
+                ctx.closePDF()
+                throw CancellationError()
+            }
             ctx.beginPDFPage(nil)
             ctx.setFillColor(paperWhite)
             ctx.fill(mediaBox)

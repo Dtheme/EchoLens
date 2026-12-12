@@ -76,10 +76,15 @@ struct BatchRetryPolicy: Equatable, Sendable {
 
 protocol BatchTranslationBackend: Sendable {
     var supportsStructuredBatching: Bool { get }
+    var translatesWithoutContext: Bool { get }
     var defaultMaxConcurrency: Int { get }
 
     func translateStructuredBatch(_ request: StructuredBatchRequest) async throws -> String
     func translateSingleSegment(_ request: SingleSegmentRequest) async throws -> String
+}
+
+extension BatchTranslationBackend {
+    var translatesWithoutContext: Bool { false }
 }
 
 /// Cloud LLM backend supporting 4-way concurrent context-aware `<seg id="k">` structured batches.
@@ -99,7 +104,8 @@ struct CloudBatchTranslationBackend: BatchTranslationBackend {
     func translateStructuredBatch(_ request: StructuredBatchRequest) async throws -> String {
         let options = TranslationOptions(
             glossary: request.glossary,
-            isWrittenText: true
+            isWrittenText: true,
+            isStructuredBatch: true
         )
         return try await translator.translate(
             request.prompt,
@@ -111,25 +117,21 @@ struct CloudBatchTranslationBackend: BatchTranslationBackend {
     }
 
     func translateSingleSegment(_ request: SingleSegmentRequest) async throws -> String {
-        let singlePrompt: String
-        if request.precedingContext.isEmpty && (request.speaker?.isEmpty != false) {
-            singlePrompt = request.sourceText
-        } else {
-            singlePrompt = BatchDocumentTranslator.buildSingleFallbackPrompt(request: request)
-        }
         let options = TranslationOptions(
             speaker: request.speaker,
             glossary: request.glossary,
-            isWrittenText: true
+            isWrittenText: true,
+            isBatchFallback: true
         )
-        let raw = try await translator.translate(
-            singlePrompt,
+        return try await translator.translate(
+            request.sourceText,
             from: request.sourceLanguage,
             to: request.targetLanguage,
-            context: [],
+            context: request.precedingContext.map {
+                TranslationContextLine(speaker: $0.speaker ?? "", original: $0.sourceText, translation: nil)
+            },
             options: options
         )
-        return BatchDocumentTranslator.unwrapSingleSegmentFallbackOutput(raw)
     }
 }
 
@@ -139,6 +141,7 @@ struct AppleBatchTranslationBackend: BatchTranslationBackend {
     private let translator: AppleTranslator
 
     var supportsStructuredBatching: Bool { false }
+    var translatesWithoutContext: Bool { true }
     var defaultMaxConcurrency: Int { 1 }
 
     init(translator: AppleTranslator? = nil) {
@@ -181,6 +184,7 @@ struct BatchDocumentTranslator: Sendable {
 
     struct PlannedBatch: Equatable, Sendable {
         let batchIndex: Int
+        let startIndex: Int
         let items: [BatchSegmentItem]
         let precedingContext: [BatchContextSegment]
     }
@@ -207,26 +211,26 @@ struct BatchDocumentTranslator: Sendable {
 
     // MARK: - Smart Batch Grouping + Preceding 3-Segment Sliding Window
 
+    private func context(before index: Int, in segments: [TranslationSegment]) -> [BatchContextSegment] {
+        let start = max(0, index - contextWindowSize)
+        return segments[start..<index].map { segment in
+            BatchContextSegment(
+                globalSegmentID: segment.id,
+                sourceText: segment.sourceText,
+                speaker: segment.speaker,
+                pageNumber: segment.pageNumber
+            )
+        }
+    }
+
     func planBatches(for segments: [TranslationSegment]) -> [PlannedBatch] {
-        guard !segments.isEmpty else { return [] }
         var batches: [PlannedBatch] = []
-        var currentSlice: [TranslationSegment] = []
+        var start = segments.startIndex
         var currentChars = 0
 
-        func flushSlice() {
-            guard !currentSlice.isEmpty else { return }
-            let firstArrayIndex = segments.firstIndex(where: { $0.id == currentSlice[0].id }) ?? 0
-            let contextStart = max(0, firstArrayIndex - contextWindowSize)
-            let preceding = segments[contextStart..<firstArrayIndex].map { seg in
-                BatchContextSegment(
-                    globalSegmentID: seg.id,
-                    sourceText: seg.sourceText,
-                    speaker: seg.speaker,
-                    pageNumber: seg.pageNumber
-                )
-            }
-
-            let items = currentSlice.enumerated().map { idx, seg in
+        func flushSlice(endingAt end: Int) {
+            guard start < end else { return }
+            let items = segments[start..<end].enumerated().map { idx, seg in
                 BatchSegmentItem(
                     localID: idx + 1,
                     globalSegmentID: seg.id,
@@ -240,25 +244,25 @@ struct BatchDocumentTranslator: Sendable {
             batches.append(
                 PlannedBatch(
                     batchIndex: batches.count,
+                    startIndex: start,
                     items: items,
-                    precedingContext: preceding
+                    precedingContext: context(before: start, in: segments)
                 )
             )
-            currentSlice.removeAll(keepingCapacity: true)
+            start = end
             currentChars = 0
         }
 
-        for segment in segments {
+        for (index, segment) in segments.enumerated() {
             let len = segment.sourceText.count
-            let exceedsCount = currentSlice.count >= maxSegmentsPerBatch
-            let exceedsChars = !currentSlice.isEmpty && (currentChars + len > maxCharactersPerBatch)
+            let exceedsCount = index - start >= maxSegmentsPerBatch
+            let exceedsChars = currentChars + len > maxCharactersPerBatch
             if exceedsCount || exceedsChars {
-                flushSlice()
+                flushSlice(endingAt: index)
             }
-            currentSlice.append(segment)
             currentChars += len
         }
-        flushSlice()
+        flushSlice(endingAt: segments.endIndex)
 
         return batches
     }
@@ -297,6 +301,7 @@ struct BatchDocumentTranslator: Sendable {
         backend: any BatchTranslationBackend,
         onProgress: (@Sendable (BatchTranslationProgress) async -> Void)? = nil
     ) async throws -> BatchTranslationReport {
+        try Task.checkCancellation()
         guard !segments.isEmpty else {
             return BatchTranslationReport(
                 translations: [],
@@ -334,6 +339,12 @@ struct BatchDocumentTranslator: Sendable {
         let trimmedGlossary = String(
             glossary.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxGlossaryChars)
         )
+
+        // Production ASTs use array offsets. Imported/custom segment lists may use sparse IDs.
+        if !segments.enumerated().allSatisfy({ $0.offset == $0.element.id }),
+           Set(segments.lazy.map(\.id)).count != segments.count {
+            throw TranslatorError.badResponse("文档段落编号重复，请重新导入文件")
+        }
 
         // Apple Local Engine Fast Path: sequential per-segment execution reusing cached TranslationSession
         if !backend.supportsStructuredBatching {
@@ -386,7 +397,7 @@ struct BatchDocumentTranslator: Sendable {
             }
         }
 
-        return await coordinator.finalizeReport(
+        return try await coordinator.finalizeReport(
             segments: segments,
             batchCount: plannedBatches.count
         )
@@ -410,9 +421,7 @@ struct BatchDocumentTranslator: Sendable {
         let tier0Prompt = Self.buildStructuredBatchPrompt(
             items: batch.items,
             precedingContext: batch.precedingContext,
-            glossary: glossary,
-            from: sourceLanguage,
-            to: targetLanguage
+            glossary: glossary
         )
         let tier0Request = StructuredBatchRequest(
             batchIndex: batch.batchIndex,
@@ -433,10 +442,11 @@ struct BatchDocumentTranslator: Sendable {
             tier0Hits = Self.parseStructuredSegments(rawResponse, expectedItems: batch.items)
         } catch {
             try Task.checkCancellation()
-            if Self.isFatalConfigurationError(error) {
+            if Self.isFatalConfigurationError(error) || Self.isTransientRetryableError(error) {
                 throw error
             }
-            // Non-fatal error (e.g. persistent 429, timeout, or badResponse): proceed directly to Tier 2 recovery
+            // Only a shorter or simpler request can help here. Never turn a spent
+            // rate-limit/network retry budget into another N individual retries.
             EchoLog.translation.warning("Batch \(batch.batchIndex, privacy: .public) Tier-0 failed, escalating to Tier-2 fallback")
         }
 
@@ -465,20 +475,19 @@ struct BatchDocumentTranslator: Sendable {
         }
 
         // Tier 1: Targeted Partial Salvage (only when Tier 0 partially succeeded: 1 <= valid < N)
-        if !tier0Hits.isEmpty && !unresolvedItems.isEmpty {
+        if !tier0Hits.isEmpty, let firstMissing = unresolvedItems.first {
             try Task.checkCancellation()
+            let salvageContext = context(before: batch.startIndex + firstMissing.localID - 1, in: allSegments)
             let tier1Prompt = Self.buildStructuredBatchPrompt(
                 items: unresolvedItems,
-                precedingContext: batch.precedingContext,
-                glossary: glossary,
-                from: sourceLanguage,
-                to: targetLanguage
+                precedingContext: salvageContext,
+                glossary: glossary
             )
             let tier1Request = StructuredBatchRequest(
                 batchIndex: batch.batchIndex,
                 isTier1Salvage: true,
                 items: unresolvedItems,
-                precedingContext: batch.precedingContext,
+                precedingContext: salvageContext,
                 glossary: glossary,
                 sourceLanguage: sourceLanguage,
                 targetLanguage: targetLanguage,
@@ -512,7 +521,7 @@ struct BatchDocumentTranslator: Sendable {
                 }
             } catch {
                 try Task.checkCancellation()
-                if Self.isFatalConfigurationError(error) {
+                if Self.isFatalConfigurationError(error) || Self.isTransientRetryableError(error) {
                     throw error
                 }
             }
@@ -521,28 +530,17 @@ struct BatchDocumentTranslator: Sendable {
         guard !unresolvedItems.isEmpty else { return }
 
         // Tier 2: Single-Segment Individual Fallback with Jittered Exponential Backoff
-        // Mathematically guarantees 0.0% index shift or segment misalignment.
-        let idToArrayIndex = Dictionary(uniqueKeysWithValues: allSegments.enumerated().map { ($1.id, $0) })
-
         for item in unresolvedItems {
             try Task.checkCancellation()
-            let segPos = idToArrayIndex[item.globalSegmentID] ?? 0
-            let ctxStart = max(0, segPos - contextWindowSize)
-            let itemContext = allSegments[ctxStart..<segPos].map { seg in
-                BatchContextSegment(
-                    globalSegmentID: seg.id,
-                    sourceText: seg.sourceText,
-                    speaker: seg.speaker,
-                    pageNumber: seg.pageNumber
-                )
-            }
+            // Salvage retains each item's original one-based position within the batch.
+            let segPos = batch.startIndex + item.localID - 1
 
             let singleRequest = SingleSegmentRequest(
                 globalSegmentID: item.globalSegmentID,
                 sourceText: item.sourceText,
                 speaker: item.speaker,
                 pageNumber: item.pageNumber,
-                precedingContext: itemContext,
+                precedingContext: context(before: segPos, in: allSegments),
                 glossary: glossary,
                 sourceLanguage: sourceLanguage,
                 targetLanguage: targetLanguage
@@ -551,8 +549,7 @@ struct BatchDocumentTranslator: Sendable {
             let rawTranslated = try await performWithJitteredBackoff {
                 try await backend.translateSingleSegment(singleRequest)
             }
-            let cleaned = rawTranslated.trimmingCharacters(in: .whitespacesAndNewlines)
-            let effective = cleaned.isEmpty ? item.sourceText : cleaned
+            let effective = try Self.validateSingleResult(rawTranslated, segment: allSegments[segPos], structuredFallback: true)
 
             let progress = await coordinator.recordUpdates(
                 [SegmentTranslationUpdate(segmentID: item.globalSegmentID, translation: effective)],
@@ -577,38 +574,44 @@ struct BatchDocumentTranslator: Sendable {
         onProgress: (@Sendable (BatchTranslationProgress) async -> Void)?
     ) async throws -> BatchTranslationReport {
         let coordinator = ProgressCoordinator(totalSegments: segments.count)
+        // Only engines explicitly independent of context can reuse a translation.
+        // This dictionary dies with the current document and language pair.
+        let reuse = backend.translatesWithoutContext
+        var translatedBySource: [String: String] = [:]
+        var pending: [SegmentTranslationUpdate] = []
 
         for (idx, segment) in segments.enumerated() {
             try Task.checkCancellation()
-            let ctxStart = max(0, idx - contextWindowSize)
-            let preceding = segments[ctxStart..<idx].map { seg in
-                BatchContextSegment(
-                    globalSegmentID: seg.id,
-                    sourceText: seg.sourceText,
-                    speaker: seg.speaker,
-                    pageNumber: seg.pageNumber
+            let effective: String
+            if reuse, let cached = translatedBySource[segment.sourceText] {
+                effective = cached
+            } else {
+                let request = SingleSegmentRequest(
+                    globalSegmentID: segment.id,
+                    sourceText: segment.sourceText,
+                    speaker: segment.speaker,
+                    pageNumber: segment.pageNumber,
+                    precedingContext: reuse ? [] : context(before: idx, in: segments),
+                    glossary: glossary,
+                    sourceLanguage: sourceLanguage,
+                    targetLanguage: targetLanguage
                 )
+                let translated = try await performWithJitteredBackoff {
+                    try await backend.translateSingleSegment(request)
+                }
+                effective = try Self.validateSingleResult(translated, segment: segment, structuredFallback: false)
+                if reuse && translatedBySource.count < 4_096 {
+                    translatedBySource[segment.sourceText] = effective
+                }
             }
 
-            let request = SingleSegmentRequest(
-                globalSegmentID: segment.id,
-                sourceText: segment.sourceText,
-                speaker: segment.speaker,
-                pageNumber: segment.pageNumber,
-                precedingContext: preceding,
-                glossary: glossary,
-                sourceLanguage: sourceLanguage,
-                targetLanguage: targetLanguage
-            )
-
-            let translated = try await performWithJitteredBackoff {
-                try await backend.translateSingleSegment(request)
-            }
-            let cleaned = translated.trimmingCharacters(in: .whitespacesAndNewlines)
-            let effective = cleaned.isEmpty ? segment.sourceText : cleaned
-
+            pending.append(SegmentTranslationUpdate(segmentID: segment.id, translation: effective))
+            // Publish the first result immediately. Coalesce consecutive cache hits
+            // without ever holding an update across the next model request.
+            if reuse, idx > 0, pending.count < 32, idx + 1 < segments.count,
+               translatedBySource[segments[idx + 1].sourceText] != nil { continue }
             let progress = await coordinator.recordUpdates(
-                [SegmentTranslationUpdate(segmentID: segment.id, translation: effective)],
+                pending,
                 tier0Hit: idx == segments.count - 1,
                 tier1Salvage: false,
                 tier2Count: 0
@@ -616,9 +619,11 @@ struct BatchDocumentTranslator: Sendable {
             if let onProgress {
                 await onProgress(progress)
             }
+            pending.removeAll(keepingCapacity: true)
         }
 
-        return await coordinator.finalizeReport(segments: segments, batchCount: 1)
+        try Task.checkCancellation()
+        return try await coordinator.finalizeReport(segments: segments, batchCount: 1)
     }
 
     // MARK: - Exponential Backoff with Jitter
@@ -632,7 +637,9 @@ struct BatchDocumentTranslator: Sendable {
         for attempt in 0..<maxAttempts {
             try Task.checkCancellation()
             do {
-                return try await operation()
+                let response = try await operation()
+                try Task.checkCancellation()
+                return response
             } catch {
                 try Task.checkCancellation()
                 lastError = error
@@ -698,25 +705,13 @@ struct BatchDocumentTranslator: Sendable {
     static func buildStructuredBatchPrompt(
         items: [BatchSegmentItem],
         precedingContext: [BatchContextSegment],
-        glossary: String,
-        from sourceLanguage: SpeechLanguage,
-        to targetLanguage: SpeechLanguage
+        glossary: String
     ) -> String {
-        let sourceName = promptLanguageName(from: sourceLanguage)
-        let targetName = promptLanguageName(from: targetLanguage)
-
+        // The system message owns the alignment rules. Only send escaped data here.
         var sections: [String] = []
-        sections.append("""
-        Translate each <seg id="..."> inside <translate_segments> from \(sourceName) into natural, accurate \(targetName).
-        STRICT ALIGNMENT RULES:
-        1. Return ONLY the <seg id="k">translated text</seg> elements matching the exact id attribute of every input <seg>.
-        2. Never merge, split, drop, or reorder segments. Keep a strict 1-to-1 correspondence for every requested id.
-        3. <context_readonly> and speaker/page attributes are read-only reference context for pronoun resolution and terminology continuity — NEVER translate <context_readonly> and NEVER output speaker or page labels inside <seg>.
-        4. Preserve inline tags (e.g. <i>, <b>, `code`), numbers, and units inside each segment.
-        """)
 
         if !glossary.isEmpty {
-            sections.append("<glossary_hints>\n\(glossary)\n</glossary_hints>")
+            sections.append("<glossary_hints>\n\(escapeXMLText(glossary))\n</glossary_hints>")
         }
 
         if !precedingContext.isEmpty {
@@ -725,7 +720,7 @@ struct BatchDocumentTranslator: Sendable {
                 if let speaker = ctx.speaker, !speaker.isEmpty { meta.append("speaker=\(speaker)") }
                 if let page = ctx.pageNumber { meta.append("page=\(page)") }
                 let metaPrefix = meta.isEmpty ? "" : " (\(meta.joined(separator: ", ")))"
-                return "[\(idx + 1)]\(metaPrefix) \(ctx.sourceText)"
+                return escapeXMLText("[\(idx + 1)]\(metaPrefix) \(ctx.sourceText)")
             }.joined(separator: "\n")
             sections.append("<context_readonly>\n\(contextLines)\n</context_readonly>")
         }
@@ -743,111 +738,151 @@ struct BatchDocumentTranslator: Sendable {
             } else if item.kind == .tableCell {
                 attrs += " role=\"table_cell\""
             }
-            return "<seg \(attrs)>\(item.sourceText)</seg>"
+            return "<seg \(attrs)>\(escapeXMLText(item.sourceText))</seg>"
         }.joined(separator: "\n")
 
         sections.append("<translate_segments>\n\(segmentLines)\n</translate_segments>")
         return sections.joined(separator: "\n\n")
     }
 
-    static func buildSingleFallbackPrompt(request: SingleSegmentRequest) -> String {
-        var parts: [String] = []
-        if !request.precedingContext.isEmpty {
-            let ctxLines = request.precedingContext.map { ctx -> String in
-                if let spk = ctx.speaker, !spk.isEmpty {
-                    return "[\(spk)] \(ctx.sourceText)"
+    // Scan envelope boundaries independently. A missing </seg> must never absorb
+    // its neighbour's translation. Regular expressions are compiled once per process.
+    private static let envelopeTag = try? NSRegularExpression(
+        pattern: #"<\s*(/?)\s*(seg|context_readonly|glossary_hints|translate_segments)(?=[\s/>]|$)([^<>]*)(>?)"#,
+        options: [.caseInsensitive]
+    )
+    private static let segmentHeader: NSRegularExpression? = {
+        // Permit echoed request metadata but never mistake data-id, an ID in a
+        // speaker name, or a malformed numeric prefix (e.g. 2a) for a segment ID.
+        let metadata = #"(?:\s+(?:speaker|page|role)\s*=\s*(?:"[^"]*"|'[^']*'|[0-9]+))*"#
+        return try? NSRegularExpression(
+            pattern: "^" + metadata + #"\s+id\s*=\s*(["']?)([0-9]+)\1"# + metadata + #"\s*$"#,
+            options: [.caseInsensitive]
+        )
+    }()
+    private static let subtitleTag = try? NSRegularExpression(
+        pattern: #"</?(?:i|b|u|s|font|ruby|rt|c|v|lang)(?:[\s.][^<>]*)?>|\{\\[^{}]*\}"#,
+        options: [.caseInsensitive]
+    )
+
+    static func preservesSubtitleTags(_ text: String, source: String) -> Bool {
+        guard let subtitleTag, source.contains("<") || source.contains("{\\")
+            || text.contains("<") || text.contains("{\\") else { return true }
+
+        func tags(in string: String) -> [String] {
+            let value = string as NSString
+            return subtitleTag.matches(in: string, range: NSRange(location: 0, length: value.length)).map {
+                value.substring(with: $0.range)
+            }
+        }
+        return tags(in: source) == tags(in: text)
+    }
+
+    private static func validateSingleResult(
+        _ raw: String, segment: TranslationSegment, structuredFallback: Bool
+    ) throws -> String {
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = segment.sourceText
+        if structuredFallback, cleaned.contains("<"), let envelopeTag,
+           envelopeTag.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)) == nil {
+            let tags = envelopeTag.matches(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned))
+            if !tags.isEmpty {
+                let ns = cleaned as NSString
+                guard tags.count == 2, tags[0].range.location == 0, NSMaxRange(tags[1].range) == ns.length,
+                      ns.substring(with: tags[0].range(at: 2)).lowercased() == "seg",
+                      tags[0].range(at: 1).length == 0,
+                      ns.substring(with: tags[1].range).lowercased() == "</seg>" else {
+                    throw TranslatorError.badResponse("第 \(segment.ordinal) 段返回了额外的内容，请重试")
                 }
-                return ctx.sourceText
-            }.joined(separator: "\n")
-            parts.append("Read-only preceding context (DO NOT translate):\n\(ctxLines)")
+                let start = NSMaxRange(tags[0].range)
+                cleaned = ns.substring(with: NSRange(location: start, length: tags[1].range.location - start))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                cleaned = decodeUnintendedXMLEntities(cleaned, originalSource: source)
+            }
         }
-        var header = "Translate ONLY the following segment (output ONLY its translation, no XML tags or speaker labels):"
-        if let speaker = request.speaker, !speaker.isEmpty {
-            header += " [Speaker: \(speaker)]"
+        if cleaned.isEmpty {
+            // Apple may report nothingToTranslate for punctuation-only captions.
+            guard source.rangeOfCharacter(from: .letters) == nil else {
+                throw TranslatorError.badResponse("第 \(segment.ordinal) 段未返回译文，请重试")
+            }
+            return source
         }
-        parts.append("\(header)\n\(request.sourceText)")
-        return parts.joined(separator: "\n\n")
+        if structuredFallback, segment.kind == .subtitleCue, !preservesSubtitleTags(cleaned, source: source) {
+            throw TranslatorError.badResponse("第 \(segment.ordinal) 条字幕的格式标记不完整，请重试")
+        }
+        return cleaned
     }
 
-    static func unwrapSingleSegmentFallbackOutput(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^<seg\b[^>]*>([\s\S]*?)</seg>$"#
-        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-           let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-           let bodyRange = Range(match.range(at: 1), in: trimmed) {
-            return trimmed[bodyRange].trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return trimmed
-    }
-
-    /// Parses `<seg id="k">...</seg>` elements, rejecting duplicate IDs and empty bodies.
     static func parseStructuredSegments(
         _ rawOutput: String,
         expectedItems: [BatchSegmentItem]
     ) -> [Int: String] {
-        guard !expectedItems.isEmpty else { return [:] }
+        guard !expectedItems.isEmpty, let envelopeTag, let segmentHeader else { return [:] }
 
-        // Strip any accidentally echoed <context_readonly>...</context_readonly>
-        let sanitized = rawOutput.replacingOccurrences(
-            of: #"<context_readonly>[\s\S]*?</context_readonly>"#,
-            with: "",
-            options: [.regularExpression, .caseInsensitive]
-        )
-
-        let pattern = #"<seg\s+[^>]*?\bid\s*=\s*["']?(\d+)["']?[^>]*>([\s\S]*?)</seg>"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return [:]
-        }
-
+        let raw = rawOutput as NSString
         let expectedByID = Dictionary(uniqueKeysWithValues: expectedItems.map { ($0.localID, $0) })
-        let matches = regex.matches(in: sanitized, range: NSRange(sanitized.startIndex..., in: sanitized))
-
         var parsed: [Int: String] = [:]
-        var duplicateIDs: Set<Int> = []
-
-        for match in matches {
-            guard let idRange = Range(match.range(at: 1), in: sanitized),
-                  let bodyRange = Range(match.range(at: 2), in: sanitized),
-                  let rawID = Int(sanitized[idRange]) else {
+        var seen: Set<Int> = []
+        var pending: (id: Int, start: Int)?
+        var readOnlyDepth = 0
+        let tags = envelopeTag.matches(in: rawOutput, range: NSRange(location: 0, length: raw.length))
+        for tag in tags {
+            let name = raw.substring(with: tag.range(at: 2)).lowercased()
+            let closing = tag.range(at: 1).length > 0
+            if name != "seg" {
+                pending = nil
+                if name == "context_readonly" || name == "glossary_hints" {
+                    readOnlyDepth = max(0, readOnlyDepth + (closing ? -1 : 1))
+                }
                 continue
             }
 
-            // If Tier-1 salvage requested a single missing ID (e.g. localID == 3) and the LLM
-            // responded with <seg id="1">...</seg>, map it cleanly when unambiguous.
-            let effectiveID: Int
-            if expectedByID[rawID] != nil {
-                effectiveID = rawID
-            } else if expectedItems.count == 1 && rawID == 1 && matches.count == 1 {
-                effectiveID = expectedItems[0].localID
-            } else {
+            let previous = pending
+            pending = nil
+            guard readOnlyDepth == 0, tag.range(at: 4).length > 0 else { continue }
+            let attributes = raw.substring(with: tag.range(at: 3))
+            if !closing {
+                guard let match = segmentHeader.firstMatch(in: attributes, range: NSRange(attributes.startIndex..., in: attributes)),
+                      let id = Int((attributes as NSString).substring(with: match.range(at: 2))) else { continue }
+                // Unambiguous one-item salvage sometimes starts counting at 1 again.
+                let effectiveID = expectedItems.count == 1 && tags.count == 2 && id == 1
+                    ? expectedItems[0].localID : id
+                guard seen.insert(effectiveID).inserted else {
+                    parsed.removeValue(forKey: effectiveID)
+                    continue
+                }
+                pending = (effectiveID, NSMaxRange(tag.range))
                 continue
             }
 
-            guard let sourceItem = expectedByID[effectiveID] else { continue }
-
-            var body = sanitized[bodyRange].trimmingCharacters(in: .whitespacesAndNewlines)
-            body = decodeUnintendedXMLEntities(body, originalSource: sourceItem.sourceText)
+            guard let (id, start) = previous, let item = expectedByID[id],
+                  attributes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let range = NSRange(location: start, length: tag.range.location - start)
+            let body = raw.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !body.isEmpty else { continue }
-
-            if parsed[effectiveID] != nil {
-                duplicateIDs.insert(effectiveID)
-            } else {
-                parsed[effectiveID] = body
-            }
+            let decoded = decodeUnintendedXMLEntities(body, originalSource: item.sourceText)
+            guard item.kind != .subtitleCue || preservesSubtitleTags(decoded, source: item.sourceText) else { continue }
+            parsed[id] = decoded
         }
 
-        for dup in duplicateIDs {
-            parsed.removeValue(forKey: dup)
+        // A zero-based response or a densely renumbered sparse retry can look
+        // like a partial success while assigning lines to the wrong speakers.
+        guard !seen.contains(0) else { return [:] }
+        if seen.contains(where: { $0 <= expectedItems.count && expectedByID[$0] == nil }) {
+            for (offset, item) in expectedItems.enumerated() where item.localID != offset + 1 {
+                parsed.removeValue(forKey: offset + 1)
+            }
         }
         return parsed
     }
 
     private static func decodeUnintendedXMLEntities(_ text: String, originalSource: String) -> String {
+        guard text.contains("&") else { return text }
         var result = text
-        if !originalSource.contains("&lt;") && result.contains("&lt;") {
+        if result.contains("&lt;") {
             result = result.replacingOccurrences(of: "&lt;", with: "<")
         }
-        if !originalSource.contains("&gt;") && result.contains("&gt;") {
+        if result.contains("&gt;") {
             result = result.replacingOccurrences(of: "&gt;", with: ">")
         }
         if !originalSource.contains("&quot;") && result.contains("&quot;") {
@@ -859,25 +894,21 @@ struct BatchDocumentTranslator: Sendable {
         if !originalSource.contains("&#39;") && result.contains("&#39;") {
             result = result.replacingOccurrences(of: "&#39;", with: "'")
         }
-        if !originalSource.contains("&amp;") && result.contains("&amp;") {
+        // Decode ampersands last so a literal &lt; encoded as &amp;lt; stays literal.
+        if result.contains("&amp;") {
             result = result.replacingOccurrences(of: "&amp;", with: "&")
         }
         return result
     }
 
-    private static func escapeXMLAttribute(_ raw: String) -> String {
+    private static func escapeXMLText(_ raw: String) -> String {
         raw.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }
 
-    private static func promptLanguageName(from language: SpeechLanguage) -> String {
-        switch language {
-        case .chinese: return "Simplified Chinese"
-        case .english: return "English"
-        default: return language.englishName
-        }
+    private static func escapeXMLAttribute(_ raw: String) -> String {
+        escapeXMLText(raw).replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
 
@@ -943,9 +974,13 @@ private actor ProgressCoordinator {
     func finalizeReport(
         segments: [TranslationSegment],
         batchCount: Int
-    ) -> BatchTranslationReport {
-        let ordered = segments.map { seg in
-            resultsBySegmentID[seg.id] ?? seg.sourceText
+    ) throws -> BatchTranslationReport {
+        let ordered = try segments.map { seg in
+            try Task.checkCancellation()
+            guard let value = resultsBySegmentID[seg.id] else {
+                throw TranslatorError.badResponse("第 \(seg.ordinal) 段缺少译文，请重试")
+            }
+            return value
         }
         return BatchTranslationReport(
             translations: ordered,

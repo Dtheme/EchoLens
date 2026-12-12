@@ -1,8 +1,89 @@
 import Foundation
+import os
 import Testing
 @testable import EchoLens
 
 struct QuickTextTranslationTests {
+    @Test func concurrentLanguageProbesShareWorkAndRetryIncompleteCatalogs() async {
+        let cache = LanguageCapabilities.ProbeCache<Int, LanguageCapabilities.Catalog>()
+        let partial = await cache.value(for: 1, cacheIf: \.isComplete) {
+            .init(speech: [.english], translation: [])
+        }
+        #expect(!partial.isComplete)
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<16 {
+                group.addTask {
+                    let result = await cache.value(for: 1, cacheIf: \.isComplete) {
+                        calls.withLock { $0 += 1 }
+                        await Task.yield()
+                        return .init()
+                    }
+                    return result.isComplete
+                }
+            }
+            for await complete in group { #expect(complete) }
+        }
+        #expect(calls.withLock { $0 } == 1)
+    }
+
+    @Test func cancellingAViewDoesNotCancelTheSharedLanguageProbe() async {
+        let cache = LanguageCapabilities.ProbeCache<Int, Bool>()
+        let started = AsyncStream<Void>.makeStream()
+        let resume = AsyncStream<Void>.makeStream()
+        let first = Task {
+            await cache.value(for: 1) {
+                started.continuation.finish()
+                for await _ in resume.stream {}
+                return !Task.isCancelled
+            }
+        }
+        for await _ in started.stream {}
+        first.cancel()
+        resume.continuation.finish()
+        _ = await first.value
+        let reused = await cache.value(for: 1) { false }
+        #expect(reused)
+    }
+
+    @Test func invalidationDuringAProbeDiscardsItsStaleResult() async {
+        let name = Notification.Name(UUID().uuidString)
+        let cache = LanguageCapabilities.ProbeCache<Int, Int>(invalidateOn: [name])
+        let started = AsyncStream<Void>.makeStream()
+        let resume = AsyncStream<Void>.makeStream()
+        let first = Task {
+            await cache.value(for: 1) {
+                started.continuation.finish()
+                for await _ in resume.stream {}
+                return 1
+            }
+        }
+        for await _ in started.stream {}
+        NotificationCenter.default.post(name: name, object: nil)
+        let refreshed = await cache.value(for: 1) { 2 }
+        resume.continuation.finish()
+        #expect(refreshed == 2)
+        #expect(await first.value == 2)
+        let cached = await cache.value(for: 1) { 3 }
+        #expect(cached == 2)
+    }
+
+    @Test func catalogKeepsPickerOrderAndProviderSpecificMembership() async throws {
+        let italian = try #require(SpeechLanguage(rawValue: "it-IT"))
+        let catalog = LanguageCapabilities.Catalog(
+            speech: [italian, .japanese, italian], translation: [.french, .english, .english]
+        )
+        #expect(catalog.translation == [.english, .french])
+        #expect(catalog.speech == [.japanese, italian])
+        #expect(LanguageCapabilities.sources(for: .apple, catalog: catalog) == SpeechLanguage.tier1LiveLanguages + [italian])
+        let targets = await LanguageCapabilities.targets(
+            for: .auto, engine: .deepseek, catalog: catalog, allowsMultilingualDetection: true
+        )
+        #expect(targets == [.english, .japanese, .french, italian])
+        let alphabetical = targets.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        #expect(catalog.sortedLanguages == alphabetical)
+    }
+
     @Test(arguments: [
         ("Hi", SpeechLanguage.english),
         ("都準備好了，可以開始。", .chinese),

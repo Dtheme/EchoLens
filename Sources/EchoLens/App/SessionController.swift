@@ -2501,9 +2501,7 @@ final class SessionController {
     }
 
     private func translationContext(before id: UUID, limit: Int = 6) -> [TranslationContextLine] {
-        let items = state.captions.items
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return [] }
-        return items[..<index].reversed().lazy
+        state.captions.captions(before: id).reversed().lazy
             .filter { $0.isFinal && !$0.isOverlapSupplement && !self.cloudContextExcludedIDs.contains($0.id) }
             .prefix(limit)
             .reversed()

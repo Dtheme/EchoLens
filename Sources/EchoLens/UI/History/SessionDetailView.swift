@@ -27,6 +27,7 @@ struct SessionDetailView: View {
     @State private var showsTitleEditor = false
     @State private var inlineEdit: TranscriptInlineEdit?
     @State private var showsFind = false
+    @State private var findFocusRequest = 0
     @State private var findText = ""
     @State private var activeMatch: UUID?
     @State private var starredOnly = false
@@ -70,7 +71,10 @@ struct SessionDetailView: View {
                 onReveal: reveal,
                 participants: participants.filter { !$0.isSourceLabel },
                 onRenameSpeaker: renameSpeaker,
-                onFind: { showsFind = true },
+                onFind: {
+                    showsFind = true
+                    findFocusRequest += 1
+                },
                 onEditTitle: onEditArchive.map { _ in { showsTitleEditor = true } },
                 onDelete: isLive ? nil : onDelete
             )
@@ -114,11 +118,13 @@ struct SessionDetailView: View {
         .onChange(of: session.starredCount) { _, count in
             if count == 0 { starredOnly = false }
         }
-        .onAppear {
-            if let initialFind, !initialFind.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                findText = initialFind
-                showsFind = true
-            }
+        .onChange(of: initialFind, initial: true) { previous, next in
+            // A sidebar search may keep this session selected. Update its matches
+            // without stealing keyboard focus or replacing a manual in-session query.
+            guard !showsFind || findText == (previous ?? "") else { return }
+            findFocusRequest = 0
+            findText = next ?? ""
+            showsFind = !findText.isEmpty
         }
         .background {
             // ⌘D stars the find selection, or else the most recent utterance.
@@ -157,12 +163,14 @@ struct SessionDetailView: View {
         let query = findText.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches: [UUID] = query.isEmpty ? [] : visibleEntries.compactMap { entry in
             entry.original.localizedCaseInsensitiveContains(query) ||
-                (entry.translation?.localizedCaseInsensitiveContains(query) ?? false) ? entry.id : nil
+                (entry.translation?.localizedCaseInsensitiveContains(query) ?? false) ||
+                (entry.starNote?.localizedCaseInsensitiveContains(query) ?? false) ? entry.id : nil
         }
         return ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 if showsFind {
-                    TranscriptFindBar(text: $findText, position: activeMatch.flatMap { matches.firstIndex(of: $0) },
+                    TranscriptFindBar(text: $findText, focusRequest: findFocusRequest,
+                                      position: activeMatch.flatMap { matches.firstIndex(of: $0) },
                                       count: matches.count, onMove: { step in moveMatch(in: matches, by: step) }, onClose: {
                         showsFind = false
                         findText = ""
@@ -797,25 +805,17 @@ private struct SessionEmptyTranscript: View {
     let isLive: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(isLive ? "等待字幕" : "本次会话暂无字幕")
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(HistoryPalette.ink)
-                .accessibilityAddTraits(.isHeader)
-
-            if isLive {
-                Text("识别到语音后，字幕会出现在这里。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(HistoryPalette.muted)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 23)
-        .frame(maxWidth: SessionDetailView.readingWidth, alignment: .leading)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(HistoryPalette.paper, in: .rect(cornerRadius: PanelMetrics.groupRadius))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        Text(isLive ? "等待字幕" : "暂无字幕")
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(HistoryPalette.ink)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 24)
+            .padding(.top, 23)
+            .frame(maxWidth: SessionDetailView.readingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(HistoryPalette.paper, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
     }
 }
 

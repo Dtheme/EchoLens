@@ -111,7 +111,7 @@ struct LanguageSettingsTab: View {
                         EchoMenuPicker(
                             "离线包原语言",
                             selection: $packSource,
-                            options: LanguageCapabilities.prioritized(catalog.translation),
+                            options: catalog.translation,
                             optionTitle: \.menuDisplayName
                         )
                         .help(packSource.menuDisplayName)
@@ -120,7 +120,7 @@ struct LanguageSettingsTab: View {
                         EchoMenuPicker(
                             "离线包译文语言",
                             selection: $packTarget,
-                            options: LanguageCapabilities.prioritized(catalog.translation),
+                            options: catalog.translation,
                             optionTitle: \.menuDisplayName
                         )
                         .help(packTarget.menuDisplayName)

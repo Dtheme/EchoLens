@@ -320,8 +320,6 @@ final class RegionViewfinderView: NSView {
         return NSCursor(image: image, hotSpot: NSPoint(x: 11.5, y: 11.5))
     }()
 
-    private static let instructionText = "单击选窗口 · 拖拽框选 · Esc 取消"
-
     private let snapshot: RegionDisplaySnapshot
     private let session: RegionViewfinderSession
     private var trackingAreaRef: NSTrackingArea?
@@ -500,11 +498,6 @@ final class RegionViewfinderView: NSView {
                 )
             }
         }
-
-        // 5. Quiet bottom instruction capsule on the screen containing the cursor.
-        if snapshot.screenFrame.contains(session.cursorLocation) {
-            drawInstructionCapsule(avoiding: activeLocal, hairline: hairline, in: ctx)
-        }
     }
 
     private func drawCursorGuide(at point: CGPoint, hairline: CGFloat, in ctx: CGContext) {
@@ -648,51 +641,6 @@ final class RegionViewfinderView: NSView {
             y: pillRect.minY + (pillRect.height - textSize.height) * 0.5
         )
         (dimensionText as NSString).draw(at: textOrigin, withAttributes: attrs)
-    }
-
-    private func drawInstructionCapsule(avoiding activeLocal: CGRect?, hairline: CGFloat, in ctx: CGContext) {
-        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let inkColor = NSColor(srgbRed: 239.0 / 255.0, green: 242.0 / 255.0, blue: 246.0 / 255.0, alpha: 0.94)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: inkColor
-        ]
-        let textSize = (Self.instructionText as NSString).size(withAttributes: attrs)
-        let padX: CGFloat = 14
-        let padY: CGFloat = 6.5
-        let capsuleSize = CGSize(width: ceil(textSize.width + padX * 2), height: ceil(textSize.height + padY * 2))
-
-        let localVisible = localRect(fromGlobal: snapshot.visibleFrame)
-        let x = localVisible.midX - capsuleSize.width * 0.5
-        var y = max(localVisible.minY + 28, 36)
-        var capsuleRect = CGRect(origin: CGPoint(x: x, y: y), size: capsuleSize)
-
-        if let activeLocal, activeLocal.intersects(capsuleRect.insetBy(dx: -8, dy: -8)) {
-            let topCandidateY = localVisible.maxY - capsuleSize.height - 24
-            let topRect = CGRect(origin: CGPoint(x: x, y: topCandidateY), size: capsuleSize)
-            if !activeLocal.intersects(topRect.insetBy(dx: -8, dy: -8)) {
-                y = topCandidateY
-                capsuleRect = topRect
-            } else if session.isFreeformDragging {
-                // Hide instruction capsule only while user actively drags directly underneath both positions.
-                return
-            }
-        }
-
-        drawOpticalCapsule(
-            in: capsuleRect,
-            cornerRadius: capsuleRect.height * 0.5,
-            fill: NSColor(srgbRed: 22.0 / 255.0, green: 25.0 / 255.0, blue: 30.0 / 255.0, alpha: 0.86),
-            border: NSColor.white.withAlphaComponent(0.16),
-            hairline: hairline,
-            ctx: ctx
-        )
-
-        let textOrigin = CGPoint(
-            x: capsuleRect.minX + (capsuleRect.width - textSize.width) * 0.5,
-            y: capsuleRect.minY + (capsuleRect.height - textSize.height) * 0.5
-        )
-        (Self.instructionText as NSString).draw(at: textOrigin, withAttributes: attrs)
     }
 
     private func drawOpticalCapsule(

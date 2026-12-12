@@ -1,40 +1,75 @@
 import SwiftUI
 
+enum MenuBarSessionStatus {
+    case idle, starting, authorizing, running, paused, interrupted, recovering, noInput, stopping
+
+    @MainActor
+    init(_ state: AppState) {
+        if state.isStopping { self = .stopping }
+        else if state.isOpeningSystemAudio { self = .authorizing }
+        else if state.isStarting { self = .starting }
+        else if !state.isRunning { self = state.micEnabled || state.systemEnabled ? .idle : .noInput }
+        else if state.isCapturePaused { self = .paused }
+        else {
+            let enabled = AudioSource.allCases.filter { state.isEnabled($0) }
+            if enabled.isEmpty {
+                self = .noInput
+            } else if enabled.contains(where: {
+                state.audioSourceIssues[$0] == nil && !state.audioSourcesRecovering.contains($0)
+            }) {
+                self = .running
+            } else {
+                self = enabled.contains { state.audioSourcesRecovering.contains($0) } ? .recovering : .interrupted
+            }
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .idle: "待机"
+        case .starting: "启动中…"
+        case .authorizing: "等待授权…"
+        case .running: "翻译中"
+        case .paused: "已暂停"
+        case .interrupted: "音频中断"
+        case .recovering: "恢复音频中…"
+        case .noInput: "未启用音频"
+        case .stopping: "停止中…"
+        }
+    }
+
+    var isBusy: Bool {
+        self == .starting || self == .authorizing || self == .stopping || self == .recovering
+    }
+}
+
 struct MenuBarStatusIndicator: View {
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var transientStatus: String? {
-        if state.isStopping { return "停止中…" }
-        if state.isOpeningSystemAudio { return "等待授权…" }
-        if state.isStarting { return "启动中…" }
-        return nil
-    }
-
     var body: some View {
-        let transient = transientStatus
-        let isTranslating = transient == nil && state.isRunning && !state.isCapturePaused
-        let status = transient ?? (state.isRunning ? (isTranslating ? "翻译中" : "已暂停") : "待机")
+        let status = MenuBarSessionStatus(state)
+        let isTranslating = status == .running
+        let ink = isTranslating ? EchoPanelPalette.liveDot :
+            (status == .idle || status.isBusy ? EchoPanelPalette.consoleInk : EchoPanelPalette.warning)
 
         HStack(spacing: 6) {
             ZStack {
-                if transient != nil {
+                if status.isBusy {
                     if reduceMotion {
                         Image(systemName: "hourglass")
                             .font(.system(size: 9, weight: .medium))
                     } else {
                         ProgressView().controlSize(.mini)
                     }
-                } else if isTranslating {
-                    liveStatusDot
                 } else {
-                    statusDot(state.isRunning ? EchoPanelPalette.warning : EchoPanelPalette.consoleInk)
+                    Circle().fill(ink).frame(width: 6, height: 6)
                 }
             }
             .frame(width: 12, height: 12)
             .accessibilityHidden(true)
 
-            Text(status)
+            Text(status.title)
                 .contentTransition(reduceMotion ? .identity : .opacity)
 
             if isTranslating, let startedAt = TranscriptLog.shared.current?.startedAt {
@@ -44,40 +79,15 @@ struct MenuBarStatusIndicator: View {
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                         .fixedSize()
-                        .contentTransition(reduceMotion ? .identity : .numericText())
-                        .animation(reduceMotion ? nil : PanelMotion.feedback, value: elapsed)
                 }
             }
         }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(EchoPanelPalette.consoleInk)
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(ink)
         .lineLimit(1)
-        .padding(.horizontal, 8)
         .frame(height: 24)
-        .background(EchoPanelPalette.controlFill, in: .rect(cornerRadius: 7))
         .animation(reduceMotion ? nil : PanelMotion.change, value: status)
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var liveStatusDot: some View {
-        if reduceMotion {
-            statusDot(EchoPanelPalette.liveDot)
-        } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
-                let elapsed = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6)
-                let brightness = 0.57 + 0.43 * (1 - cos(elapsed / 3.6 * 2 * .pi)) / 2
-                statusDot(EchoPanelPalette.liveDot).opacity(brightness)
-            }
-            .accessibilityHidden(true)
-        }
-    }
-
-    private func statusDot(_ color: Color) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: 6, height: 6)
-            .accessibilityHidden(true)
     }
 
     private static func elapsedString(from start: Date, to now: Date) -> String {
@@ -111,7 +121,7 @@ struct MenuBarSessionControl: View {
             VStack(spacing: 11) {
                 HStack(spacing: 8) {
                     Text("实时翻译")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .tracking(-0.3)
                         .foregroundStyle(EchoPanelPalette.consoleTitle)
                         .accessibilityAddTraits(.isHeader)
@@ -124,7 +134,7 @@ struct MenuBarSessionControl: View {
 
                 MenuBarChannels()
             }
-            .padding(13)
+            .padding(14)
             .background(EchoPanelPalette.console, in: .rect(cornerRadius: PanelMetrics.groupRadius))
 
             if state.isRunning {
@@ -137,6 +147,7 @@ struct MenuBarSessionControl: View {
 
     private var actionControls: some View {
         let phase = actionState
+        let needsAudio = phase == .idle && !state.micEnabled && !state.systemEnabled
         let shortcut = HotkeyManager.shared.shortcut(for: .startStopTranslation).display
         let presentation: (title: String, symbol: String?) = switch phase {
         case .idle: ("开始翻译", "play.fill")
@@ -153,9 +164,7 @@ struct MenuBarSessionControl: View {
                     HStack(spacing: 5) {
                         actionIcon(paused ? "play.fill" : "pause.fill")
                             .frame(width: 12)
-                        if paused {
-                            Text("继续").transition(.opacity)
-                        }
+                        Text(paused ? "继续" : "暂停")
                     }
                 }
                 .buttonStyle(SessionButtonStyle(prominent: paused))
@@ -176,8 +185,9 @@ struct MenuBarSessionControl: View {
                 }
             }
             .buttonStyle(SessionButtonStyle(prominent: phase == .idle))
-            .disabled(phase == .stopping)
-            .help(actionHelp(for: phase, shortcut: shortcut))
+            .disabled(phase == .stopping || needsAudio)
+            .help(needsAudio ? "请先启用麦克风或系统音频" : actionHelp(for: phase, shortcut: shortcut))
+            .accessibilityHint(needsAudio ? "请先启用麦克风或系统音频" : "")
         }
         .animation(reduceMotion ? nil : PanelMotion.change, value: phase)
     }
@@ -228,9 +238,9 @@ private struct SessionButtonStyle: ButtonStyle {
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .foregroundStyle(ink)
-                .padding(.horizontal, prominent ? 11 : 8)
+                .padding(.horizontal, 11)
                 .frame(minWidth: 28)
-                .frame(height: 28)
+                .frame(height: 30)
                 .background(fill, in: shape)
                 .opacity(isEnabled ? (pressed ? 0.88 : 1) : 0.56)
                 .scaleEffect(!reduceMotion && pressed ? 0.985 : 1)
@@ -252,14 +262,6 @@ private struct MenuBarLiveMonitor: View {
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var activeSources: [AudioSource] {
-        guard state.isRunning, !state.isCapturePaused, !state.isStarting, !state.isStopping,
-              !state.isOpeningSystemAudio else { return [] }
-        return AudioSource.allCases.filter {
-            state.isEnabled($0) && state.audioSourceIssues[$0] == nil && !state.audioSourcesRecovering.contains($0)
-        }
-    }
-
     private var textArrival: AnyTransition {
         reduceMotion ? .identity : .asymmetric(
             insertion: .opacity.combined(with: .offset(y: 3)),
@@ -271,8 +273,7 @@ private struct MenuBarLiveMonitor: View {
         let caption = state.captions.newestForPreview
         let translation = caption?.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasTranslation = translation?.isEmpty == false
-        let sources = activeSources
-        let isListening = !sources.isEmpty
+        let status = MenuBarSessionStatus(state)
         let shape = RoundedRectangle(cornerRadius: PanelMetrics.groupRadius)
 
         Group {
@@ -280,52 +281,28 @@ private struct MenuBarLiveMonitor: View {
                 captionContent(caption, translation: hasTranslation ? translation : nil)
                     .transition(textArrival)
             } else {
-                listeningPlaceholder(isListening: isListening)
+                listeningPlaceholder(status)
                     .transition(.opacity)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background {
-            if isListening {
-                LiveCaptionSpectrum(sources: sources)
-                    .clipShape(shape)
-                    .transition(.opacity)
-            }
-        }
+        .padding(.vertical, 11)
         .background(EchoPanelPalette.transcript, in: shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("实时字幕")
-        .animation(reduceMotion ? nil : PanelMotion.change, value: isListening)
+        .animation(reduceMotion ? nil : PanelMotion.change, value: status)
         .animation(reduceMotion ? nil : PanelMotion.release, value: caption != nil)
         .animation(reduceMotion ? nil : PanelMotion.release, value: hasTranslation)
     }
 
-    private func listeningPlaceholder(isListening: Bool) -> some View {
-        let paused = state.isCapturePaused
-        let title = paused ? "采集已暂停" : (isListening ? "正在聆听…" : "等待音频…")
+    private func listeningPlaceholder(_ status: MenuBarSessionStatus) -> some View {
+        let title = status == .running ? "正在聆听…" : status.title
 
         return HStack(spacing: 7) {
-            Group {
-                if isListening && !reduceMotion {
-                    TimelineView(.animation(minimumInterval: 1.0 / 24)) { timeline in
-                        let time = timeline.date.timeIntervalSinceReferenceDate
-                        let phase = time.truncatingRemainder(dividingBy: 1.8) / 1.8
-                        HStack(spacing: 2) {
-                            ForEach(0..<4) { index in
-                                let pulse = (1 + cos(2 * .pi * (phase - Double(index) * 0.16))) / 2
-                                Capsule()
-                                    .frame(width: 1.6, height: 3 + 7 * pulse * pulse)
-                            }
-                        }
-                    }
-                } else {
-                    Image(systemName: paused ? "pause.circle" : "waveform")
-                }
-            }
-            .frame(width: 15, height: 15)
-            .accessibilityHidden(true)
+            Image(systemName: status == .paused ? "pause.circle" : "waveform")
+                .frame(width: 15, height: 15)
+                .accessibilityHidden(true)
 
             Text(title)
                 .contentTransition(.opacity)
@@ -378,48 +355,6 @@ private struct MenuBarLiveMonitor: View {
     }
 }
 
-private struct LiveCaptionSpectrum: View {
-    @Environment(AppState.self) private var state
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let sources: [AudioSource]
-
-    var body: some View {
-        let energy = reduceMotion ? 0.18 : audioEnergy
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion || energy == 0)) { timeline in
-            let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-            let phase = time.truncatingRemainder(dividingBy: 4.8) / 4.8 * 2 * .pi
-
-            Canvas { context, size in
-                let count = 33
-                let width = min(210, size.width * 0.57)
-                let leading = size.width - width - 16
-                let center = size.height * 0.62
-
-                for index in 0..<count {
-                    let position = Double(index) / Double(count - 1)
-                    let envelope = 0.12 + 0.88 * sin(.pi * position)
-                    let texture = 0.66 + 0.34 * cos(Double(index) * 1.42)
-                    let drift = 0.70 + 0.21 * sin(phase - position * 9) + 0.09 * cos(phase * 2 + position * 13)
-                    let height = 1.5 + min(54, size.height * 0.60) * envelope * texture * (0.055 + energy * drift)
-                    let bar = CGRect(x: leading + width * position, y: center - height / 2, width: 2, height: height)
-                    let opacity = (0.032 + energy * 0.175) * (0.18 + position * 0.82)
-                    context.fill(Path(roundedRect: bar, cornerRadius: 1), with: .color(EchoPanelPalette.transcriptInk.opacity(opacity)))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var audioEnergy: Double {
-        let microphone = sources.contains(.microphone) && !state.micGated ? state.micLevel : 0
-        let system = sources.contains(.system) ? state.systemLevel : 0
-        let normalized = (Double(max(microphone, system)) - 0.08) / 0.72
-        return min(max(normalized, 0), 1)
-    }
-}
-
 private struct MenuBarChannels: View {
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -435,14 +370,14 @@ private struct MenuBarChannels: View {
 
     var body: some View {
         VStack(spacing: 9) {
-            HStack(alignment: .top, spacing: 10) {
-                ForEach(AudioSource.allCases) { source in
-                    SourceCardView(source: source)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(EchoPanelPalette.channel, in: .rect(cornerRadius: PanelMetrics.tileRadius))
-                }
+            HStack(alignment: .top, spacing: 14) {
+                SourceCardView(source: .microphone)
+                Rectangle()
+                    .fill(EchoPanelPalette.hairline)
+                    .frame(width: 1)
+                    .padding(.vertical, 3)
+                    .accessibilityHidden(true)
+                SourceCardView(source: .system)
             }
             .fixedSize(horizontal: false, vertical: true)
 
@@ -530,8 +465,10 @@ struct MenuBarInlineSettings: View {
                             }
                             .disabled(state.subtitlePinned)
                         }
-                        .padding(2)
-                        .background(EchoPanelPalette.controlFill, in: .rect(cornerRadius: 7))
+                        .padding(.trailing, 5)
+                        .overlay(alignment: .trailing) {
+                            Rectangle().fill(EchoPanelPalette.hairline).frame(width: 1, height: 14)
+                        }
                     }
 
                     InlineValueMenu("屏幕字幕", selection: state.displayMode.displayName) {
@@ -609,9 +546,7 @@ struct MenuBarInlineSettings: View {
             }
             .help("翻译时静音，继续采集系统音频")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+        .padding(.horizontal, 6)
         .animation(EchoTheme.gentleEase(reduceMotion: reduceMotion), value: state.displayMode)
     }
 
@@ -631,7 +566,7 @@ struct MenuBarInlineSettings: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.consoleTitle)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
@@ -648,7 +583,7 @@ struct MenuBarInlineSettings: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 2)
-        .frame(minHeight: hasSecondaryValue ? 44 : 38)
+        .frame(minHeight: hasSecondaryValue ? 44 : 35)
     }
 }
 

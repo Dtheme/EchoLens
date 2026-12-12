@@ -4,6 +4,14 @@ import Testing
 
 @MainActor
 struct SubtitleAppearanceTests {
+    @Test func reducedTransparencyRespectsExplicitlyHiddenBackground() {
+        #expect(SubtitleThemePalette.backgroundStrength(0, reduceTransparency: true) == 0)
+        #expect(SubtitleThemePalette.backgroundStrength(0.5, reduceTransparency: true) == 1)
+        #expect(SubtitleThemePalette.backgroundStrength(0.5, reduceTransparency: false) == 0.5)
+        #expect(SubtitleThemePalette.backgroundStrength(-0.1, reduceTransparency: false) == 0)
+        #expect(SubtitleThemePalette.backgroundStrength(1.1, reduceTransparency: false) == 1)
+    }
+
     @Test func transparentBackgroundAndBlackTextSurviveReload() throws {
         let suite = "EchoLensTests.SubtitleAppearance.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

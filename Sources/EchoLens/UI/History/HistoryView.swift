@@ -18,10 +18,11 @@ struct HistoryView: View {
     @State private var pendingDelete: TranscriptSessionSummary?
     @State private var pendingCleanup: HistoryCleanupRequest?
     @State private var filter: HistoryFilter = .all
-    @State private var searchHits: [UUID: TranscriptSearchHit] = [:]
+    @State private var results = HistorySearchResults()
     @State private var indexGeneration = 0
     @State private var retainedEditedRecordID: UUID?
     @State private var isSelecting = false
+    @State private var isExporting = false
     @State private var batchSelection: Set<UUID> = []
     @State private var exportNotice: String?
     @State private var exportError: String?
@@ -30,6 +31,7 @@ struct HistoryView: View {
     private let archiveDirectory: URL?
     private var archiveFolder: URL { archiveDirectory ?? TranscriptLog.directory }
     private var query: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var displayedQuery: String { query.isEmpty ? "" : results.query }
 
     init(log: TranscriptLog? = nil, archiveDirectory: URL? = nil) {
         self.log = log ?? archiveDirectory.map { TranscriptLog(storageDirectory: $0) } ?? .shared
@@ -39,16 +41,13 @@ struct HistoryView: View {
     var body: some View {
         let live = log.current
         let archive = archiveRecords(excluding: live?.id)
-        let starredSessionCount = archive.count { $0.session.starredCount > 0 } + ((live?.starredCount ?? 0) > 0 ? 1 : 0)
-        let filtered = filter == .starred ? archive.filter { $0.session.starredCount > 0 } : archive
-        let lowercasedQuery = query.lowercased()
-        let matches = lowercasedQuery.isEmpty ? filtered : filtered.filter {
-            searchHits[$0.id] != nil || $0.searchIndex.contains(lowercasedQuery)
-        }
+        let starredSessionCount = archive.count { $0.starredCount > 0 } + ((live?.starredCount ?? 0) > 0 ? 1 : 0)
+        let filtered = filter == .starred ? archive.filter { $0.starredCount > 0 } : archive
+        let matches = displayedQuery.isEmpty ? filtered : filtered.filter { results.matchingIDs.contains($0.id) }
         let matchingLive = live.flatMap { session in
             (filter == .all || session.starredCount > 0)
-                && (query.isEmpty || searchHits[session.id] != nil || matchesSearch(session)
-                    || "进行中".localizedCaseInsensitiveContains(query))
+                && (displayedQuery.isEmpty || results.hits[session.id] != nil || matchesSearch(session)
+                    || "进行中".localizedCaseInsensitiveContains(displayedQuery))
                 ? session : nil
         }
         let visibleIDs = [matchingLive?.id].compactMap { $0 } + matches.map(\.id)
@@ -65,13 +64,15 @@ struct HistoryView: View {
                 live: matchingLive,
                 selectedID: visibleSelection,
                 isLoading: isLoading,
+                isSearching: query != displayedQuery,
                 automaticSaving: state.saveTranscripts,
                 searchText: $searchText,
                 filter: $filter,
                 totalCount: archive.count + (live == nil ? 0 : 1),
                 starredCount: starredSessionCount,
-                searchHits: query.isEmpty ? [:] : searchHits,
+                searchHits: displayedQuery.isEmpty ? [:] : results.hits,
                 isSelecting: $isSelecting,
+                isExporting: isExporting,
                 batchSelection: $batchSelection,
                 onSelect: {
                     retainedEditedRecordID = nil
@@ -119,7 +120,7 @@ struct HistoryView: View {
             if !selecting { batchSelection.removeAll() }
         }
         .onExitCommand {
-            if isSelecting { isSelecting = false }
+            if isSelecting, !isExporting { isSelecting = false }
         }
         .alert("导出完成", isPresented: Binding(
             get: { exportNotice != nil },
@@ -170,7 +171,7 @@ struct HistoryView: View {
 
     @ViewBuilder
     private func detail(selection: UUID?, live: TranscriptSession?, record: HistoryRecord?, hasSessions: Bool) -> some View {
-        let findQuery: String? = query.isEmpty ? nil : query
+        let findQuery: String? = displayedQuery.isEmpty ? nil : displayedQuery
         if let live, selection == live.id {
             SessionDetailView(session: live, isLive: true, fileURL: nil, onDelete: nil,
                               onToggleStar: { caption in
@@ -197,17 +198,17 @@ struct HistoryView: View {
                 initialFind: findQuery
             )
             .id(record.id)
+        } else if !query.isEmpty, displayedQuery != query, hasSessions {
+            HistoryPlaceholder(title: "正在搜索会话")
         } else if filter == .starred, query.isEmpty, hasSessions {
             HistoryPlaceholder(
                 title: "还没有重点",
-                message: "在会话中标记关键发言（⌘D），它们会集中出现在这里。",
                 actionTitle: "显示全部会话",
                 action: { filter = .all }
             )
         } else if !query.isEmpty, hasSessions {
             HistoryPlaceholder(
                 title: "没有匹配的会话",
-                message: "换个关键词，或按会话日期搜索。",
                 actionTitle: "清除搜索",
                 action: { searchText = "" }
             )
@@ -216,19 +217,14 @@ struct HistoryView: View {
         } else if readError != nil || unreadableCount > 0 {
             HistoryPlaceholder(
                 title: "暂时无法读取会话",
-                message: "可以重新读取本机记录，也可以在访达中检查记录文件。",
                 actionTitle: "重新读取",
                 action: refresh
             )
         } else if state.saveTranscripts {
-            HistoryPlaceholder(
-                title: "暂无会话记录",
-                message: "开始翻译后，已识别的字幕会自动保存到这里。"
-            )
+            HistoryPlaceholder(title: "暂无会话记录")
         } else {
             HistoryPlaceholder(
-                title: "暂无会话记录",
-                message: "在通用设置中开启自动保存，即可保留后续会话。",
+                title: "会话自动保存已关闭",
                 actionTitle: "打开设置",
                 action: { showWorkspaceWindow(WindowID.settings, with: openWindow) }
             )
@@ -290,12 +286,19 @@ struct HistoryView: View {
 
         let folder = archiveFolder
         let worker = Task.detached(priority: .userInitiated) { () throws -> (
-            sessions: [(summary: TranscriptSessionSummary, session: TranscriptSession)], unreadableCount: Int
+            records: [HistoryRecord], unreadableCount: Int
         ) in
             let result = try TranscriptLog.readHistory(in: folder)
+            try Task.checkCancellation()
             // Brings the FTS5 index in line with files added, edited, or removed outside the app.
             TranscriptIndexStore.shared(for: folder).syncWithDirectory()
-            return result
+            var seen: Set<UUID> = []
+            let records: [HistoryRecord] = try result.sessions.compactMap { item in
+                try Task.checkCancellation()
+                guard seen.insert(item.summary.id).inserted else { return nil }
+                return HistoryRecord(session: item.session, summary: item.summary)
+            }
+            return (records, result.unreadableCount)
         }
         do {
             let result = try await withTaskCancellationHandler {
@@ -305,11 +308,7 @@ struct HistoryView: View {
             }
             guard !Task.isCancelled, reloadGeneration == generation else { return }
             indexGeneration += 1
-            var seen: Set<UUID> = []
-            savedRecords = result.sessions.compactMap { item in
-                guard seen.insert(item.summary.id).inserted else { return nil }
-                return HistoryRecord(session: item.session, summary: item.summary)
-            }
+            savedRecords = result.records
             unreadableCount = result.unreadableCount
             readError = nil
 
@@ -347,38 +346,43 @@ struct HistoryView: View {
         let term = query
         let generation = indexGeneration
         guard !term.isEmpty else {
-            if !searchHits.isEmpty { searchHits = [:] }
+            if !results.query.isEmpty { results = HistorySearchResults() }
             return
         }
         try? await Task.sleep(for: .milliseconds(110))
         guard !Task.isCancelled else { return }
         let folder = archiveFolder
-        let unindexed = log.unsavedSessions + [log.current].compactMap { $0 }
-        let hits = await Task.detached(priority: .userInitiated) { () -> [UUID: TranscriptSearchHit] in
-            var result: [UUID: TranscriptSearchHit] = [:]
-            for hit in TranscriptIndexStore.shared(for: folder).search(term) { result[hit.sessionID] = hit }
-            for session in unindexed {
-                if let hit = TranscriptIndexStore.inMemorySearchHit(for: session, query: term) { result[session.id] = hit }
-            }
-            return result
-        }.value
+        let live = log.current
+        let archive = archiveRecords(excluding: live?.id)
+        let worker = Task.detached(priority: .userInitiated) {
+            HistorySearchResults.search(term, archive: archive, live: live, store: .shared(for: folder))
+        }
+        let found = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
         guard !Task.isCancelled, term == query, indexGeneration == generation else { return }
-        searchHits = hits
+        results = found
     }
 
     private func exportSelection(from visible: [HistoryRecord], live: TranscriptSession?,
                                  format: TranscriptExportFormat, asZip: Bool) {
         var sessions = visible.filter { batchSelection.contains($0.id) }.map(\.session)
         if let live, batchSelection.contains(live.id) { sessions.append(live) }
-        guard !sessions.isEmpty else { return }
-        do {
-            guard let result = try BatchSessionExporter.presentExport(sessions, format: format, asZip: asZip) else { return }
-            if result.skippedCount > 0 {
-                exportNotice = "\(result.skippedCount) 场会话没有字幕，未生成\(format.title)。"
+        guard !sessions.isEmpty, !isExporting else { return }
+        isExporting = true
+        Task { [sessions] in
+            defer { isExporting = false }
+            do {
+                guard let result = try await BatchSessionExporter.presentExport(sessions, format: format, asZip: asZip) else { return }
+                if result.skippedCount > 0 {
+                    exportNotice = "\(result.skippedCount) 场会话没有字幕，未生成\(format.title)。"
+                }
+                isSelecting = false
+            } catch {
+                exportError = error.localizedDescription
             }
-            isSelecting = false
-        } catch {
-            exportError = error.localizedDescription
         }
     }
 
@@ -400,7 +404,8 @@ struct HistoryView: View {
             savedRecords.append(updated)
             savedRecords.sort { $0.session.startedAt > $1.session.startedAt }
         }
-        searchHits.removeValue(forKey: updated.id)
+        results.hits.removeValue(forKey: updated.id)
+        if isLoading { reloadGeneration += 1 }
         indexGeneration += 1
         selectedID = updated.id
     }
@@ -425,9 +430,12 @@ struct HistoryView: View {
             try log.deleteSessions(request.summaries)
             let deleted = Set(request.summaries.map(\.id))
             savedRecords.removeAll { deleted.contains($0.id) }
+            batchSelection.subtract(deleted)
+            if isLoading { reloadGeneration += 1 }
             if let selectedID, deleted.contains(selectedID) { self.selectedID = nil }
         } catch {
             deleteError = "清理未完成。\(error.localizedDescription)"
+            reloadGeneration += 1
         }
     }
 
@@ -437,6 +445,8 @@ struct HistoryView: View {
         do {
             try log.deleteSession(summary)
             savedRecords.removeAll { $0.id == summary.id }
+            batchSelection.remove(summary.id)
+            if isLoading { reloadGeneration += 1 }
             if selectedID == summary.id { selectedID = nil }
         } catch {
             deleteError = error.localizedDescription
@@ -444,7 +454,7 @@ struct HistoryView: View {
     }
 
     private func matchesSearch(_ session: TranscriptSession) -> Bool {
-        let term = query
+        let term = displayedQuery
         if EchoFormatters.dateTimeString(from: session.startedAt).localizedCaseInsensitiveContains(term)
             || (session.customTitle?.localizedCaseInsensitiveContains(term) ?? false)
             || HistoryDayLabel.text(for: session.startedAt).localizedCaseInsensitiveContains(term)
@@ -457,6 +467,7 @@ struct HistoryView: View {
         return session.entries.contains { entry in
             entry.original.localizedCaseInsensitiveContains(term)
                 || (entry.translation?.localizedCaseInsensitiveContains(term) ?? false)
+                || (entry.starNote?.localizedCaseInsensitiveContains(term) ?? false)
         }
     }
 }
@@ -487,9 +498,10 @@ private enum HistoryFilter: Hashable {
     case all, starred
 }
 
-private struct HistoryRecord: Identifiable {
+struct HistoryRecord: Identifiable, Sendable {
     let session: TranscriptSession
     let summary: TranscriptSessionSummary?
+    let starredCount: Int
     let searchIndex: String
 
     var id: UUID { session.id }
@@ -499,6 +511,7 @@ private struct HistoryRecord: Identifiable {
     init(session: TranscriptSession, summary: TranscriptSessionSummary?) {
         self.session = session
         self.summary = summary
+        self.starredCount = session.starredCount
         var parts: [String] = [
             EchoFormatters.dateTimeString(from: session.startedAt),
             HistoryDayLabel.text(for: session.startedAt),
@@ -517,8 +530,38 @@ private struct HistoryRecord: Identifiable {
             if let translation = entry.translation {
                 parts.append(translation)
             }
+            if let note = entry.starNote { parts.append(note) }
         }
         self.searchIndex = parts.joined(separator: "\n").lowercased()
+    }
+}
+
+/// Publish the query, filtered IDs and rich snippets together. Fallback substring
+/// matching for dates, short words and unindexed archives never runs during rendering.
+struct HistorySearchResults: Sendable {
+    var query = ""
+    var hits: [UUID: TranscriptSearchHit] = [:]
+    var matchingIDs: Set<UUID> = []
+
+    static func search(_ term: String, archive: [HistoryRecord], live: TranscriptSession?,
+                       store: TranscriptIndexStore) -> Self {
+        var result = Self(query: term)
+        let words = term.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return Self() }
+        for hit in store.search(term) { result.hits[hit.sessionID] = hit }
+        for record in archive {
+            if Task.isCancelled { return Self() }
+            if record.summary == nil {
+                result.hits[record.id] = TranscriptIndexStore.inMemorySearchHit(for: record.session, query: term)
+            }
+            if result.hits[record.id] != nil || words.allSatisfy({ record.searchIndex.contains($0) }) {
+                result.matchingIDs.insert(record.id)
+            }
+        }
+        if let live {
+            result.hits[live.id] = TranscriptIndexStore.inMemorySearchHit(for: live, query: term)
+        }
+        return result
     }
 }
 
@@ -527,6 +570,7 @@ private struct HistoryArchiveRail: View {
     let live: TranscriptSession?
     let selectedID: UUID?
     let isLoading: Bool
+    let isSearching: Bool
     let automaticSaving: Bool
     @Binding var searchText: String
     @Binding var filter: HistoryFilter
@@ -534,6 +578,7 @@ private struct HistoryArchiveRail: View {
     let starredCount: Int
     let searchHits: [UUID: TranscriptSearchHit]
     @Binding var isSelecting: Bool
+    let isExporting: Bool
     @Binding var batchSelection: Set<UUID>
     let onSelect: (UUID) -> Void
     let onRefresh: () -> Void
@@ -546,6 +591,7 @@ private struct HistoryArchiveRail: View {
 
     @FocusState private var searchFocused: Bool
     @FocusState private var focusedRowID: UUID?
+    @State private var showsSearchProgress = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var archivedDays: [HistoryDay] {
@@ -579,6 +625,7 @@ private struct HistoryArchiveRail: View {
 
             footer
         }
+        .disabled(isExporting)
     }
 
     private var filterPills: some View {
@@ -599,14 +646,26 @@ private struct HistoryArchiveRail: View {
             Button {
                 searchFocused = true
             } label: {
-                HistoryGlyph(.search, size: 14)
-                    .foregroundStyle(searchFocused ? HistoryPalette.accent : HistoryPalette.muted)
-                    .frame(width: 17, height: 28)
-                    .contentShape(Rectangle())
+                Group {
+                    if showsSearchProgress {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        HistoryGlyph(.search, size: 14)
+                            .foregroundStyle(searchFocused ? HistoryPalette.accent : HistoryPalette.muted)
+                    }
+                }
+                .frame(width: 17, height: 28)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .keyboardShortcut("f", modifiers: .command)
             .accessibilityLabel("聚焦会话搜索")
+            .accessibilityValue(isSearching ? "正在搜索" : "")
+            .task(id: isSearching) {
+                guard isSearching else { showsSearchProgress = false; return }
+                try? await Task.sleep(for: .milliseconds(250))
+                if !Task.isCancelled { showsSearchProgress = true }
+            }
 
             TextField("搜索会话", text: $searchText, prompt: Text("搜索字幕、发言者或日期"))
                 .textFieldStyle(.plain)
@@ -614,8 +673,13 @@ private struct HistoryArchiveRail: View {
                 .foregroundStyle(HistoryPalette.ink)
                 .tint(HistoryPalette.accent)
                 .focused($searchFocused)
+                .onKeyPress(.escape) {
+                    guard !searchText.isEmpty else { return .ignored }
+                    searchText = ""
+                    return .handled
+                }
                 .onKeyPress(.downArrow) {
-                    guard let first = orderedIDs.first else { return .ignored }
+                    guard !isSearching, let first = orderedIDs.first else { return .ignored }
                     onSelect(first)
                     focusedRowID = first
                     return .handled
@@ -689,7 +753,7 @@ private struct HistoryArchiveRail: View {
         let duration = end.map { EchoFormatters.durationString(from: session.startedAt, to: $0) }
         let archiveRow = row(id: record.id, time: session.startedAt, preview: record.preview,
                             count: session.entries.count, duration: duration, status: record.summary == nil ? "待保存" : nil,
-                            starCount: session.starredCount)
+                            starCount: record.starredCount)
         if let summary = record.summary {
             archiveRow
                 .contextMenu {
@@ -759,13 +823,14 @@ private struct HistoryArchiveRail: View {
 
     private var selectionFooter: some View {
         let ids = orderedIDs
-        let allSelected = !ids.isEmpty && ids.allSatisfy { batchSelection.contains($0) }
+        let selectedCount = ids.count { batchSelection.contains($0) }
+        let allSelected = !ids.isEmpty && selectedCount == ids.count
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
                 Button(allSelected ? "取消全选" : "全选") {
-                    if allSelected { batchSelection.removeAll() } else { batchSelection = Set(ids) }
+                    if allSelected { batchSelection.subtract(ids) } else { batchSelection.formUnion(ids) }
                 }
-                .disabled(ids.isEmpty)
+                .disabled(ids.isEmpty || isSearching)
                 Menu("导出所选") {
                     Section("压缩包") {
                         ForEach(TranscriptExportFormat.allCases) { format in
@@ -780,14 +845,14 @@ private struct HistoryArchiveRail: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .disabled(batchSelection.isEmpty)
+                .disabled(selectedCount == 0 || isSearching)
                 Spacer(minLength: 0)
                 Button("完成") { isSelecting = false }
                     .keyboardShortcut(.cancelAction)
             }
             .buttonStyle(HistoryArchiveActionStyle())
 
-            Text(batchSelection.isEmpty ? "点按会话以选择" : "已选 \(batchSelection.count) 场会话")
+            Text(isExporting ? "正在导出…" : selectedCount == 0 ? "点按会话以选择" : "当前列表已选 \(selectedCount) 场会话")
                 .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundStyle(HistoryPalette.muted)
@@ -1026,7 +1091,6 @@ private struct HistoryFilterPill: View {
 
 private struct HistoryPlaceholder: View {
     let title: String
-    var message: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
@@ -1036,13 +1100,6 @@ private struct HistoryPlaceholder: View {
                 .font(.system(size: 25, weight: .semibold))
                 .foregroundStyle(HistoryPalette.ink)
                 .accessibilityAddTraits(.isHeader)
-            if let message {
-                Text(message)
-                    .font(.system(size: 13))
-                    .foregroundStyle(HistoryPalette.muted)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(HistoryArchiveActionStyle())

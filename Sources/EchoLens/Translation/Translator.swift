@@ -72,6 +72,10 @@ struct TranslationOptions: Sendable, Equatable {
     var modelOverride: String? = nil
     var recognitionHint: RecognitionHint? = nil
     var isWrittenText = false
+    /// The batch codec will validate IDs and recover missing segments individually.
+    var isStructuredBatch = false
+    /// A single missing document segment, with its neighbors supplied as context only.
+    var isBatchFallback = false
 
     static let `default` = TranslationOptions()
 }

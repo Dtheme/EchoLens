@@ -11,8 +11,7 @@ struct QuickTranslationInput: NSViewRepresentable {
     let caret: NSColor
     let onEdit: (String, Bool) -> Void
     let onPaste: (String) -> Void
-    let onPasteImage: (QuickTranslationImage) -> Void
-    let onPasteError: (any Error) -> Void
+    let onPasteImage: () -> Void
     let onPasteUnavailable: () -> Void
     let onHeightChange: (CGFloat) -> Void
 
@@ -63,7 +62,6 @@ struct QuickTranslationInput: NSViewRepresentable {
             onPaste(text)
         }
         editor.onPasteImage = onPasteImage
-        editor.onPasteError = onPasteError
         editor.onPasteUnavailable = onPasteUnavailable
         editor.onCompositionChange = { [weak coordinator, weak editor] in
             if let editor { coordinator?.reportEdit(from: editor) }
@@ -75,6 +73,7 @@ struct QuickTranslationInput: NSViewRepresentable {
         if editor.string != text && !editor.hasMarkedText() {
             coordinator.applyingExternalText = true
             editor.string = text
+            editor.invalidateMeasurement()
             editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
             coordinator.undo.removeAllActions()
             coordinator.rememberEdit(text, composing: false)
@@ -114,6 +113,7 @@ struct QuickTranslationInput: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let editor = notification.object as? Editor else { return }
+            editor.invalidateMeasurement()
             editor.measureHeight()
             reportEdit(from: editor)
         }
@@ -159,18 +159,25 @@ struct QuickTranslationInput: NSViewRepresentable {
 
     fileprivate final class Editor: NSTextView {
         var onPaste: ((String) -> Void)?
-        var onPasteImage: ((QuickTranslationImage) -> Void)?
-        var onPasteError: ((any Error) -> Void)?
+        var onPasteImage: (() -> Void)?
         var onPasteUnavailable: (() -> Void)?
         var onCompositionChange: (() -> Void)?
         var onMeasuredHeight: ((CGFloat) -> Void)?
         private(set) var pasting = false
         private var readPastedText = false
 
+        private var measuredWidth: CGFloat?
+        func invalidateMeasurement() { measuredWidth = nil }
+
         func measureHeight() {
-            guard frame.width > 0, let layoutManager, let textContainer else { return }
-            layoutManager.ensureLayout(for: textContainer)
-            let range = layoutManager.glyphRange(for: textContainer)
+            guard frame.width > 0, let layoutManager, let textContainer,
+                  textContainer.size.width > 0, measuredWidth != textContainer.size.width else { return }
+            measuredWidth = textContainer.size.width
+            // The field stops growing at three lines. Leave the rest of a long paste to the scroll view.
+            let visible = CGRect(x: 0, y: 0, width: textContainer.size.width,
+                                 height: QuickTranslationInput.minimumHeight * 5)
+            layoutManager.ensureLayout(forBoundingRect: visible, in: textContainer)
+            let range = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: visible, in: textContainer)
             let lineSpacing = defaultParagraphStyle?.lineSpacing ?? 0
             var lines = 0
             var bottom: CGFloat = 0
@@ -230,16 +237,9 @@ struct QuickTranslationInput: NSViewRepresentable {
                 insert()
                 return
             }
-            if let onPasteImage {
-                do {
-                    if let image = try QuickTranslationClipboard.readImage() {
-                        onPasteImage(image)
-                        return
-                    }
-                } catch {
-                    onPasteError?(error)
-                    return
-                }
+            if let onPasteImage, QuickTranslationClipboard.containsImage(in: .general) {
+                onPasteImage()
+                return
             }
 
             let previous = string

@@ -66,6 +66,8 @@ struct OOXMLZipArchive: Equatable, Sendable {
     private static let utf8LanguageEncodingFlag: UInt16 = 1 << 11
     private static let dataDescriptorFlag: UInt16 = 1 << 3
     private static let maxUncompressedEntryBytes = 64 * 1_024 * 1_024
+    // Each imported document keeps all decoded entries in memory during parsing.
+    private static let maxUncompressedArchiveBytes = 256 * 1_024 * 1_024
 
     var entries: [OOXMLZipEntry]
 
@@ -113,8 +115,10 @@ struct OOXMLZipArchive: Equatable, Sendable {
 
         var cursor = centralDirOffset
         let centralDirEnd = centralDirOffset + centralDirSize
+        var remainingBytes = Self.maxUncompressedArchiveBytes
 
         for _ in 0..<totalEntries {
+            try Task.checkCancellation()
             guard cursor + 46 <= centralDirEnd else {
                 throw OOXMLDocumentError.invalidZipArchive("中央目录项不完整")
             }
@@ -150,8 +154,15 @@ struct OOXMLZipArchive: Equatable, Sendable {
             guard uncompressedSize <= Self.maxUncompressedEntryBytes else {
                 throw OOXMLDocumentError.entryTooLarge(path: path)
             }
+            guard uncompressedSize <= remainingBytes else {
+                throw OOXMLDocumentError.entryTooLarge(path: "解压后总大小超过 256 MB")
+            }
+            remainingBytes -= uncompressedSize
             guard let method = OOXMLZipCompressionMethod(rawValue: methodRaw) else {
                 throw OOXMLDocumentError.unsupportedCompressionMethod(methodRaw)
+            }
+            guard method != .store || compressedSize == uncompressedSize else {
+                throw OOXMLDocumentError.invalidZipArchive("存储条目大小不匹配（\(path)）")
             }
 
             // Read Local File Header to locate exact compressed payload
@@ -230,6 +241,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
         let dosDate: UInt16 = ((2026 - 1980) << 9) | (1 << 5) | 1
 
         for entry in entries {
+            try Task.checkCancellation()
             let cleanPath = entry.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             if cleanPath.isEmpty || cleanPath.hasPrefix("__MACOSX/") { continue }
 
@@ -377,6 +389,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
             let totalIn = data.count
 
             while true {
+                try Task.checkCancellation()
                 if stream.avail_in == 0 && inOffset < totalIn, let base {
                     let feed = min(totalIn - inOffset, 1_048_576)
                     stream.next_in = UnsafeMutablePointer<Bytef>(mutating: base.advanced(by: inOffset))
@@ -437,6 +450,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
             let totalIn = data.count
 
             while true {
+                try Task.checkCancellation()
                 if stream.avail_in == 0 && inOffset < totalIn, let base {
                     let feed = min(totalIn - inOffset, 1_048_576)
                     stream.next_in = UnsafeMutablePointer<Bytef>(mutating: base.advanced(by: inOffset))
@@ -458,6 +472,9 @@ struct OOXMLZipArchive: Equatable, Sendable {
 
                 if output.count > Self.maxUncompressedEntryBytes {
                     throw OOXMLDocumentError.entryTooLarge(path: "deflate-stream")
+                }
+                guard output.count <= expectedSize, status != Z_STREAM_END || output.count == expectedSize else {
+                    throw OOXMLDocumentError.invalidZipArchive("解压后数据大小不匹配")
                 }
                 if status == Z_STREAM_END {
                     break
@@ -576,6 +593,7 @@ enum OOXMLDocumentCodec {
             collectParagraphs(in: root, insideTableCell: false, defaultKind: partDefaultKind, into: &discovered)
 
             for (ordinal, item) in discovered.enumerated() {
+                try Task.checkCancellation()
                 let extracted = extractTextAndStyle(from: item.element)
                 let trimmed = extracted.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { continue }
@@ -629,6 +647,7 @@ enum OOXMLDocumentCodec {
             collectParagraphs(in: root, insideTableCell: false, defaultKind: nil, into: &discovered)
 
             for (segmentIndex, location) in targets {
+                try Task.checkCancellation()
                 guard location.paragraphOrdinalInPart < discovered.count else { continue }
                 let rawTranslation = translationsByIndex[segmentIndex]?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let translatedText = (rawTranslation?.isEmpty == false) ? rawTranslation! : location.sourceText
@@ -740,6 +759,7 @@ enum OOXMLDocumentCodec {
         }
 
         for block in blocks {
+            try Task.checkCancellation()
             let translation = block.translatedText.isEmpty ? block.sourceText : block.translatedText
             switch layout {
             case .translationOnly:
@@ -838,6 +858,7 @@ enum OOXMLDocumentCodec {
         var paragraphs: [ExtractedRichTextDocument.Paragraph] = []
         var location = 0
         while location < fullString.length {
+            try Task.checkCancellation()
             let paraRange = fullString.paragraphRange(for: NSRange(location: location, length: 0))
             guard paraRange.length > 0 else { break }
             location = NSMaxRange(paraRange)
@@ -910,6 +931,7 @@ enum OOXMLDocumentCodec {
         }
 
         for block in blocks {
+            try Task.checkCancellation()
             let translation = block.translatedText.isEmpty ? block.sourceText : block.translatedText
             switch layout {
             case .translationOnly:

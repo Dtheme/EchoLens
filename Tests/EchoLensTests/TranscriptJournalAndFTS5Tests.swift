@@ -49,6 +49,11 @@ struct TranscriptJournalAndFTS5Tests {
         let data = Data("not json\n".utf8) + (try TranscriptJournal.encodeEventLine(.end(endedAt: .now)))
         #expect(TranscriptJournal.replay(data: data) == nil)
         #expect(TranscriptJournal.replay(data: Data()) == nil)
+        let header = TranscriptJournal.Event.header(.init(id: UUID(), startedAt: .now, speakers: [],
+                                                          engine: "Apple", route: "耳机"))
+        let outOfOrder = try TranscriptJournal.encodeEventLine(.end(endedAt: .now))
+            + TranscriptJournal.encodeEventLine(header)
+        #expect(TranscriptJournal.replay(data: outOfOrder) == nil)
     }
 
     // MARK: - Live journaling, sealing and crash recovery
@@ -126,6 +131,25 @@ struct TranscriptJournalAndFTS5Tests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
+    @Test func replayDoesNotRestoreTheLastRemovedCaptionWhenRecordingContinues() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = TranscriptLog(storageDirectory: folder)
+        let start = Date()
+        log.beginSession(speakers: [], engine: "Apple", route: "耳机", at: start)
+        defer { log.endSession() }
+        let removed = caption("已撤回", at: start)
+        let kept = caption("保留", at: start.addingTimeInterval(1))
+        log.record(removed, translationStatus: .pending)
+        log.remove(id: removed.id)
+        log.record(kept)
+        let journal = try await waitForFile(withExtension: "jsonl", in: folder)
+        try await waitUntil { TranscriptJournal.replay(url: journal)?.entries.last?.id == kept.id }
+        let restored = try #require(TranscriptJournal.replay(url: journal))
+        #expect(restored.entries.map(\.id) == [kept.id])
+        #expect(restored.translationStatuses == nil)
+    }
+
     // MARK: - Stars and exports
 
     @Test func archivedStarsRoundTripAndUnstarredEntriesKeepLegacyJSON() throws {
@@ -177,6 +201,30 @@ struct TranscriptJournalAndFTS5Tests {
         #expect(cueBodies.allSatisfy { body in body.isEmpty || body.components(separatedBy: "-->").count <= 2 })
     }
 
+    @Test func concurrentExportsNeverReplaceAnotherSessionsFile() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let sessions = (0..<8).map { index in
+            TranscriptSession(id: UUID(), startedAt: start, speakers: [], engine: "Apple", route: "耳机",
+                              entries: [caption("Meeting \(index)", at: start)])
+        }
+        try await withThrowingTaskGroup(of: URL.self) { group in
+            for session in sessions {
+                group.addTask {
+                    let result = try BatchSessionExporter.export([session], format: .srt, to: .folder(folder))
+                    return try #require(result.exportedFiles.first)
+                }
+            }
+            var urls = Set<URL>()
+            for try await url in group { urls.insert(url) }
+            #expect(urls.count == sessions.count)
+            let contents = try urls.map { try String(contentsOf: $0, encoding: .utf8) }
+            #expect(Set(contents) == Set(sessions.map { TranscriptExportFormat.srt.render(session: $0) }))
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == sessions.count)
+    }
+
     @Test func batchExportWritesCollisionSafeFilesAndAValidZipArchive() throws {
         let output = try makeFolder()
         defer { try? FileManager.default.removeItem(at: output) }
@@ -200,7 +248,10 @@ struct TranscriptJournalAndFTS5Tests {
         }
 
         let archive = output.appending(path: "会话.zip")
+        let unrelated = output.appending(path: ".会话.zip.partial")
+        try Data("untouched".utf8).write(to: unrelated)
         try BatchSessionExporter.export([titled, plain], format: .markdown, to: .zip(archive))
+        #expect(try String(contentsOf: unrelated, encoding: .utf8) == "untouched")
         let unpacked = output.appending(path: "Unpacked")
         let unzip = Process()
         unzip.executableURL = URL(filePath: "/usr/bin/ditto")
@@ -288,6 +339,46 @@ struct TranscriptJournalAndFTS5Tests {
         #expect(store.search("合同").isEmpty)
         #expect(store.search("纳期").map(\.sessionID) == [added])
         #expect(store.search("保留").map(\.sessionID) == [kept])
+    }
+
+    @Test func replacingAnIndexedSessionResolvesBothFilenameAndIDConflicts() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TranscriptIndexStore(directory: folder)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var a = TranscriptSession(id: UUID(), startedAt: start, speakers: [], engine: "Apple", route: "耳机",
+                                  entries: [caption("旧标题", at: start)])
+        let b = TranscriptSession(id: UUID(), startedAt: start, speakers: [], engine: "Apple", route: "耳机",
+                                  entries: [caption("待替换", at: start)])
+        store.upsertSession(a, fileURL: folder.appending(path: "a.json"))
+        store.upsertSession(b, fileURL: folder.appending(path: "b.json"))
+        a.entries = [caption("新标题", at: start)]
+        store.upsertSession(a, fileURL: folder.appending(path: "b.json"))
+        #expect(store.indexedSessionCount() == 1)
+        #expect(store.search("旧标题").isEmpty)
+        #expect(store.search("待替换").isEmpty)
+        #expect(store.search("新标题").map(\.sessionID) == [a.id])
+    }
+
+    @Test func historySearchCombinesDateAndNotesWithShortFragmentsWithoutAnIndexHit() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TranscriptIndexStore(directory: folder)
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        var line = caption("Localization", at: start, language: .english)
+        line.applyStar(true, note: "周会纪要")
+        let saved = TranscriptSession(id: UUID(), startedAt: start, speakers: [], engine: "Apple",
+                                      route: "耳机", entries: [line])
+        let summary = TranscriptSessionSummary(id: saved.id, url: folder.appending(path: "saved.json"),
+                                              startedAt: start, endedAt: start, entryCount: 1, preview: line.original)
+        let record = HistoryRecord(session: saved, summary: summary)
+        #expect(record.starredCount == 1)
+        let date = EchoFormatters.dateTimeString(from: start)
+        let result = HistorySearchResults.search("\(date) ZA 周会", archive: [record], live: nil, store: store)
+        #expect(result.matchingIDs == [saved.id])
+        #expect(result.hits.isEmpty)
+        let changed = HistorySearchResults.search("其他", archive: [record], live: nil, store: store)
+        #expect(changed.matchingIDs.isEmpty)
     }
 
     @Test func savingAndEditingKeepAnOpenIndexCurrentWithoutCreatingOneInUnindexedFolders() throws {

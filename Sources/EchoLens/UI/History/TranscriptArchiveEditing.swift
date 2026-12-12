@@ -18,7 +18,7 @@ struct TranscriptTitleEditor: View {
             Text("会话标题")
                 .font(.system(size: 21, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            TextField("会话标题", text: $draft, prompt: Text("留空时显示日期"))
+            TextField("会话标题", text: $draft)
                 .textFieldStyle(.roundedBorder)
 
             if let errorMessage {
@@ -339,6 +339,7 @@ struct TranscriptEditorClickAway: NSViewRepresentable {
 
 struct TranscriptFindBar: View {
     @Binding var text: String
+    let focusRequest: Int
     let position: Int?
     let count: Int
     let onMove: (Int) -> Void
@@ -373,7 +374,9 @@ struct TranscriptFindBar: View {
         .padding(.vertical, 4)
         .background(HistoryPalette.canvas, in: .rect(cornerRadius: 6))
         .padding(.vertical, 8)
-        .onAppear { isFocused = true }
+        .onChange(of: focusRequest, initial: true) { _, request in
+            if request > 0 { isFocused = true }
+        }
         .onExitCommand(perform: onClose)
     }
 }

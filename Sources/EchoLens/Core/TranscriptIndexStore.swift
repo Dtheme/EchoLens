@@ -151,6 +151,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
 
         var diskFiles: [String: DiskFileInfo] = [:]
         for url in urls where url.pathExtension.lowercased() == "json" {
+            guard !Task.isCancelled else { return }
             let filename = url.lastPathComponent
             guard !activeFilenames.contains(filename) else { continue }
             guard let values = try? url.resourceValues(forKeys: resourceKeys),
@@ -179,6 +180,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
         var corruptFilenamesToPrune: [String] = []
 
         for (filename, diskInfo) in diskFiles {
+            guard !Task.isCancelled else { return }
             if let existing = indexedFiles[filename],
                abs(existing.mtime - diskInfo.mtime) < 0.000_001,
                existing.fileSize == diskInfo.fileSize {
@@ -200,7 +202,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
             guard db != nil else { return }
             execute("BEGIN IMMEDIATE TRANSACTION;")
             for filename in filenamesToDelete + corruptFilenamesToPrune {
-                deleteSessionByFilenameLocked(filename)
+                deleteMatchingSessionsLocked(filename: filename)
             }
             for item in sessionsToUpsert {
                 upsertSessionLocked(
@@ -272,6 +274,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
 
             var candidateSessionIDs: Set<String>? = nil
             for term in terms {
+                guard !Task.isCancelled else { return [] }
                 let termMatches = queryCandidateSessionIDsLocked(for: term)
                 if let current = candidateSessionIDs {
                     candidateSessionIDs = current.intersection(termMatches)
@@ -290,6 +293,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
             hits.reserveCapacity(min(orderedSessions.count, limit))
 
             for sessionRow in orderedSessions {
+                guard !Task.isCancelled else { return [] }
                 guard let sessionUUID = UUID(uuidString: sessionRow.id) else { continue }
                 let entryRows = fetchEntriesLocked(sessionID: sessionRow.id)
                 if let hit = Self.buildHit(
@@ -580,17 +584,18 @@ final class TranscriptIndexStore: @unchecked Sendable {
         return result
     }
 
-    private nonisolated func deleteSessionByFilenameLocked(_ filename: String) {
-        guard let stmt = prepare("SELECT id FROM sessions WHERE filename = ?1;") else { return }
+    /// Both keys have indexes. Check them before touching the unindexed session_id
+    /// columns in the FTS tables, especially when importing a folder for the first time.
+    private nonisolated func deleteMatchingSessionsLocked(filename: String, sessionID: String? = nil) {
+        guard let stmt = prepare("SELECT id FROM sessions WHERE filename = ?1 OR id = ?2;") else { return }
         bindText(stmt, index: 1, value: filename)
-        var sessionID: String?
-        if sqlite3_step(stmt) == SQLITE_ROW {
-            sessionID = columnString(stmt, index: 0)
+        if let sessionID { bindText(stmt, index: 2, value: sessionID) }
+        var matches: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            matches.append(columnString(stmt, index: 0))
         }
         sqlite3_finalize(stmt)
-        if let sessionID {
-            deleteSessionByIDLocked(sessionID)
-        }
+        for id in matches { deleteSessionByIDLocked(id) }
     }
 
     private nonisolated func deleteSessionByIDLocked(_ sessionID: String) {
@@ -615,8 +620,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
         fileSize: Int64
     ) {
         let sessionID = session.id.uuidString
-        deleteSessionByFilenameLocked(filename)
-        deleteSessionByIDLocked(sessionID)
+        deleteMatchingSessionsLocked(filename: filename, sessionID: sessionID)
 
         let participants = session.participants
         let participantsByID = Dictionary(uniqueKeysWithValues: participants.map { ($0.id, $0) })
@@ -936,6 +940,7 @@ final class TranscriptIndexStore: @unchecked Sendable {
         var firstSnippetSource: (text: String, speaker: String?, term: String)?
 
         for row in entries {
+            guard !Task.isCancelled else { return nil }
             var rowMatches = 0
             for term in terms {
                 let origCount = countOccurrences(of: term, in: row.original)

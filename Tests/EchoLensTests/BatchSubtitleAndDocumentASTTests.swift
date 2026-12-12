@@ -7,6 +7,22 @@ import Testing
 @testable import EchoLens
 
 struct BatchSubtitleAndDocumentASTTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ECHOLENS_BENCHMARK"] == "1"))
+    func batchPlanningBenchmark() {
+        let inputs = (0..<50_000).map {
+            TranslationSegment(id: $0, ordinal: $0 + 1, sourceText: "Subtitle text", kind: .subtitleCue)
+        }
+        let translator = BatchDocumentTranslator()
+        var durations: [Duration] = []
+        for _ in 0..<5 {
+            let start = ContinuousClock.now
+            let batches = translator.planBatches(for: inputs)
+            durations.append(start.duration(to: .now))
+            #expect(batches.count == 2_500)
+            #expect(batches.last?.items.last?.globalSegmentID == 49_999)
+        }
+        print("Batch planning (50,000 segments, 2,500 batches) median: \(durations.sorted()[2])")
+    }
 
     // MARK: - 1. Pure-Swift ZIP Archive (Store, Raw Deflate, UTF-8 Names, Data Descriptor, CRC32)
 
@@ -638,6 +654,153 @@ struct BatchSubtitleAndDocumentASTTests {
             "单段兜底[5]:Clause 5"
         ])
         #expect(await attemptTracker.batchAttempts() == 2)
+    }
+
+    @Test func fallbackUsesOriginalOffsetsAcrossUnevenBatchesAndSparseIDs() async throws {
+        let ids = [101, 12, 43, 19, 67, 88]
+        let segments = ids.enumerated().map { position, id in
+            TranslationSegment(id: id, ordinal: position + 1,
+                               sourceText: position == 2 ? String(repeating: "a", count: 140) : "Line \(id)",
+                               kind: .subtitleCue)
+        }
+        let translator = BatchDocumentTranslator(maxCharactersPerBatch: 120, contextWindowSize: 2)
+        #expect(translator.planBatches(for: segments).map { $0.items.count } == [2, 1, 3])
+        let backend = MockCloudBatchBackend(onBatch: { request in
+            guard !request.isTier1Salvage else { return "" }
+            return request.items.filter { $0.localID != 2 }.map {
+                "<seg id=\"\($0.localID)\">\($0.globalSegmentID)</seg>"
+            }.joined()
+        }, onSingle: { request in
+            let expected = request.globalSegmentID == 12 ? [101] : [43, 19]
+            #expect(request.precedingContext.map(\.globalSegmentID) == expected)
+            return String(request.globalSegmentID)
+        })
+        let report = try await translator.translateSegments(segments, from: .english, to: .chinese, backend: backend)
+        #expect(report.tier2FallbackSegmentCount == 2)
+        #expect(report.translations == ids.map(String.init))
+    }
+
+    @Test func cancelledTranslationSkipsEvenSameLanguageProgress() async throws {
+        let job = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let input = TranslationSegment(id: 0, ordinal: 1, sourceText: "Word", kind: .paragraph)
+            return try await BatchDocumentTranslator().translateSegments(
+                [input], from: .english, to: .english,
+                backend: MockCloudBatchBackend { _ in "" },
+                onProgress: { _ in Issue.record("Cancelled work must not publish progress") }
+            )
+        }
+        await #expect(throws: CancellationError.self) { try await job.value }
+    }
+
+    @Test func standaloneASSDrawingStaysVerbatimAndMalformedStyleHasSafeFallback() throws {
+        let drawing = #"Dialogue: 0:00:01.00,Main,{\p1}m 0 0 l 30 10{\p0}"#
+        let text = """
+        [V4+ Styles]
+        Format: Name, Fontname, Fontsize
+        Style: Main, PingFang SC, 1e100
+        [Events]
+        Format: Start, Style, Text
+        \(drawing)
+        Dialogue: 0:00:02.00,Main,Hello
+        """
+        var ast = try TranslationDocumentAST.parse(text: text, format: .ass)
+        #expect(ast.segments.map(\.sourceText) == ["Hello"])
+        ast.applyEngineTranslation("你好", forSegmentID: 0)
+        let output = try ast.exportString(layout: .bilingualTranslationFirst)
+        #expect(output.contains(drawing))
+        #expect(output.contains(#"你好\N{\r\fs18"#))
+    }
+
+    @Test func compressedWordPartsMustMatchDeclaredSize() throws {
+        let data = Data(repeating: 65, count: 4_096)
+        let compressed = try OOXMLZipArchive.rawDeflate(data)
+        for size in [data.count - 1, data.count + 1] {
+            #expect(throws: OOXMLDocumentError.self) {
+                try OOXMLZipArchive.rawInflate(compressed, expectedSize: size)
+            }
+        }
+    }
+
+    @Test func retranslationProtectsManualEditsForSameTargetOnly() throws {
+        var ast = try TranslationDocumentAST.parse(text: "Sample", format: .txt)
+        ast.applyEngineTranslation("样本", forSegmentID: 0)
+        ast.updateUserTranslation("示例", forSegmentID: 0)
+        ast.prepareForRetranslation(preservingEdits: true)
+        ast.applyEngineTranslation("例子", forSegmentID: 0)
+        #expect(ast.segments.first?.translatedText == "示例")
+        #expect(ast.segments.first?.engineTranslatedText == "例子")
+        ast.prepareForRetranslation(preservingEdits: false)
+        ast.applyEngineTranslation("例", forSegmentID: 0)
+        #expect(ast.segments.first?.translatedText == "例")
+        #expect(ast.segments.first?.isUserEdited == false)
+    }
+
+    @Test func failedRetranslationKeepsNewExportChoice() throws {
+        var ast = try TranslationDocumentAST.parse(text: "Word", format: .txt)
+        ast.applyEngineTranslation("文字", forSegmentID: 0)
+        let previous = DocumentTranslationView.QueuedDocument(
+            url: URL(fileURLWithPath: "test.txt"), format: .txt, exportFormat: .txt,
+            ast: ast, isParsing: false, completedSegments: 1, isTranslated: true
+        )
+        var doc = previous
+        doc.ast?.prepareForRetranslation(preservingEdits: false)
+        doc.completedSegments = 0
+        doc.isTranslated = false
+        doc.exportFormat = .pdf
+        doc.restoreTranslation(from: previous)
+        #expect(doc.exportFormat == .pdf)
+        #expect(doc.canExport)
+        #expect(doc.ast?.segments.first?.translatedText == "文字")
+    }
+
+    @Test func lateProgressAppliesItsTextWithoutMovingCounterBackwards() throws {
+        let ast = try TranslationDocumentAST.parse(text: "First\n\nSecond", format: .txt)
+        var doc = DocumentTranslationView.QueuedDocument(
+            url: URL(fileURLWithPath: "test.txt"), format: .txt, exportFormat: .txt, ast: ast, isParsing: false
+        )
+        #expect(!doc.canExport)
+        for id in [1, 1, 0] {
+            doc.applyProgress(BatchTranslationProgress(
+                completedSegments: id + 1, totalSegments: 2,
+                updates: [.init(segmentID: id, translation: "译\(id)")],
+                estimatedRemainingSeconds: id == 1 ? 0 : 5, tier1SalvageCount: 0, tier2FallbackCount: 0
+            ))
+            if id == 1 {
+                // Stopping here would export just the second translation.
+                #expect(doc.completedSegments == 1)
+                #expect(doc.progressFraction == 0.5)
+                #expect(doc.estimatedRemainingSeconds == nil)
+            }
+        }
+        #expect(doc.progressFraction == 1)
+        #expect(doc.estimatedRemainingSeconds == 0)
+        #expect(doc.canExport)
+        #expect(doc.ast?.segments.compactMap(\.translatedText) == ["译0", "译1"])
+    }
+
+    @Test func batchExportAvoidsCollisionsAndCancelledExportLeavesOriginalIntact() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let existing = folder.appending(component: "sample-译文.txt")
+        try Data("existing".utf8).write(to: existing)
+        var ast = try TranslationDocumentAST.parse(text: "Word", format: .txt)
+        ast.applyEngineTranslation("文字", forSegmentID: 0)
+        let doc = DocumentTranslationView.QueuedDocument(
+            url: folder.appending(component: "sample.txt"), format: .txt, exportFormat: .txt,
+            ast: ast, isParsing: false, completedSegments: 1, isTranslated: true
+        )
+        try await DocumentTranslationView.exportDocument(doc, layout: .translationOnly, to: folder, inFolder: true)
+        let copy = folder.appending(component: "sample-译文-2.txt")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == "文字")
+        let job = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await DocumentTranslationView.exportDocument(doc, layout: .translationOnly, to: existing, inFolder: false)
+        }
+        await #expect(throws: CancellationError.self) { try await job.value }
+        #expect(try String(contentsOf: existing, encoding: .utf8) == "existing")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
     }
 
     // MARK: - Test Fixtures & Helpers

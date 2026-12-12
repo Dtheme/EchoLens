@@ -361,46 +361,36 @@ enum TranscriptJournal {
             lineRanges.append(trimmed)
         }
 
-        guard !lineRanges.isEmpty else { return nil }
+        guard let first = lineRanges.first,
+              let initial = try? decoder.decode(WireEnvelope.self, from: data[first]),
+              case .header(let header)? = initial.toEvent() else { return nil }
 
-        var session: TranscriptSession?
+        // Keep a single owner of the entry buffer. Copying an optional session into a
+        // local for each mutation forces a full copy of the caption array on every append.
+        var current = TranscriptSession(
+            id: header.id, startedAt: header.startedAt, speakers: header.speakers,
+            engine: header.engine, route: header.route, entries: [],
+            usesAudioSourceLabels: header.usesAudioSourceLabels
+        )
         var entryIndexByID: [UUID: Int] = [:]
 
-        for (lineIndex, range) in lineRanges.enumerated() {
-            let slice = Data(data[range])
-            guard let envelope = try? decoder.decode(WireEnvelope.self, from: slice),
+        for range in lineRanges.dropFirst() {
+            guard let envelope = try? decoder.decode(WireEnvelope.self, from: data[range]),
                   let event = envelope.toEvent() else {
-                if lineIndex == 0 || session == nil {
-                    // Corrupt or missing header line.
-                    return nil
-                }
-                // Tolerate truncated trailing record (or stop at crash boundary to preserve causal order).
+                // Stop at the crash boundary to preserve causal order.
                 break
             }
 
             switch event {
             case .header(let header):
-                if session == nil {
-                    session = TranscriptSession(
-                        id: header.id,
-                        startedAt: header.startedAt,
-                        endedAt: nil,
-                        speakers: header.speakers,
-                        engine: header.engine,
-                        route: header.route,
-                        entries: [],
-                        usesAudioSourceLabels: header.usesAudioSourceLabels
-                    )
-                } else if session?.id == header.id {
-                    session?.speakers = header.speakers
-                    session?.engine = header.engine
-                    session?.route = header.route
-                    session?.usesAudioSourceLabels = header.usesAudioSourceLabels
-                }
+                guard header.id == current.id else { continue }
+                current.speakers = header.speakers
+                current.engine = header.engine
+                current.route = header.route
+                current.usesAudioSourceLabels = header.usesAudioSourceLabels
 
             case .upsert(let caption, let desiredStatus):
-                guard var current = session,
-                      caption.startedAt >= current.startedAt,
+                guard caption.startedAt >= current.startedAt,
                       caption.isFinal,
                       !caption.original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     continue
@@ -429,10 +419,9 @@ enum TranscriptJournal {
                         || caption.sourceLanguage.matchesTranslationLanguage(caption.targetLanguage)
                     setTranslationStatus(translated ? nil : targetStatus, for: caption.id, in: &current)
                 }
-                session = current
 
             case .translation(let captionID, let translation, let engine, let updatedAt, let status):
-                guard var current = session, let existingIdx = entryIndexByID[captionID] else { continue }
+                guard let existingIdx = entryIndexByID[captionID] else { continue }
                 let trimmed = translation?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let normalizedTranslation = (trimmed?.isEmpty == false) ? translation : nil
                 current.entries[existingIdx].translation = normalizedTranslation
@@ -442,43 +431,34 @@ enum TranscriptJournal {
                 let requiresTranslation = !entry.sourceLanguage.matchesTranslationLanguage(entry.targetLanguage)
                 let effectiveStatus = (requiresTranslation && !hasNonEmptyTranslation(entry)) ? status : nil
                 setTranslationStatus(effectiveStatus, for: captionID, in: &current)
-                session = current
 
             case .speaker(let captionID, let detectedSpeaker):
-                guard var current = session, let existingIdx = entryIndexByID[captionID] else { continue }
+                guard let existingIdx = entryIndexByID[captionID] else { continue }
                 current.entries[existingIdx].detectedSpeaker = detectedSpeaker
-                session = current
 
             case .star(let captionID, let starred, let note):
-                guard var current = session, let existingIdx = entryIndexByID[captionID] else { continue }
+                guard let existingIdx = entryIndexByID[captionID] else { continue }
                 current.entries[existingIdx].isStarred = starred ? true : nil
                 let trimmedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
                 current.entries[existingIdx].starNote = (starred && trimmedNote?.isEmpty == false) ? trimmedNote : nil
-                session = current
 
             case .interruption(let interruption):
-                guard var current = session else { continue }
                 if current.interruptions == nil { current.interruptions = [] }
                 if let existingIdx = current.interruptions?.firstIndex(where: { $0.id == interruption.id }) {
                     current.interruptions?[existingIdx] = interruption
                 } else {
                     current.interruptions?.append(interruption)
                 }
-                session = current
 
             case .title(let customTitle):
-                guard var current = session else { continue }
                 let trimmed = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
                 current.customTitle = (trimmed?.isEmpty == false) ? trimmed : nil
-                session = current
 
             case .speakerEdits(let edits):
-                guard var current = session else { continue }
                 current.speakerEdits = edits
-                session = current
 
             case .removeCaption(let captionID):
-                guard var current = session, let removedIdx = entryIndexByID.removeValue(forKey: captionID) else {
+                guard let removedIdx = entryIndexByID.removeValue(forKey: captionID) else {
                     continue
                 }
                 current.entries.remove(at: removedIdx)
@@ -486,10 +466,8 @@ enum TranscriptJournal {
                     entryIndexByID[current.entries[offset].id] = offset
                 }
                 setTranslationStatus(nil, for: captionID, in: &current)
-                session = current
 
             case .end(let endedAt):
-                guard var current = session else { continue }
                 current.endedAt = max(endedAt, current.startedAt)
                 current.translationStatuses = current.translationStatuses?.mapValues {
                     $0 == .pending ? .unavailable : $0
@@ -497,16 +475,14 @@ enum TranscriptJournal {
                 if current.translationStatuses?.isEmpty == true {
                     current.translationStatuses = nil
                 }
-                session = current
             }
         }
 
-        guard var result = session else { return nil }
-        result.entries.sort { first, second in
+        current.entries.sort { first, second in
             if first.startedAt != second.startedAt { return first.startedAt < second.startedAt }
             return !first.isOverlapSupplement && second.isOverlapSupplement
         }
-        return result
+        return current
     }
 
     private nonisolated static func trimLineRange(_ data: Data, range: Range<Data.Index>) -> Range<Data.Index>? {
