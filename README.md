@@ -5,8 +5,8 @@
 # EchoLens
 
 <p>
-  Real-time dual-stream subtitles, screen-region OCR, and document translation for macOS.<br />
-  Captures microphone input alongside isolated per-app system audio in a click-through overlay.
+  Live bilingual captions for meetings and videos on your Mac.<br />
+  Translate text, screen selections, documents, and subtitle files from the menu bar.
 </p>
 
 <p>
@@ -16,11 +16,13 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>Download for macOS</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>Download v0.1.0 for macOS</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#installation">Installation</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#capabilities">Capabilities</a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#translation-review-and-saved-phrases">Review</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#shortcuts-and-gestures">Shortcuts</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -31,102 +33,48 @@
 
 </div>
 
-## Screenshots
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/live-captions-compact.webp" />
-    <img src="docs/assets/screenshots/live-captions.webp" width="840" alt="Live bilingual captions from the microphone and system audio" />
-  </picture>
-</p>
-
 <p align="center">
   <picture>
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
-    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="840" alt="EchoLens shows a bilingual session, a translated excerpt from Franklin’s Autobiography, the menu bar, screen-region OCR, and Quick Translate." />
+    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="EchoLens menu bar, live bilingual captions, Quick Translate, and screen translation with a sample museum visit" />
   </picture>
 </p>
+
+Screenshots show `main` with sample data. To try [saved phrases and translation review](#translation-review-and-saved-phrases), [build from source](#build-from-source). These features are not in v0.1.0.
 
 ## Installation
 
 EchoLens requires **macOS 26** or later. The Release build includes both Apple silicon (`arm64`) and Intel (`x86_64`) in the app and its bundled ONNX Runtime. Apple silicon has been tested. On a Tahoe-compatible Intel Mac, local transcription depends on the speech models Apple makes available for the device and language. End-to-end testing on a physical Intel Mac is pending. [Compatible Macs](https://support.apple.com/en-us/122867) · [Apple SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber)
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Install the signed app</h3>
-      <p>
-        Download the <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg">EchoLens 0.1.0 DMG</a>, open it, and drag EchoLens into Applications. The app is signed with Developer ID and notarized by Apple.
-      </p>
-      <p>
-        Open EchoLens from Applications. Use its menu bar controls to grant Microphone and System Audio Recording permissions when prompted.
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Build from Git</h3>
-      <p>
-        Clone the repository at tag <code>v0.1.0</code> and run the included build scripts.
-      </p>
-      <pre><code>git clone --branch v0.1.0 https://github.com/Dtheme/EchoLens.git
+### Install the signed release
+
+Download [EchoLens v0.1.0](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
+
+### Build from source
+
+With Xcode installed, run these commands to build and open the current version on `main`.
+
+```sh
+git clone --branch main https://github.com/Dtheme/EchoLens.git
 cd EchoLens
-./Scripts/run.sh debug
-./Scripts/build_app.sh release</code></pre>
-    </td>
-  </tr>
-</table>
+./Scripts/build_app.sh release
+open build/EchoLens.app
+```
+
+For development, use `./Scripts/run.sh debug` from the repository root instead. It builds a debug version and restarts EchoLens. Both builds write to `build/EchoLens.app`.
 
 ## Capabilities
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Per-App Audio Capture and EchoGuard</h3>
-      <p>
-        System audio is tapped directly via Core Audio Process Tap (<code>CATapDescription</code>) without virtual audio drivers or aggregate device setup. Capture can follow the global mix or bind to a single application so background music and notification sounds stay out of the stream. On loudspeakers, EchoGuard tracks a 500 ms reference envelope and applies 15 ms ramps to suppress speaker bleed while passing local double-talk.
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Multilingual Arbitration and Overlap Split</h3>
-      <p>
-        Live channels support automatic bidirectional language arbitration across configurable pairs spanning Chinese, English, Japanese, Korean, French, German, and Spanish, alongside explicit system BCP-47 locales. On-device speaker diarization labels distinct voices in real time, and a local ONNX separation pass recovers overlapping two-speaker speech.
-      </p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Click-Through Overlay and Danmaku</h3>
-      <p>
-        Captions float across spaces and full-screen windows as a subtitle bar or multi-lane scrolling danmaku. Drag the subtitle bar to position it, then pin it so clicks pass through to the app underneath. In normal use, the bar hides when empty, even when pinned, and returns when a new caption arrives. Layout editing offers separate height and corner resize handles. Appearance settings include a fully transparent background and a custom text color.
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>On-Device and Streaming Endpoints</h3>
-      <p>
-        Once the required speech and translation packs are installed, the default on-device engines can work offline without an API key. Optional cloud services support live audio interpretation or streaming text translation with draft previews, recent speaker context and custom glossaries. Credentials stay in Keychain.
-      </p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Screen-Region OCR and Quick Translate</h3>
-      <p>
-        Multi-display screen capture via <code>ScreenCaptureKit</code> snaps onto any on-screen window or freeform selection, runs layout-aware Vision OCR with paragraph reconstruction without modifying the clipboard, and anchors a streaming translation card beside the selection with an editable OCR source drawer. The standalone Quick Translate window handles typed text, clipboard content, and pasted images under its own engine preference.
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Document and Subtitle Batch Translation</h3>
-      <p>
-        Batch translation supports <code>.pdf</code> (digital layout extraction with automatic Vision OCR fallback for scanned pages), <code>.docx</code> (style-preserving OOXML codec), <code>.doc</code>, <code>.rtf</code>, AST-preserving <code>.md</code>, and <code>.txt</code>, with cross-format export to typeset PDF, Word, Markdown, or plain text. Subtitle translation covers <code>.srt</code>, <code>.vtt</code>, and <code>.ass</code>/<code>.ssa</code> with timecode preservation and checks for changed cue tags.
-      </p>
-    </td>
-  </tr>
-</table>
+- **Meetings and videos.** Transcribe the microphone and system audio together, or limit system audio to one app. No virtual audio driver is required. EchoGuard can reduce speaker bleed into the microphone.
+- **Two-way translation.** Choose a language pair including Chinese, English, Japanese, Korean, French, German, or Spanish, or select a specific speech locale. On-device models can distinguish speakers and attempt to separate two overlapping voices.
+- **Floating captions.** Display a subtitle bar or scrolling captions across desktops and full-screen apps. Adjust the position, size, text color, and background opacity. Pin the bar to let clicks pass through. It hides when empty.
+- **Local and cloud engines.** The default engines work offline without an API key once speech and translation packs are installed. Optional services offer live audio interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
+- **Quick Translate and screen capture.** Type, paste an image, or select a window or region on any display. OCR runs locally and leaves the clipboard intact. Pin the result or correct the recognized text. Quick Translate remembers its own engine.
+- **Documents and subtitles.** Batch translate PDF, DOCX, DOC, RTF, Markdown, and TXT files, with automatic OCR for scanned PDFs. Export to PDF, Word, Markdown, or plain text. SRT, VTT, ASS, and SSA subtitles keep their timing.
 
 ## Translation review and saved phrases
-
-These features are available in the source on `main`. Follow the Git build instructions above to try them. The download link still points to the published v0.1.0 build.
 
 <p align="center">
   <picture>
@@ -139,9 +87,16 @@ These features are available in the source on `main`. Follow the Git build instr
 
 An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
 
-**Check details before copying.** If a discount changes from 18% to 80%, a note below the result shows the difference. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
+**Check details before copying.** If a discount changes from 18% to 80%, EchoLens [flags the difference](docs/assets/screenshots/quick-review-light.png) below the result. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
 
 **Review documents and subtitles.** Click Review Translation (核对译文) to focus on flagged segments, including missing translations and subtitle tag changes. Edit a row to recheck it. Choose All Segments (全部段落) to return to the full document. Export always covers the whole file.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="620" alt="Bilingual museum guide with the Review Translation control and export format picker" />
+  </picture>
+</p>
 
 - Automatic detection ignores URLs, email addresses and code fragments when identifying the language and keeps the original input intact. Pick a direction manually for inputs such as a URL or a number.
 - Cloud previews in Quick Translate and screen selections update as text arrives. Copy Translation becomes available once the result is complete. Document translation keeps validated segments and requests repairs for missing or malformed ones.
@@ -232,11 +187,11 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
 
 **Quick Translate**  Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, **Shift–Return** inserts a line break, and **⌘Z** undoes Clear. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
 
-**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel.
+**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel. On the result card, **⌘E** toggles the source editor, **⌘Return** translates edits immediately, and **⇧⌘C** copies the translation without closing the card.
 
 ## Development
 
-EchoLens 0.1.0 (build 1) was built with Xcode 27.1 and the macOS 27 SDK. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
+The current source has been built and tested with Xcode 27.2 and Swift 6.4.2. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
 
 Open `EchoLens.xcodeproj`, select the `EchoLens` scheme and **My Mac**, then press **⌘R** to run the app or **⌘U** to run its tests. From the repository root, `swift test` runs the tests through Swift Package Manager. To run them through Xcode, use the shared scheme.
 

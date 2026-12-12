@@ -5,8 +5,8 @@
 # EchoLens
 
 <p>
-  macOS 菜单栏实时双路字幕、屏幕选区识图与多格式文档翻译应用。<br />
-  支持单应用音频进程隔离、多语种自动互译、点击穿透悬浮字幕与本地离线运行。
+  在 Mac 上为会议和视频显示实时双语字幕。<br />
+  随手翻译文字和屏幕选区，也能批量翻译文档与字幕文件。
 </p>
 
 <p>
@@ -16,11 +16,13 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>下载 macOS 版</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>下载 macOS 版 v0.1.0</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#安装与构建">安装与构建</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#功能设计">功能设计</a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#译文核对与常用译法">译文核对</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#快捷键与手势">快捷键</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -31,102 +33,48 @@
 
 </div>
 
-## 界面预览
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/live-captions-compact.webp" />
-    <img src="docs/assets/screenshots/live-captions.webp" width="840" alt="麦克风和系统音频的实时双语字幕" />
-  </picture>
-</p>
-
 <p align="center">
   <picture>
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
-    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="840" alt="EchoLens 的双语会话记录、《富兰克林自传》节选的中英译文、菜单栏、选区识图和快译。" />
+    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="EchoLens 菜单栏、双语实时字幕、文字快译和截屏翻译，示例场景为预约看展" />
   </picture>
 </p>
+
+截图使用 `main` 分支和示例数据。[常用译法和译文核对](#译文核对与常用译法)需要[从源码构建](#从源码构建)，正式版 v0.1.0 尚未包含这两项功能。
 
 ## 安装与构建
 
 最低系统要求为 **macOS 26**。Release 版主程序与内嵌的 ONNX Runtime 均包含 Apple 芯片（`arm64`）和 Intel（`x86_64`）两种架构。Apple 芯片已实机验证。在兼容 Tahoe 的 Intel Mac 上，实时转写取决于 Apple 为该设备和语言提供的语音模型，Intel 实机端到端测试尚待完成。[兼容的 Mac 机型](https://support.apple.com/zh-cn/122867) · [Apple 语音识别说明](https://developer.apple.com/documentation/speech/speechtranscriber)
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <h3>安装正式版</h3>
-      <p>
-        下载 <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg">EchoLens 0.1.0 安装包</a>，打开 DMG 后将 EchoLens 拖入「应用程序」。正式版已使用 Developer ID 签名，并通过 Apple 公证。
-      </p>
-      <p>
-        从「应用程序」打开 EchoLens，按菜单栏提示授予麦克风和系统音频录制权限。
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>通过 Git 构建</h3>
-      <p>
-        检出 <code>v0.1.0</code> 标签后，即可用仓库内的脚本编译并启动应用。
-      </p>
-      <pre><code>git clone --branch v0.1.0 https://github.com/Dtheme/EchoLens.git
+### 安装正式版
+
+下载 [EchoLens v0.1.0](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
+
+### 从源码构建
+
+安装 Xcode 后，在终端运行以下命令，构建并打开当前主分支版本。
+
+```sh
+git clone --branch main https://github.com/Dtheme/EchoLens.git
 cd EchoLens
-./Scripts/run.sh debug
-./Scripts/build_app.sh release</code></pre>
-    </td>
-  </tr>
-</table>
+./Scripts/build_app.sh release
+open build/EchoLens.app
+```
+
+开发调试时，可在仓库目录下改用 `./Scripts/run.sh debug`。它会构建调试版并重启 EchoLens。两种构建共用 `build/EchoLens.app`。
 
 ## 功能设计
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <h3>单应用音频采集与防回声</h3>
-      <p>
-        基于 Core Audio Process Tap (<code>CATapDescription</code>) 直接在系统层采集音频，无需安装虚拟声卡或配置多输出聚合设备。采集范围支持全局系统混音，也可锁定单个目标应用进程，避免其他软件的播放声与系统通知进入字幕。扬声器外放时，EchoGuard 以过去 500 ms 系统音频包络动态估计回声增益，通过 15 ms 线性渐变消音并在本地开口说话（双讲）时正常放行。
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>多语种双语仲裁与重叠分离</h3>
-      <p>
-        实时通道支持中文、英语、日语、韩语、法语、德语、西班牙语等双语组合的自动语言识别与双向互译，也可指定系统语音目录中的任意 BCP-47 语言。设备端声纹聚类实时区分不同发言者，本地 ONNX 语音分离模型则对双人同时交叠发言的片段做独立转写与补译。
-      </p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>穿透悬浮字幕与多轨弹幕</h3>
-      <p>
-        字幕条和多轨弹幕均可跨桌面与全屏应用显示。字幕条可直接拖动，点图钉后固定位置并点击穿透。固定后的字幕条在没有字幕时会隐藏，收到新字幕后自动显示。布局调整提供单独的高度手柄和同时调整宽高的角部手柄。外观可设为完全透明背景，也可自定义字幕文字颜色。
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>本地离线与流式翻译接口</h3>
-      <p>
-        默认采用 macOS 设备端语音识别与翻译。安装好所需的语音和翻译语言包后即可离线使用，无需配置密钥。也可选择实时音频同传或云端文本翻译。云端文本翻译支持草稿预览、近期发言上下文和自定义术语表，接口密钥存于系统钥匙串。
-      </p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>区域截屏识图与桌面快译</h3>
-      <p>
-        多显示器区域截屏基于 <code>ScreenCaptureKit</code> 实现，支持鼠标悬停单击吸附任意窗口或自由拖拽框选（不污染系统剪贴板），通过版面感知的 Vision 高精度 OCR 重建段落，并在选区旁就地锚定流式译文卡片与原文校订抽屉。独立的「Echo 快译」窗口支持手动输入、可选剪贴板导入与粘贴图片翻译，并单独记忆所用引擎。
-      </p>
-    </td>
-    <td width="50%" valign="top">
-      <h3>多格式排版文档与字幕批处理</h3>
-      <p>
-        文档翻译支持 <code>.pdf</code>（数字版式提取加扫描页自动 Vision OCR 回退）、<code>.docx</code>（保留原排版的 OOXML 解析器）、<code>.doc</code>、<code>.rtf</code>、保留语法树结构的 <code>.md</code> 以及 <code>.txt</code>，并可跨格式导出为排版 PDF、Word、Markdown 或纯文本。字幕批量翻译支持 <code>.srt</code>、<code>.vtt</code> 与 <code>.ass</code>/<code>.ssa</code>，保留时间轴，并可核对字幕标签。
-      </p>
-    </td>
-  </tr>
-</table>
+- **会议与视频**　同时转写麦克风和系统音频，也可以只采集某个应用的声音。无需虚拟声卡。使用扬声器时，EchoGuard 可减少麦克风重复收录的声音。
+- **双向翻译**　选择中、英、日、韩、法、德、西等语言组合，或手动指定识别语言。设备端模型可区分发言者，尝试分离两人同时说话的片段。
+- **悬浮字幕**　跨桌面和全屏应用显示字幕条或滚动弹幕。可调整位置、大小、文字颜色与背景透明度。固定后点击可穿透字幕条，无字幕时自动隐藏。
+- **本地与云端**　装好语音和翻译语言包后，默认引擎可离线使用，无需密钥。可选云端音频同传或流式文本翻译，支持近期上下文和自定义术语表。密钥保存在系统钥匙串中。
+- **快译与截屏**　输入文字、粘贴图片，或在任一显示器上选择窗口和区域。截屏识别在本机完成，结果卡片可固定，可校订原文，不会自动覆盖剪贴板。快译单独记忆所选引擎。
+- **文档与字幕**　批量翻译 PDF、DOCX、DOC、RTF、Markdown 和 TXT，扫描版 PDF 可自动识别文字。支持导出为 PDF、Word、Markdown 或纯文本。翻译 SRT、VTT、ASS 和 SSA 字幕时保留时间轴。
 
 ## 译文核对与常用译法
-
-以下功能随主分支源码提供，可按上面的 Git 构建步骤体验。下载链接仍指向已发布的 v0.1.0。
 
 <p align="center">
   <picture>
@@ -139,9 +87,16 @@ cd EchoLens
 
 下次遇到相同原文和语言方向时，快译与截屏翻译直接显示本机译法，跳过翻译请求。匹配会去除首尾空白，保留大小写和标点差异。想看看引擎的新译文，可在快译按 **⌘↩**。使用云端引擎时，这个操作会把原文发给所选服务。
 
-**核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出差异。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
+**核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出[数字差异](docs/assets/screenshots/quick-review-light.png)。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
 
 **校订文档和字幕。** 在译文上方点「核对译文」，集中查看上述差异、缺译和字幕格式标记问题。点一条记录即可校订，完成后会重新检查这一条。点「全部段落」返回全文。核对筛选不改变导出范围。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="620" alt="「博物馆之夜」中英对照译文，右上角可核对译文和选择导出格式" />
+  </picture>
+</p>
 
 - 快译会先从语言判断样本中排除网址、邮箱和代码片段，原文仍完整保留。纯数字、链接等缺少语言线索的内容可手动指定语言。
 - 云端快译和截屏翻译可逐步显示结果，完成后才启用复制译文。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
@@ -232,11 +187,11 @@ cd EchoLens
 
 **Echo 快译**  按 **回车** 立即翻译。译文完成后，回车会复制译文并关闭窗口。按 **⇧⌘C** 可只复制译文，**⇧↩** 换行，**⌘Z** 撤销清空。若启用自动读取剪贴板并选用云端引擎，打开空白快译窗口时，未命中常用译法的剪贴板文字或图片中识别出的文字会发送给所选服务。
 
-**截屏翻译**  单击选择窗口，拖动框选区域。按住 **Option** 暂停窗口吸附，框选时按住 **空格** 移动选区，按 **Esc** 取消。
+**截屏翻译**  单击选择窗口，拖动框选区域。按住 **Option** 暂停窗口吸附，框选时按住 **空格** 移动选区，按 **Esc** 取消。结果卡片中按 **⌘E** 展开或收起原文，修改后按 **⌘↩** 立即翻译，按 **⇧⌘C** 复制译文并保留卡片。
 
 ## 开发与打包
 
-EchoLens 0.1.0（构建号 1）使用 Xcode 27.1 和 macOS 27 SDK 构建，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
+主分支已在 Xcode 27.2 和 Swift 6.4.2 下完成构建与测试，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
 
 打开 `EchoLens.xcodeproj`，选择 `EchoLens` scheme 和 **My Mac**，按 **⌘R** 启动应用，按 **⌘U** 运行测试。在仓库根目录执行 `swift test` 可通过 Swift Package Manager 运行测试。也可以在命令行使用 Xcode 的共享 scheme 运行同一套测试。
 
