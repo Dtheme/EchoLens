@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import UniformTypeIdentifiers
 
@@ -61,8 +62,9 @@ enum BatchSessionExporter {
 
     /// Lets the user pick a destination, then exports. Returns `nil` when the panel is cancelled.
     @MainActor
-    static func presentExport(_ sessions: [TranscriptSession], format: TranscriptExportFormat, asZip: Bool) throws -> Result? {
+    static func presentExport(_ sessions: [TranscriptSession], format: TranscriptExportFormat, asZip: Bool) async throws -> Result? {
         let stamp = EchoFormatters.fileTimestampString(from: .now)
+        let destination: Destination
         if asZip {
             let panel = NSSavePanel()
             panel.canCreateDirectories = true
@@ -71,20 +73,22 @@ enum BatchSessionExporter {
             panel.title = "导出为压缩包"
             panel.message = "\(sessions.count) 场会话将以\(format.title)打包"
             guard panel.runModal() == .OK, let url = panel.url else { return nil }
-            let result = try export(sessions, format: format, to: .zip(url))
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-            return result
+            destination = .zip(url)
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = "导出到此处"
+            panel.title = "导出到文件夹"
+            panel.message = "\(sessions.count) 场会话将分别保存为\(format.title)"
+            guard panel.runModal() == .OK, let folder = panel.url else { return nil }
+            destination = .folder(folder)
         }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "导出到此处"
-        panel.title = "导出到文件夹"
-        panel.message = "\(sessions.count) 场会话将分别保存为\(format.title)"
-        guard panel.runModal() == .OK, let folder = panel.url else { return nil }
-        let result = try export(sessions, format: format, to: .folder(folder))
+        let result = try await Task.detached(priority: .userInitiated) {
+            try export(sessions, format: format, to: destination)
+        }.value
         NSWorkspace.shared.activateFileViewerSelecting(result.exportedFiles)
         return result
     }
@@ -125,9 +129,25 @@ enum BatchSessionExporter {
         var taken: Set<String> = []
         var written: [URL] = []
         for session in sessions.sorted(by: { $0.startedAt < $1.startedAt }) {
-            let url = uniqueURL(for: fileName(for: session, format: format), in: folder, taken: &taken, fileManager: fileManager)
-            try format.render(session: session).write(to: url, atomically: true, encoding: .utf8)
-            written.append(url)
+            let name = fileName(for: session, format: format)
+            let data = Data(format.render(session: session).utf8)
+            let staged = folder.appending(path: ".EchoLens-\(UUID()).partial")
+            try data.write(to: staged, options: .withoutOverwriting)
+            defer { try? fileManager.removeItem(at: staged) }
+            while true {
+                let url = uniqueURL(for: name, in: folder, taken: &taken, fileManager: fileManager)
+                // Another export can claim the same name after uniqueURL returns.
+                if renamex_np(staged.path, url.path, UInt32(RENAME_EXCL)) != 0 {
+                    let code = errno
+                    if code == EEXIST { continue }
+                    guard code == ENOTSUP else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+                    // Volumes without exclusive rename still support exclusive creation.
+                    do { try data.write(to: url, options: .withoutOverwriting) }
+                    catch CocoaError.fileWriteFileExists { continue }
+                }
+                written.append(url)
+                break
+            }
         }
         return written
     }
@@ -136,8 +156,8 @@ enum BatchSessionExporter {
 
     private nonisolated static func zip(folder: URL, to archive: URL, fileManager: FileManager) throws {
         // Build next to the destination, then swap in, so a failure never leaves a half-written archive.
-        let partial = archive.deletingLastPathComponent().appending(path: ".\(archive.lastPathComponent).partial")
-        try? fileManager.removeItem(at: partial)
+        let partial = archive.deletingLastPathComponent().appending(path: ".EchoLens-\(UUID()).partial")
+        defer { try? fileManager.removeItem(at: partial) }
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/ditto")
         process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", folder.path, partial.path]
@@ -149,10 +169,11 @@ enum BatchSessionExporter {
         } catch {
             throw ExportError.archiveFailed(error.localizedDescription)
         }
+        // Drain the pipe while ditto runs so a full stderr buffer cannot deadlock the export.
+        let diagnostics = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            try? fileManager.removeItem(at: partial)
-            let detail = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            let detail = String(data: diagnostics, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             throw ExportError.archiveFailed(detail?.isEmpty == false ? detail! : "ditto 退出码 \(process.terminationStatus)")
         }

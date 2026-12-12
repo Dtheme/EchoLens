@@ -275,91 +275,32 @@ final class SystemAudioTap: @unchecked Sendable {
             }
             return true
 
-        case .pcmFormatInt16:
-            let bytesPerSample = MemoryLayout<Int16>.size
-            let scale: Float = 1.0 / 32768.0
+        case .pcmFormatInt16, .pcmFormatInt32:
+            let channels = isNonInterleavedMultiBuffer ? formatChannels : max(1, firstChannels)
+            let stride = isNonInterleavedMultiBuffer ? 1 : channels
+            var bytes = firstBuffer.mDataByteSize
             if isNonInterleavedMultiBuffer {
-                var minByteSize = firstBuffer.mDataByteSize
-                for ch in 0..<formatChannels {
-                    let buf = rawBuffers[startIndex + ch]
-                    guard buf.mData != nil, buf.mDataByteSize > 0 else { return false }
-                    if buf.mDataByteSize < minByteSize {
-                        minByteSize = buf.mDataByteSize
-                    }
+                for ch in 1..<channels {
+                    let buffer = rawBuffers[startIndex + ch]
+                    guard buffer.mData != nil else { return false }
+                    bytes = min(bytes, buffer.mDataByteSize)
                 }
-                let frameCount = Int(minByteSize) / bytesPerSample
-                guard frameCount > 0, Int(destination.frameCapacity) >= frameCount else { return false }
-                destination.frameLength = AVAudioFrameCount(frameCount)
-                let inv = scale / Float(formatChannels)
-                for i in 0..<frameCount {
-                    var sum: Float = 0
-                    for ch in 0..<formatChannels {
-                        let ptr = rawBuffers[startIndex + ch].mData!.assumingMemoryBound(to: Int16.self)
-                        sum += Float(ptr[i])
+            }
+
+            func mix<Sample: FixedWidthInteger & SignedInteger>(_ type: Sample.Type) -> Bool {
+                let frames = Int(bytes) / (MemoryLayout<Sample>.size * stride)
+                guard frames > 0, Int(destination.frameCapacity) >= frames else { return false }
+                destination.frameLength = AVAudioFrameCount(frames)
+                AudioDownmixer.downmixInteger(channels: channels, stride: stride, frameCount: frames, into: dst) { ch in
+                    if isNonInterleavedMultiBuffer {
+                        // All planes were validated above, including the shortest frame count.
+                        return UnsafePointer(rawBuffers[startIndex + ch].mData!.assumingMemoryBound(to: type))
                     }
-                    dst[i] = sum * inv
+                    return UnsafePointer(firstData.assumingMemoryBound(to: type).advanced(by: ch))
                 }
                 return true
             }
-
-            let chCount = max(1, firstChannels)
-            let frameCount = Int(firstBuffer.mDataByteSize) / (bytesPerSample * chCount)
-            guard frameCount > 0, Int(destination.frameCapacity) >= frameCount else { return false }
-            destination.frameLength = AVAudioFrameCount(frameCount)
-            let src = firstData.assumingMemoryBound(to: Int16.self)
-            let inv = scale / Float(chCount)
-            for i in 0..<frameCount {
-                var sum: Float = 0
-                let base = i * chCount
-                for ch in 0..<chCount {
-                    sum += Float(src[base + ch])
-                }
-                dst[i] = sum * inv
-            }
-            return true
-
-        case .pcmFormatInt32:
-            let bytesPerSample = MemoryLayout<Int32>.size
-            let scale: Float = 1.0 / 2_147_483_648.0
-            if isNonInterleavedMultiBuffer {
-                var minByteSize = firstBuffer.mDataByteSize
-                for ch in 0..<formatChannels {
-                    let buf = rawBuffers[startIndex + ch]
-                    guard buf.mData != nil, buf.mDataByteSize > 0 else { return false }
-                    if buf.mDataByteSize < minByteSize {
-                        minByteSize = buf.mDataByteSize
-                    }
-                }
-                let frameCount = Int(minByteSize) / bytesPerSample
-                guard frameCount > 0, Int(destination.frameCapacity) >= frameCount else { return false }
-                destination.frameLength = AVAudioFrameCount(frameCount)
-                let inv = scale / Float(formatChannels)
-                for i in 0..<frameCount {
-                    var sum: Float = 0
-                    for ch in 0..<formatChannels {
-                        let ptr = rawBuffers[startIndex + ch].mData!.assumingMemoryBound(to: Int32.self)
-                        sum += Float(ptr[i])
-                    }
-                    dst[i] = sum * inv
-                }
-                return true
-            }
-
-            let chCount = max(1, firstChannels)
-            let frameCount = Int(firstBuffer.mDataByteSize) / (bytesPerSample * chCount)
-            guard frameCount > 0, Int(destination.frameCapacity) >= frameCount else { return false }
-            destination.frameLength = AVAudioFrameCount(frameCount)
-            let src = firstData.assumingMemoryBound(to: Int32.self)
-            let inv = scale / Float(chCount)
-            for i in 0..<frameCount {
-                var sum: Float = 0
-                let base = i * chCount
-                for ch in 0..<chCount {
-                    sum += Float(src[base + ch])
-                }
-                dst[i] = sum * inv
-            }
-            return true
+            return format.commonFormat == .pcmFormatInt16 ? mix(Int16.self) : mix(Int32.self)
 
         default:
             return false

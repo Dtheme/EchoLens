@@ -20,6 +20,7 @@ final class AppState {
     }
 
     private let defaults: UserDefaults
+    let quickPhrasebook: QuickPhrasebook
 
     // MARK: Live (not persisted)
 
@@ -427,6 +428,7 @@ final class AppState {
 
     init(defaults d: UserDefaults = .standard) {
         defaults = d
+        quickPhrasebook = QuickPhrasebook(defaults: d)
         micEnabled = d.object(forKey: K.micEnabled) as? Bool ?? true
         systemEnabled = d.object(forKey: K.systemEnabled) as? Bool ?? true
         let savedMicSource = d.string(forKey: K.micLanguage).flatMap(LanguageSelection.init(rawValue:)) ?? .auto

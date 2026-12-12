@@ -10,7 +10,7 @@ final class QuickTranslationController: NSObject, NSWindowDelegate {
 
     private static let preferredWidth: CGFloat = 620
     private static let collapsedHeight: CGFloat = 56
-    private static let maximumHeight: CGFloat = 324
+    private static let maximumHeight: CGFloat = 404
     private let model = QuickTranslationModel()
     private var measuredHeight = collapsedHeight
     private lazy var panel: QuickTranslationPanel = {
@@ -34,7 +34,7 @@ final class QuickTranslationController: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.dismiss() }
         panel.onConfirm = { [weak self] in self?.confirm() }
-        panel.onTranslate = { [weak self] in self?.model.translate() }
+        panel.onTranslate = { [weak self] in self?.model.retranslate() }
         panel.onCopy = { [weak self] in _ = self?.model.copyResult() }
         panel.onDeleteImage = { [weak self] in
             guard let self, model.image != nil else { return false }

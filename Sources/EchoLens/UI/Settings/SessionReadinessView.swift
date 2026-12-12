@@ -209,13 +209,11 @@ struct SessionReadinessView: View {
                         .disabled(sampleTask != nil)
                         .buttonStyle(EchoButtonStyle())
                     }
-                    if isDoubao {
-                        Text(hasDoubaoIncompatibleDirection
-                             ? "豆包同传仅支持中英，开始时将自动改用本地识别。"
-                             : "验证服务连接与密钥。")
+                    if isDoubao && hasDoubaoIncompatibleDirection {
+                        Text("当前语向使用本地识别")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                    } else {
+                    } else if !isDoubao {
                         Text(spec.text).font(.system(size: 15))
                     }
                     if let sampleResult {

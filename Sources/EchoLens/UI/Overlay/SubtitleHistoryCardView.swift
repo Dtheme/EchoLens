@@ -11,7 +11,6 @@ struct SubtitleHistoryCardView: View {
     let maxCardHeight: CGFloat
     let streamingIDs: Set<UUID>
     let isPinned: Bool
-    let isOptionHover: Bool
     let isExplicitInteractive: Bool
     let onTogglePin: () -> Void
     let onLayoutEdit: () -> Void
@@ -151,14 +150,6 @@ struct SubtitleHistoryCardView: View {
                 .fixedSize()
 
             Spacer(minLength: 4)
-
-            if isOptionHover {
-                Text("松开 ⌥ 退出")
-                    .font(.caption)
-                    .foregroundStyle(palette.metadataColor)
-                    .lineLimit(1)
-                    .help("松开 Option 退出字幕历史")
-            }
 
             toolbarButton(
                 isPinned ? "取消固定字幕条" : "固定字幕条并点击穿透",

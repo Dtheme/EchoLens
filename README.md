@@ -104,7 +104,7 @@ cd EchoLens
     <td width="50%" valign="top">
       <h3>On-Device and Streaming Endpoints</h3>
       <p>
-        Speech recognition and translation run locally on the Mac by default without network access or API credentials. External services connect through bidirectional streaming audio interpretation protocols or standard streaming text translation endpoints with fast draft previews, 10-line speaker context, custom glossaries, and Keychain-stored keys.
+        Once the required speech and translation packs are installed, the default on-device engines can work offline without an API key. Optional cloud services support live audio interpretation or streaming text translation with draft previews, recent speaker context and custom glossaries. Credentials stay in Keychain.
       </p>
     </td>
   </tr>
@@ -118,11 +118,36 @@ cd EchoLens
     <td width="50%" valign="top">
       <h3>Document and Subtitle Batch Translation</h3>
       <p>
-        Batch translation supports <code>.pdf</code> (digital layout extraction with automatic Vision OCR fallback for scanned pages), <code>.docx</code> (style-preserving OOXML codec), <code>.doc</code>, <code>.rtf</code>, AST-preserving <code>.md</code>, and <code>.txt</code>, with cross-format export to typeset PDF, Word, Markdown, or plain text. Subtitle translation covers <code>.srt</code>, <code>.vtt</code>, and <code>.ass</code>/<code>.ssa</code> while preserving timecodes and cue tags.
+        Batch translation supports <code>.pdf</code> (digital layout extraction with automatic Vision OCR fallback for scanned pages), <code>.docx</code> (style-preserving OOXML codec), <code>.doc</code>, <code>.rtf</code>, AST-preserving <code>.md</code>, and <code>.txt</code>, with cross-format export to typeset PDF, Word, Markdown, or plain text. Subtitle translation covers <code>.srt</code>, <code>.vtt</code>, and <code>.ass</code>/<code>.ssa</code> with timecode preservation and checks for changed cue tags.
       </p>
     </td>
   </tr>
 </table>
+
+## Translation review and saved phrases
+
+These features are available in the source on `main`. Follow the Git build instructions above to try them. The download link still points to the published v0.1.0 build.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/quick-saved-dark.png" />
+    <img src="docs/assets/screenshots/quick-saved-light.png" width="620" alt="Quick Translate reuses a saved translation for Push the changes" />
+  </picture>
+</p>
+
+**Save a preferred translation.** Click the bookmark beside a result in Quick Translate or a screen selection. In Settings → General → Saved Phrases (常用译法), search, edit or delete entries, or turn off reuse. EchoLens stores up to 200 pairs on this Mac, with a limit of 1,000 characters per side. Closing a window or clearing a draft keeps your bookmarks.
+
+An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
+
+**Check details before copying.** If a discount changes from 18% to 80%, a note below the result shows the difference. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
+
+**Review documents and subtitles.** Click Review Translation (核对译文) to focus on flagged segments, including missing translations and subtitle tag changes. Edit a row to recheck it. Choose All Segments (全部段落) to return to the full document. Export always covers the whole file.
+
+- Automatic detection ignores URLs, email addresses and code fragments when identifying the language and keeps the original input intact. Pick a direction manually for inputs such as a URL or a number.
+- Cloud previews in Quick Translate and screen selections update as text arrives. Copy Translation becomes available once the result is complete. Document translation keeps validated segments and requests repairs for missing or malformed ones.
+- On-device document translation reuses repeated source segments within a single job, up to 4,096 entries. EchoLens parses up to two files at once and limits each DOCX archive to 256 MiB of uncompressed content.
+
+See the [quality checks and performance measurements](docs/optimization-report.zh-CN.md) (Chinese).
 
 ## Pipeline
 
@@ -184,8 +209,18 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
     </tr>
     <tr>
       <td>Screen-region OCR translate</td>
-      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>S</kbd></td>
+      <td><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd></td>
       <td>Clicks a window or drags a region (hold <kbd>⌥</kbd> to bypass window snap, <kbd>Space</kbd> to pan) for anchored OCR translation</td>
+    </tr>
+    <tr>
+      <td>Document and subtitle translation</td>
+      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>F</kbd></td>
+      <td>Opens the file queue. Press ⌘O to add files and ⌘↩ to translate.</td>
+    </tr>
+    <tr>
+      <td>Translation history</td>
+      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>H</kbd></td>
+      <td>Opens session history to search, edit, or export captions.</td>
     </tr>
     <tr>
       <td>Temporary overlay interaction</td>
@@ -195,6 +230,10 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
   </tbody>
 </table>
 
+**Quick Translate**  Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, **Shift–Return** inserts a line break, and **⌘Z** undoes Clear. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
+
+**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel.
+
 ## Development
 
 EchoLens 0.1.0 (build 1) was built with Xcode 27.1 and the macOS 27 SDK. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
@@ -203,6 +242,16 @@ Open `EchoLens.xcodeproj`, select the `EchoLens` scheme and **My Mac**, then pre
 
 ```sh
 xcodebuild -project EchoLens.xcodeproj -scheme EchoLens -destination 'platform=macOS' test
+```
+
+The optional local probe uses fixed samples and installed Apple translation packs. A `downloadable` pair skips its samples until the pack is installed.
+
+```sh
+# Installed Apple translation packs only
+ECHOLENS_LOCAL_PROBE=1 swift test --no-parallel --filter InstalledTranslationTests
+
+# Local performance benchmarks
+ECHOLENS_BENCHMARK=1 swift test -c release --no-parallel --filter Benchmark
 ```
 
 To build a local app bundle, run `./Scripts/build_app.sh release`. It writes `build/EchoLens.app` and uses your `Apple Development` certificate when available, falling back to ad hoc signing. Set `SIGN_IDENTITY` to reuse a specific certificate across builds.

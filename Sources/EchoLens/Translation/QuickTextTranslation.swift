@@ -5,7 +5,6 @@ enum QuickTextTranslation {
     static let maximumCharacters = 3_000
     private static let maximumBytes = 24_000
     private static let apple = AppleTranslator()
-    private static let languageCatalog = Task { await LanguageCapabilities.catalog() }
 
     struct Request: Equatable, Sendable {
         let text: String
@@ -18,6 +17,13 @@ enum QuickTextTranslation {
         let source: SpeechLanguage
         let target: SpeechLanguage
         let engine: TranslationEngine
+        var isSavedPhrase = false
+
+        var providerLabel: String { isSavedPhrase ? "常用译法" : engine.displayName }
+
+        func request(for original: String) -> Request {
+            Request(text: original.trimmingCharacters(in: .whitespacesAndNewlines), source: source, target: target)
+        }
     }
 
     enum ConfigurationDestination: Equatable, Sendable {
@@ -40,7 +46,7 @@ enum QuickTextTranslation {
             case .emptyText: "请输入或粘贴要翻译的文字。"
             case .inputTooLong: "文本过长。每次最多翻译 \(QuickTextTranslation.maximumCharacters) 个字符，请分段提交。"
             case .undetectedLanguage: "无法判断原文语言，请手动选择。"
-            case .unsupportedLanguage: "自动识别使用中英互译。其他语言可手动选择。"
+            case .unsupportedLanguage: "原文不在当前互译语种内，请切换语种或手动选择原文语言。"
             case .unavailableDetectedLanguage: "当前引擎不支持识别到的原文语言。"
             case .sameLanguage: "原文与译文语言相同，请切换翻译方向。"
             case .emptyTranslation: "翻译服务未返回译文，请重试。"
@@ -86,28 +92,36 @@ enum QuickTextTranslation {
         }
     }
 
+    static func exceedsLimit(_ input: String) -> Bool {
+        // A character can span many UTF-8 bytes. Bound work before walking grapheme clusters.
+        input.utf8.count > maximumBytes || input.count > maximumCharacters
+    }
+
     static func request(_ input: String, from source: LanguageSelection, to target: LanguageSelection,
                         availableSources: [SpeechLanguage]? = nil) throws -> Request {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ValidationError.emptyText }
-        guard text.utf8.count <= maximumBytes, text.count <= maximumCharacters else {
+        guard !exceedsLimit(text) else {
             throw ValidationError.inputTooLong
         }
 
         let resolvedSource: SpeechLanguage
         if let concrete = source.concrete {
             resolvedSource = concrete
-        } else if let pair = source.bilingualPair, !pair.isDefaultChineseEnglish {
-            resolvedSource = try detectBilingualPairLanguage(
-                in: text,
-                pair: pair,
-                allowsOtherLanguages: target != .auto,
-                availableSources: availableSources
-            )
         } else {
-            resolvedSource = try detectLanguage(
-                in: text, allowsOtherLanguages: target != .auto, availableSources: availableSources
+            let detected = try detectLanguage(
+                in: text, pair: source.bilingualPair ?? .chineseEnglish, allowsOtherLanguages: target != .auto
             )
+            if let availableSources, !availableSources.isEmpty {
+                // Short-text and script-based fallbacks must also resolve to a supported locale.
+                guard let match = availableSources.first(where: { $0 == detected })
+                        ?? availableSources.first(where: { $0.matchesTranslationLanguage(detected) }) else {
+                    throw ValidationError.unavailableDetectedLanguage
+                }
+                resolvedSource = match
+            } else {
+                resolvedSource = detected
+            }
         }
         let resolvedTarget = target.concrete ?? source.counterpart(for: resolvedSource)
         guard !resolvedSource.matchesTranslationLanguage(resolvedTarget) else { throw ValidationError.sameLanguage }
@@ -117,7 +131,8 @@ enum QuickTextTranslation {
     static func resolveRequest(_ input: String, from source: LanguageSelection, to target: LanguageSelection,
                                engine: TranslationEngine) async throws -> Request {
         guard source.isAutomatic, target != .auto else { return try request(input, from: source, to: target) }
-        let catalog = await languageCatalog.value
+        try Task.checkCancellation()
+        let catalog = await LanguageCapabilities.catalog()
         try Task.checkCancellation()
         let available = provider(for: engine) == .apple ? catalog.translation : catalog.translation + catalog.speech
         return try request(input, from: source, to: target, availableSources: available)
@@ -130,12 +145,28 @@ enum QuickTextTranslation {
         to target: LanguageSelection,
         state: AppState? = nil,
         engine configuredEngine: TranslationEngine? = nil,
-        useGlossary: Bool = true
+        useGlossary: Bool = true,
+        useSavedPhrases: Bool = false,
+        onPartial: (@Sendable (String) -> Void)? = nil
     ) async throws -> Result {
         try Task.checkCancellation()
         let state = state ?? .shared
         let engine = configuredEngine.map(provider(for:)) ?? state.quickTranslationEngine
         let request = try await resolveRequest(text, from: source, to: target, engine: engine)
+        return try await translate(request, state: state, engine: engine, useGlossary: useGlossary,
+                                   useSavedPhrases: useSavedPhrases, onPartial: onPartial)
+    }
+
+    @MainActor
+    static func translate(
+        _ request: Request, state: AppState, engine: TranslationEngine, useGlossary: Bool = true,
+        useSavedPhrases: Bool, onPartial: (@Sendable (String) -> Void)? = nil
+    ) async throws -> Result {
+        try Task.checkCancellation()
+        // Never substitute saved phrases during a connection test or archive retranslation.
+        if useSavedPhrases, let local = state.quickPhrasebook.lookup(request, engine: engine) {
+            return local
+        }
         let translator: any Translator
         if engine == .apple {
             translator = apple
@@ -152,9 +183,16 @@ enum QuickTextTranslation {
         let options = TranslationOptions(glossary: useGlossary ? state.translationGlossary : "", isWrittenText: true)
         let translation: String
         do {
-            translation = try await translator.translate(
-                request.text, from: request.source, to: request.target, context: [], options: options
-            )
+            if engine.isCloud, let onPartial {
+                translation = try await translator.translateStream(
+                    request.text, from: request.source, to: request.target, context: [],
+                    options: options, onPartial: onPartial
+                )
+            } else {
+                translation = try await translator.translate(
+                    request.text, from: request.source, to: request.target, context: [], options: options
+                )
+            }
         } catch {
             try Task.checkCancellation()
             if let failure = providerFailure(for: error) { throw failure }
@@ -187,84 +225,107 @@ enum QuickTextTranslation {
         }
     }
 
-    private static func detectBilingualPairLanguage(
-        in text: String,
-        pair: BilingualPair,
-        allowsOtherLanguages: Bool,
-        availableSources: [SpeechLanguage]?
-    ) throws -> SpeechLanguage {
-        let profile = MultilingualScriptAnalyzer.analyze(text)
-        guard profile.totalLetters > 0 else { throw ValidationError.undetectedLanguage }
+    // Use only for direction detection. URLs and code can outweigh a whole sentence
+    // in a small capture, but the translator still needs the unmodified source.
+    private static let nonProse = try? NSRegularExpression(
+        pattern: [
+            #"```[\s\S]*?```"#,
+            #"`[^`\r\n]+`"#,
+            #"(?:https?://|www\.)[a-z0-9._~:/?#@!$&'()*+,;=%\[\]-]+"#,
+            #"(?<![a-z0-9_.+%-])[a-z0-9_.+%-]+@[a-z0-9.-]+\.[a-z]{2,}"#
+        ].joined(separator: "|"),
+        options: .caseInsensitive
+    )
+    private static let nonProseMarkers = CharacterSet(charactersIn: ":@`.")
+    private static let quotationMarkers = CharacterSet(charactersIn: "「『“\"")
+    private static let quotations = try? NSRegularExpression(
+        pattern: #"「[^「」\r\n]+」|『[^『』\r\n]+』|“[^“”\r\n]+”|"[^"\r\n]+""#
+    )
 
-        // Check whether unconstrained NL strongly identifies a third language outside `pair`.
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        if let leading = recognizer.languageHypotheses(withMaximum: 1).first,
-           let candidate = speechLanguage(from: leading.key),
-           !pair.contains(candidate) {
-            // Pure-Kanji text can look like Chinese to an unconstrained recognizer when `pair` is en ⇄ ja;
-            // only treat as out-of-pair if neither endpoint uses Han ideographs!
-            let sharesHanWithPair = profile.hanIdeographs > 0
-                && (pair.primary.isChinese || pair.primary.isJapanese || pair.secondary.isChinese || pair.secondary.isJapanese)
-            if !sharesHanWithPair && leading.value >= 0.92 && (profile.totalLetters >= 10 || profile.hangul >= 2 || profile.kanaCount >= 2) {
-                if allowsOtherLanguages {
-                    if let availableSources, !availableSources.isEmpty {
-                        guard let match = availableSources.first(where: { $0 == candidate })
-                                ?? availableSources.first(where: { $0.matchesTranslationLanguage(candidate) }) else {
-                            throw ValidationError.unavailableDetectedLanguage
-                        }
-                        return match
-                    }
-                    return candidate
-                }
-                throw ValidationError.unsupportedLanguage
+    private static func detectionSample(_ input: String) -> String {
+        var sample = input.folding(options: .widthInsensitive, locale: nil)
+        if sample.contains("・") {
+            // The speech script analyzer counts the Japanese middle dot as a katakana scalar.
+            sample = sample.replacingOccurrences(of: "・", with: " ")
+        }
+        if sample.rangeOfCharacter(from: nonProseMarkers) != nil, let nonProse {
+            sample = nonProse.stringByReplacingMatches(
+                in: sample, range: NSRange(sample.startIndex..., in: sample), withTemplate: " "
+            )
+        }
+        if sample.rangeOfCharacter(from: quotationMarkers) != nil, let quotations {
+            let frame = quotations.stringByReplacingMatches(
+                in: sample, range: NSRange(sample.startIndex..., in: sample), withTemplate: " "
+            )
+            let profile = MultilingualScriptAnalyzer.analyze(frame)
+            // A quoted Japanese example should not reverse a Chinese sentence. Keep
+            // the quote when it is the only text or the surrounding Han is ambiguous.
+            if profile.kanaCount == 0, profile.hangul == 0,
+               profile.hanIdeographs >= 3, profile.simplifiedChineseDistinctiveHan > 0 {
+                return frame
             }
         }
-
-        let detected = LanguageArbiter.detectTextLanguage(text, in: pair)
-        if let availableSources, !availableSources.isEmpty {
-            if let match = availableSources.first(where: { $0 == detected })
-                ?? availableSources.first(where: { $0.matchesTranslationLanguage(detected) }) {
-                return match
-            }
-            if allowsOtherLanguages {
-                throw ValidationError.unavailableDetectedLanguage
-            }
-        }
-        return detected
+        return sample
     }
 
-    private static func detectLanguage(in text: String, allowsOtherLanguages: Bool,
-                                       availableSources: [SpeechLanguage]?) throws -> SpeechLanguage {
-        let scripts = LanguageArbiter.scriptCounts(for: text)
+    private static func detectLanguage(
+        in input: String, pair: BilingualPair, allowsOtherLanguages: Bool
+    ) throws -> SpeechLanguage {
+        let text = detectionSample(input)
+        guard text.contains(where: \.isLetter) else { throw ValidationError.undetectedLanguage }
+        let profile = MultilingualScriptAnalyzer.analyze(text)
+        let defaultPair = pair.isDefaultChineseEnglish
+        // Avoid running two recognizers on "Hi", "OK", etc. An unconstrained guess on
+        // one or two letters is particularly unreliable when a fixed target is selected.
+        if defaultPair, profile.latinLetters < (allowsOtherLanguages ? 3 : 12),
+           text.utf8.allSatisfy({ $0 < 128 }) {
+            return .english
+        }
+        if profile.latinLetters == 0, profile.hangul == 0, profile.kanaCount > 0 {
+            guard allowsOtherLanguages || pair.contains(.japanese) else { throw ValidationError.unsupportedLanguage }
+            return .japanese
+        }
+        if profile.hangul > 0, profile.latinLetters == 0, profile.cjkAndKanaCount == 0 {
+            guard allowsOtherLanguages || pair.contains(.korean) else { throw ValidationError.unsupportedLanguage }
+            return .korean
+        }
+
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
         let leading = recognizer.languageHypotheses(withMaximum: 1).first
-        if allowsOtherLanguages, let leading, leading.value >= 0.5,
-           !(1...2).contains(scripts.latin) || scripts.cjk > 0 {
-            let source: SpeechLanguage?
-            switch leading.key {
-            case .simplifiedChinese: source = .chinese
-            case .english: source = .english
-            default: source = SpeechLanguage(rawValue: leading.key.rawValue)
-            }
-            if let source {
-                guard let availableSources, !availableSources.isEmpty else { return source }
-                guard let match = availableSources.first(where: { $0 == source })
-                        ?? availableSources.first(where: { $0.matchesTranslationLanguage(source) }) else {
-                    throw ValidationError.unavailableDetectedLanguage
+        if !defaultPair {
+            // Han-only samples can legitimately be either Chinese or Japanese.
+            // One shared ideograph should not mask an otherwise Korean sentence.
+            if let leading, let candidate = speechLanguage(from: leading.key), !pair.contains(candidate) {
+                let sharesHanWithPair = profile.hanIdeographs > 0 && profile.kanaCount == 0 && profile.hangul == 0
+                    && (candidate.isChinese || candidate.isJapanese)
+                    && pair.languages.contains { $0.isChinese || $0.isJapanese }
+                if !sharesHanWithPair, leading.value >= 0.92,
+                   profile.totalLetters >= 10 || profile.hangul >= 2 || profile.kanaCount >= 2 || profile.totalLetters == 0 {
+                    guard allowsOtherLanguages else { throw ValidationError.unsupportedLanguage }
+                    return candidate
                 }
-                return match
+            }
+            guard profile.totalLetters > 0 else { throw ValidationError.undetectedLanguage }
+            return LanguageArbiter.detectTextLanguage(text, in: pair)
+        }
+        if allowsOtherLanguages, let leading, leading.value >= 0.5,
+           !(1...2).contains(profile.latinLetters) || profile.hanIdeographs > 0 {
+            switch leading.key {
+            case .simplifiedChinese: return .chinese
+            case .english: return .english
+            default:
+                if let source = SpeechLanguage(rawValue: leading.key.rawValue) { return source }
             }
         }
         if let leading,
            leading.value >= 0.94,
            leading.key != .english, leading.key != .simplifiedChinese, leading.key != .traditionalChinese,
-           scripts.latin + scripts.cjk >= 12 || leading.key == .japanese || leading.key == .korean {
+           profile.totalLetters >= 12 || leading.key == .japanese || leading.key == .korean {
             throw ValidationError.unsupportedLanguage
         }
 
-        guard scripts.cjk > 0 || scripts.latin > 0 else { throw ValidationError.undetectedLanguage }
-        return LanguageArbiter.detectTextLanguage(text, fallback: scripts.cjk > 0 ? .chinese : .english)
+        guard profile.hanIdeographs > 0 || profile.latinLetters > 0 else { throw ValidationError.undetectedLanguage }
+        return LanguageArbiter.detectTextLanguage(text, fallback: profile.hanIdeographs > 0 ? .chinese : .english)
     }
 }

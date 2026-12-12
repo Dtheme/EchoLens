@@ -7,18 +7,12 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
     @Binding var settingsSection: SettingsSection
 
-    private var statusLabel: String {
-        if state.isStopping { return "EchoLens 正在停止" }
-        if state.isStarting { return "EchoLens 正在启动" }
-        if state.isCapturePaused { return "EchoLens 采集已暂停" }
-        return state.isRunning ? "EchoLens 正在实时翻译" : "EchoLens 已停止"
-    }
-
     var body: some View {
-        let isActive = state.isStarting || (state.isRunning && !state.isCapturePaused) || state.isStopping
+        let status = MenuBarSessionStatus(state)
+        let isActive = status.isBusy || status == .running
         Image(nsImage: isActive ? EchoBubbleIcon.filled : EchoBubbleIcon.outlined)
             .renderingMode(.template)
-            .accessibilityLabel(statusLabel)
+            .accessibilityLabel("EchoLens " + status.title)
             .onAppear {
                 let openSettingsHandler: (SettingsSection) -> Void = { section in
                     settingsSection = section
@@ -66,7 +60,7 @@ struct MenuBarView: View {
     }
 
     private var isTranslating: Bool {
-        state.isRunning && !state.isCapturePaused && !state.isStarting && !state.isStopping && !state.isOpeningSystemAudio
+        MenuBarSessionStatus(state) == .running
     }
 
     var body: some View {
@@ -82,7 +76,7 @@ struct MenuBarView: View {
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     if hasNotices {
                         noticesStack
                             .transition(reduceMotion ? .identity : .asymmetric(
@@ -96,6 +90,7 @@ struct MenuBarView: View {
                         onSelectEngine: selectTranslationEngine
                     )
 
+                    PanelHairline(leadingInset: 6, trailingInset: 6)
                     toolsSection
 
                     RecentCaptionsCard()
@@ -105,7 +100,7 @@ struct MenuBarView: View {
                     value: hasNotices
                 )
                 .padding(.horizontal, PanelMetrics.outerPadding)
-                .padding(.vertical, 12)
+                .padding(.vertical, 8)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
                     if height > 0 { bodyHeight = height }
                 }
@@ -116,6 +111,7 @@ struct MenuBarView: View {
             footerSection
                 .padding(.horizontal, PanelMetrics.outerPadding)
                 .frame(height: PanelMetrics.footerHeight)
+                .overlay(alignment: .top) { PanelHairline(leadingInset: 20, trailingInset: 20) }
         }
         .frame(width: EchoTheme.popoverWidth)
         .background {
@@ -163,7 +159,7 @@ struct MenuBarView: View {
 
             MenuBarStatusIndicator()
         }
-        .padding(.horizontal, PanelMetrics.outerPadding + 5)
+        .padding(.horizontal, PanelMetrics.outerPadding + 7)
         .frame(height: 52)
     }
 
@@ -201,7 +197,7 @@ struct MenuBarView: View {
                 PanelNotice(
                     symbol: "exclamationmark.triangle",
                     tint: EchoPanelPalette.warning,
-                    message: "请在 macOS 提示中允许录制系统音频。",
+                    message: "系统音频等待授权",
                     actionTitle: "检查权限",
                     action: { Permissions.openPrivacySettings("Privacy_AudioCapture") }
                 )
@@ -249,7 +245,7 @@ struct MenuBarView: View {
         let documentShortcut = hotkeys.shortcut(for: .documentTranslation).display
         let historyShortcut = hotkeys.shortcut(for: .translationHistory).display
 
-        return Grid(horizontalSpacing: 10, verticalSpacing: 4) {
+        return Grid(horizontalSpacing: 16, verticalSpacing: 0) {
             GridRow {
                 MenuBarToolButton(
                     symbol: "character.textbox",
@@ -294,9 +290,7 @@ struct MenuBarView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+        .padding(.horizontal, 3)
     }
 
     private var footerSection: some View {
@@ -363,7 +357,7 @@ private struct MenuBarToolButton: View {
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.iconInk)
-                    .frame(width: 22, height: 23)
+                    .frame(width: 16, height: 23)
                     .accessibilityHidden(true)
 
                 Text(title)
@@ -379,7 +373,7 @@ private struct MenuBarToolButton: View {
                 }
             }
             .padding(.horizontal, 5)
-            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
         }
         .buttonStyle(PanelControlButtonStyle(cornerRadius: 8))
         .contextMenu {

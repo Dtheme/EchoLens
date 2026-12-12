@@ -387,6 +387,26 @@ struct RegionCaptureLayoutAndOCRTests {
         #expect(NSPasteboard.general.changeCount == generalBefore)
     }
 
+    @Test func editingDuringCompositionAndDismissingDiscardStaleCaptureData() async throws {
+        let model = AnchoredRegionTranslationModel()
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        model.didEditSourceText("test", isComposing: true)
+        model.translateEditedTextNow()
+        await Task.yield()
+        #expect(!model.isTranslating)
+        #expect(!model.copyTranslation(to: board))
+        let bitmap = try makeBilingualTextBitmap(englishLine: "Draft", chineseLine: "草稿")
+        model.beginCaptureSession(croppedImage: bitmap, scale: 2)
+        #expect(model.thumbnail != nil)
+        model.didDismiss()
+        #expect(!model.isRecognizingOCR)
+        #expect(model.thumbnail == nil)
+        #expect(model.sourceText.isEmpty)
+        #expect(model.displayTranslationText == nil)
+        #expect(!model.copySource(to: board))
+    }
+
     // MARK: - 6. Real End-to-End Vision OCR Without Pasteboard Pollution
 
     @Test func endToEndVisionOCRExtractsBilingualBitmapWithoutTouchingPasteboard() async throws {

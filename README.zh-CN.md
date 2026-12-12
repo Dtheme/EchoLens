@@ -104,7 +104,7 @@ cd EchoLens
     <td width="50%" valign="top">
       <h3>本地离线与流式翻译接口</h3>
       <p>
-        默认采用 macOS 设备端语音识别与系统本地翻译，无需联网或配置密钥，数据全部留在本机。需要接入外部服务时，可配置双向实时音频流同传接口或标准流式文本翻译接口，支持快速草稿预览、10 句发言人上下文窗口与自定义术语表，接口密钥仅存储于系统钥匙串。
+        默认采用 macOS 设备端语音识别与翻译。安装好所需的语音和翻译语言包后即可离线使用，无需配置密钥。也可选择实时音频同传或云端文本翻译。云端文本翻译支持草稿预览、近期发言上下文和自定义术语表，接口密钥存于系统钥匙串。
       </p>
     </td>
   </tr>
@@ -118,11 +118,36 @@ cd EchoLens
     <td width="50%" valign="top">
       <h3>多格式排版文档与字幕批处理</h3>
       <p>
-        文档翻译支持 <code>.pdf</code>（数字版式提取加扫描页自动 Vision OCR 回退）、<code>.docx</code>（保留原排版的 OOXML 解析器）、<code>.doc</code>、<code>.rtf</code>、保留语法树结构的 <code>.md</code> 以及 <code>.txt</code>，并可跨格式导出为排版 PDF、Word、Markdown 或纯文本。字幕批量翻译支持 <code>.srt</code>、<code>.vtt</code> 与 <code>.ass</code>/<code>.ssa</code>，完整保留时间轴与特效标签。
+        文档翻译支持 <code>.pdf</code>（数字版式提取加扫描页自动 Vision OCR 回退）、<code>.docx</code>（保留原排版的 OOXML 解析器）、<code>.doc</code>、<code>.rtf</code>、保留语法树结构的 <code>.md</code> 以及 <code>.txt</code>，并可跨格式导出为排版 PDF、Word、Markdown 或纯文本。字幕批量翻译支持 <code>.srt</code>、<code>.vtt</code> 与 <code>.ass</code>/<code>.ssa</code>，保留时间轴，并可核对字幕标签。
       </p>
     </td>
   </tr>
 </table>
+
+## 译文核对与常用译法
+
+以下功能随主分支源码提供，可按上面的 Git 构建步骤体验。下载链接仍指向已发布的 v0.1.0。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/quick-saved-dark.png" />
+    <img src="docs/assets/screenshots/quick-saved-light.png" width="620" alt="快译从本机常用译法直接取回“推送更改”" />
+  </picture>
+</p>
+
+**保存常用译法。** 在 Echo 快译或截屏翻译中点译文旁的书签，就能将原文和译文保存在这台 Mac。到「设置 → 通用 → 常用译法」可搜索、修改、删除或停用复用。最多保存 200 条，每条原文和译文各限 1,000 字。关闭窗口或清空草稿不会删除已保存的条目。
+
+下次遇到相同原文和语言方向时，快译与截屏翻译直接显示本机译法，跳过翻译请求。匹配会去除首尾空白，保留大小写和标点差异。想看看引擎的新译文，可在快译按 **⌘↩**。使用云端引擎时，这个操作会把原文发给所选服务。
+
+**核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出差异。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
+
+**校订文档和字幕。** 在译文上方点「核对译文」，集中查看上述差异、缺译和字幕格式标记问题。点一条记录即可校订，完成后会重新检查这一条。点「全部段落」返回全文。核对筛选不改变导出范围。
+
+- 快译会先从语言判断样本中排除网址、邮箱和代码片段，原文仍完整保留。纯数字、链接等缺少语言线索的内容可手动指定语言。
+- 云端快译和截屏翻译可逐步显示结果，完成后才启用复制译文。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
+- Apple 本地文档翻译会复用同一文档内的重复原文。缓存仅用于当前任务，最多 4,096 条。同时解析最多 2 个文件，DOCX 总解压量上限为 256 MiB。
+
+详见[翻译质量验证与性能对照](docs/optimization-report.zh-CN.md)。
 
 ## 处理管线
 
@@ -184,8 +209,18 @@ cd EchoLens
     </tr>
     <tr>
       <td>区域截屏快译</td>
-      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>S</kbd></td>
+      <td><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd></td>
       <td>单击窗口或框选屏幕画面（按住 <kbd>⌥</kbd> 忽略窗口吸附，<kbd>Space</kbd> 平移选区）并就地识别翻译</td>
+    </tr>
+    <tr>
+      <td>文档与字幕翻译</td>
+      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>F</kbd></td>
+      <td>打开文件队列，按 ⌘O 批量添加文件，按 ⌘↩ 开始翻译</td>
+    </tr>
+    <tr>
+      <td>翻译记录</td>
+      <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>H</kbd></td>
+      <td>打开会话记录，查找、校订或导出字幕</td>
     </tr>
     <tr>
       <td>悬浮层临时交互</td>
@@ -195,6 +230,10 @@ cd EchoLens
   </tbody>
 </table>
 
+**Echo 快译**  按 **回车** 立即翻译。译文完成后，回车会复制译文并关闭窗口。按 **⇧⌘C** 可只复制译文，**⇧↩** 换行，**⌘Z** 撤销清空。若启用自动读取剪贴板并选用云端引擎，打开空白快译窗口时，未命中常用译法的剪贴板文字或图片中识别出的文字会发送给所选服务。
+
+**截屏翻译**  单击选择窗口，拖动框选区域。按住 **Option** 暂停窗口吸附，框选时按住 **空格** 移动选区，按 **Esc** 取消。
+
 ## 开发与打包
 
 EchoLens 0.1.0（构建号 1）使用 Xcode 27.1 和 macOS 27 SDK 构建，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
@@ -203,6 +242,16 @@ EchoLens 0.1.0（构建号 1）使用 Xcode 27.1 和 macOS 27 SDK 构建，最�
 
 ```sh
 xcodebuild -project EchoLens.xcodeproj -scheme EchoLens -destination 'platform=macOS' test
+```
+
+可选验证使用固定样句和已安装的本地语言包。若输出为 `downloadable`，说明未安装该方向的语言包，样句会跳过。
+
+```sh
+# 仅使用已安装的 Apple 翻译语言包
+ECHOLENS_LOCAL_PROBE=1 swift test --no-parallel --filter InstalledTranslationTests
+
+# 本地性能基准
+ECHOLENS_BENCHMARK=1 swift test -c release --no-parallel --filter Benchmark
 ```
 
 执行 `./Scripts/build_app.sh release` 可生成供本机使用的 `build/EchoLens.app`。脚本优先使用本机的 `Apple Development` 证书，找不到时使用临时签名。需要在多次构建中沿用同一张证书时，可设置 `SIGN_IDENTITY`。

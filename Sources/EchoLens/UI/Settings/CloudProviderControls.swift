@@ -38,7 +38,7 @@ struct CloudGlossaryField: View {
             TextField(
                 "术语与背景",
                 text: $text,
-                prompt: Text("每行一条，例如 发布计划 → release plan"),
+                prompt: Text("发布计划 → release plan"),
                 axis: .vertical
             )
             .labelsHidden()

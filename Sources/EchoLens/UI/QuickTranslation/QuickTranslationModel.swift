@@ -22,10 +22,13 @@ final class QuickTranslationModel {
     }
 
     private let state: AppState
-    private let performTranslation: Translation
-    private let recognizeImage: @Sendable (QuickTranslationImage, SpeechLanguage?, Bool) async throws -> String
+    private let copyFeedbackDuration: Duration
+    private let performTranslation: Translation?
+    private let recognizeImage: @Sendable (QuickTranslationImage, LanguageSelection, LanguageSelection) async throws -> String
     @ObservationIgnored private var pendingTranslation: Task<Void, Never>?
-    @ObservationIgnored private var typingTranslation: Task<Void, Never>?
+    private var typingTranslation: Task<Void, Never>?
+    @ObservationIgnored private var draftSource: LanguageSelection
+    @ObservationIgnored private var draftTarget: LanguageSelection
     @ObservationIgnored private var clipboardImportTask: Task<Void, Never>?
     @ObservationIgnored private var clipboardImportGeneration = 0
     @ObservationIgnored private var request = 0
@@ -34,7 +37,8 @@ final class QuickTranslationModel {
     @ObservationIgnored private var closedAt: ContinuousClock.Instant?
     @ObservationIgnored private var draftExpiry: Task<Void, Never>?
     @ObservationIgnored private var recognizedImageText: String?
-    @ObservationIgnored private var clearedDraft: ClearedDraft?
+    @ObservationIgnored private var resetCopyTask: Task<Void, Never>?
+    private var clearedDraft: ClearedDraft?
 
     var input = "" {
         didSet {
@@ -45,11 +49,19 @@ final class QuickTranslationModel {
     }
     var source: LanguageSelection { state.quickSourceLanguage }
     var target: LanguageSelection { state.quickTargetLanguage }
-    private(set) var result: QuickTextTranslation.Result?
+    private var completedResult: QuickTextTranslation.Result?
+    private(set) var result: QuickTextTranslation.Result? {
+        get { phrasebook.current(completedResult, original: original) }
+        set { completedResult = newValue }
+    }
+    private(set) var streamingText: String?
+    var phrasebook: QuickPhrasebook { state.quickPhrasebook }
+    var original: String { recognizedImageText ?? input }
     private(set) var failure: String?
     private(set) var configurationDestination: QuickTextTranslation.ConfigurationDestination?
     private(set) var clipboardFeedback: String?
     private(set) var image: QuickTranslationImage?
+    private(set) var isImportingImage = false
     private(set) var isRecognizingImage = false
     private(set) var isTranslating = false
     private(set) var didCopy = false
@@ -59,24 +71,26 @@ final class QuickTranslationModel {
     init(
         state: AppState? = nil,
         retention: QuickTranslationDraftRetention = .current,
+        copyFeedbackDuration: Duration = .milliseconds(1_500),
         recognizeImage: ImageRecognition? = nil,
         translate: Translation? = nil
     ) {
         let state = state ?? .shared
         self.state = state
+        self.copyFeedbackDuration = copyFeedbackDuration
+        self.draftSource = state.quickSourceLanguage
+        self.draftTarget = state.quickTargetLanguage
         self.retention = retention
         if let recognizeImage {
             self.recognizeImage = { image, _, _ in try await recognizeImage(image) }
         } else {
-            self.recognizeImage = { image, language, restrictAutomaticToPair in
+            self.recognizeImage = { image, source, target in
                 try await QuickTranslationImageRecognition.recognize(
-                    image, preferredLanguage: language, restrictAutomaticToPair: restrictAutomaticToPair
+                    image, source: source, target: target
                 )
             }
         }
-        performTranslation = translate ?? { text, source, target, engine in
-            try await QuickTextTranslation.translate(text, from: source, to: target, state: state, engine: engine)
-        }
+        performTranslation = translate
     }
 
     var engine: TranslationEngine {
@@ -85,14 +99,20 @@ final class QuickTranslationModel {
 
     var configuredEngine: TranslationEngine { state.quickTranslationEngine }
 
-    var characterCount: Int { input.count }
-    var exceedsLimit: Bool { characterCount > QuickTextTranslation.maximumCharacters }
+    var exceedsLimit: Bool { QuickTextTranslation.exceedsLimit(input) }
+    var canUndoClear: Bool { clearedDraft != nil && input.isEmpty && image == nil && !isComposing }
     var hasDraft: Bool { image != nil || input.contains { !$0.isWhitespace } }
     var canFixInSettings: Bool { configurationDestination != nil }
     var canTranslate: Bool {
-        !isRecognizingImage && !isTranslating && !isComposing && !exceedsLimit && hasDraft
+        !isImportingImage && !isRecognizingImage && !isTranslating && !isComposing && !exceedsLimit && hasDraft
     }
+
+    var needsManualTranslation: Bool {
+        canTranslate && typingTranslation == nil && result == nil && failure == nil
+    }
+
     func prepareToShow() {
+        invalidateIfDirectionChanged()
         invalidateIfEngineChanged()
         draftExpiry?.cancel()
         draftExpiry = nil
@@ -100,7 +120,7 @@ final class QuickTranslationModel {
             discardDraft()
         }
         closedAt = nil
-        didCopy = false
+        resetCopyFeedback()
         clipboardFeedback = nil
         focusRequest &+= 1
     }
@@ -110,7 +130,7 @@ final class QuickTranslationModel {
         cancelTranslation()
         clearedDraft = nil
         isComposing = false
-        didCopy = false
+        resetCopyFeedback()
         closedAt = .now
         scheduleDraftExpiry()
     }
@@ -147,17 +167,22 @@ final class QuickTranslationModel {
 
     func setDirection(source: LanguageSelection, target: LanguageSelection) {
         guard self.source != source || self.target != target else { return }
-        let recognitionChanged = self.source != source || (source == .auto && (self.target == .auto) != (target == .auto))
         state.quickSourceLanguage = source
         state.quickTargetLanguage = target
-        if image != nil {
-            cancelTranslation()
-            if recognitionChanged { recognizedImageText = nil }
-            translate()
-        } else {
-            invalidate()
-            scheduleTypingTranslation()
+        invalidateIfDirectionChanged()
+        if image != nil { translate() }
+        else { scheduleTypingTranslation() }
+    }
+
+    /// A region translation can change the shared direction while a draft is hidden.
+    func invalidateIfDirectionChanged() {
+        guard source != draftSource || target != draftTarget else { return }
+        if source != draftSource || (source.isAutomatic && target.isAutomatic != draftTarget.isAutomatic) {
+            recognizedImageText = nil
         }
+        draftSource = source
+        draftTarget = target
+        invalidate()
     }
 
     func didEditFromKeyboard(_ text: String, isComposing: Bool) {
@@ -173,11 +198,16 @@ final class QuickTranslationModel {
         typingTranslation?.cancel()
         typingTranslation = nil
         guard canTranslate, input.unicodeScalars.contains(where: CharacterSet.letters.contains) else { return }
+        let engine = configuredEngine
+        requestedEngine = engine
+        // Keep the longer debounce for metered cloud requests.
+        let delay: Duration = engine == .apple ? .milliseconds(320) : .milliseconds(550)
         typingTranslation = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(550)) }
+            do { try await Task.sleep(for: delay) }
             catch { return }
             guard let self, !Task.isCancelled else { return }
             typingTranslation = nil
+            guard engine == configuredEngine else { return }
             translate()
         }
     }
@@ -218,13 +248,27 @@ final class QuickTranslationModel {
 
     private func importClipboard(from pasteboard: NSPasteboard, reportEmpty: Bool) {
         cancelClipboardImport()
-        if pasteboard.name == .general {
+        let containsImage = QuickTranslationClipboard.containsImage(in: pasteboard)
+        if pasteboard.name == .general || containsImage {
             let generation = clipboardImportGeneration
+            let revision = pasteboard.changeCount
+            let engine = configuredEngine
+            if containsImage {
+                cancelTranslation()
+                isImportingImage = true
+            }
             clipboardImportTask = Task { [weak self] in
+                defer {
+                    if let self, self.clipboardImportGeneration == generation {
+                        self.clipboardImportTask = nil
+                        self.isImportingImage = false
+                    }
+                }
+                guard !Task.isCancelled, revision == pasteboard.changeCount else { return }
                 do {
                     let content = try await QuickTranslationClipboard.readAsync(from: pasteboard)
                     guard let self, !Task.isCancelled, self.clipboardImportGeneration == generation else { return }
-                    self.clipboardImportTask = nil
+                    guard engine == self.configuredEngine, revision == pasteboard.changeCount else { return }
                     if !reportEmpty {
                         guard self.state.quickTranslationAutoImport, !self.hasDraft,
                               self.clearedDraft == nil, !self.isComposing,
@@ -239,7 +283,7 @@ final class QuickTranslationModel {
                     return
                 } catch {
                     guard let self, !Task.isCancelled, self.clipboardImportGeneration == generation else { return }
-                    self.clipboardImportTask = nil
+                    guard revision == pasteboard.changeCount else { return }
                     self.reportPasteError(error)
                 }
             }
@@ -261,10 +305,20 @@ final class QuickTranslationModel {
         clipboardImportGeneration &+= 1
         clipboardImportTask?.cancel()
         clipboardImportTask = nil
+        isImportingImage = false
+    }
+
+    func stop() {
+        cancelClipboardImport()
+        cancelTranslation()
     }
 
     func reportPasteError(_ error: any Error) {
         clipboardFeedback = error.localizedDescription
+    }
+
+    func reportPhraseError(_ message: String) {
+        clipboardFeedback = message
     }
 
     func pasteUnavailable() {
@@ -290,7 +344,7 @@ final class QuickTranslationModel {
         clearedDraft = nil
         input = draft.input
         image = draft.image
-        if draft.source == source, source != .auto || (draft.target == .auto) == (target == .auto) {
+        if draft.source == source, !source.isAutomatic || (draft.target == .auto) == (target == .auto) {
             recognizedImageText = draft.recognizedImageText
         }
         clipboardFeedback = nil
@@ -302,20 +356,48 @@ final class QuickTranslationModel {
             failure = draft.failure
             configurationDestination = draft.configurationDestination
         }
-        if result == nil, failure == nil, draft.wasTranslating || draft.result != nil { translate() }
+        if draft.engine == configuredEngine, result == nil, failure == nil,
+           draft.wasTranslating || draft.result != nil { translate() }
         return true
     }
 
     @discardableResult
     func copyResult(to clipboard: NSPasteboard = .general) -> Bool {
-        guard let result else { return false }
+        invalidateIfDirectionChanged()
+        invalidateIfEngineChanged()
+        guard !isImportingImage, let result else { return false }
         clipboard.clearContents()
+        resetCopyFeedback()
         didCopy = clipboard.setString(result.text, forType: .string)
         clipboardFeedback = didCopy ? nil : "未能写入剪贴板，请再试一次"
+        if didCopy {
+            let deadline = ContinuousClock.now + copyFeedbackDuration
+            resetCopyTask = Task { [weak self] in
+                do { try await Task.sleep(until: deadline, clock: .continuous) }
+                catch { return }
+                self?.didCopy = false
+                self?.resetCopyTask = nil
+            }
+        }
         return didCopy
     }
 
+    private func resetCopyFeedback() {
+        resetCopyTask?.cancel()
+        resetCopyTask = nil
+        didCopy = false
+    }
+
     func translate() {
+        startTranslation(useSavedPhrases: true)
+    }
+
+    func retranslate() {
+        startTranslation(useSavedPhrases: false)
+    }
+
+    private func startTranslation(useSavedPhrases: Bool) {
+        invalidateIfDirectionChanged()
         guard canTranslate else { return }
         invalidate()
         let engine = configuredEngine
@@ -327,25 +409,41 @@ final class QuickTranslationModel {
         let recognizeImage = self.recognizeImage
         isRecognizingImage = needsRecognition
         isTranslating = !needsRecognition
-        let (source, target, performTranslation) = (source, target, performTranslation)
+        let (source, target, performTranslation, state) = (source, target, performTranslation, state)
         pendingTranslation = Task { [weak self] in
             do {
                 try Task.checkCancellation()
                 var text = existingText
                 if let image, needsRecognition {
-                    text = try await recognizeImage(image, source.concrete, target == .auto)
+                    text = try await recognizeImage(image, source, target)
                     guard let self, acceptsTranslation(request, engine: engine) else { return }
                     recognizedImageText = text
                     isRecognizingImage = false
                     isTranslating = true
                 }
-                let translation = try await performTranslation(text, source, target, engine)
+                let translation: QuickTextTranslation.Result
+                if let performTranslation {
+                    translation = try await performTranslation(text, source, target, engine)
+                } else {
+                    translation = try await QuickTextTranslation.translate(
+                        text, from: source, to: target, state: state, engine: engine,
+                        useSavedPhrases: useSavedPhrases
+                    ) { [weak self] partial in
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isTranslating,
+                                  self.acceptsTranslation(request, engine: engine) else { return }
+                            self.streamingText = partial
+                        }
+                    }
+                }
                 guard let self, acceptsTranslation(request, engine: engine) else { return }
+                streamingText = nil
                 result = translation
                 isTranslating = false
                 pendingTranslation = nil
             } catch {
                 guard let self, acceptsTranslation(request, engine: engine) else { return }
+                streamingText = nil
                 isRecognizingImage = false
                 isTranslating = false
                 pendingTranslation = nil
@@ -362,6 +460,7 @@ final class QuickTranslationModel {
     }
 
     func cancelTranslation() {
+        streamingText = nil
         request &+= 1
         typingTranslation?.cancel()
         typingTranslation = nil
@@ -378,7 +477,7 @@ final class QuickTranslationModel {
         failure = nil
         configurationDestination = nil
         clipboardFeedback = nil
-        didCopy = false
+        resetCopyFeedback()
     }
 
     func invalidateIfEngineChanged() {
@@ -387,8 +486,11 @@ final class QuickTranslationModel {
 
     private func acceptsTranslation(_ request: Int, engine: TranslationEngine) -> Bool {
         guard self.request == request, !Task.isCancelled else { return false }
-        if engine == configuredEngine { return true }
-        invalidate()
-        return false
+        if engine != configuredEngine {
+            invalidate()
+            return false
+        }
+        invalidateIfDirectionChanged()
+        return self.request == request
     }
 }

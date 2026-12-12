@@ -7,6 +7,49 @@ struct DanmakuHoverTests {
     private let width: CGFloat = 320
     private let speed: Double = 320
 
+    @Test func changingSpeedPreservesPositionAndOnlyAffectsFutureTravel() throws {
+        let caption = makeCaption()
+        let store = DanmakuStore()
+        defer { store.reset() }
+
+        func sync(at time: TimeInterval, speed: Double) {
+            store.sync(captions: [caption], screenWidth: width, speed: speed, lanes: 2,
+                       showOriginal: true, fontSize: 26, fontStyle: .standard, now: time)
+        }
+        sync(at: 100, speed: 60)
+        sync(at: 102, speed: 320)
+        store.pruneOffscreen(screenWidth: width, speed: 320, reduceMotion: false, now: 102)
+        let fast = try #require(store.bullets.first)
+        #expect(fast.leadingEdge(at: 102, screenWidth: width, speed: 320) == 200)
+        #expect(fast.leadingEdge(at: 102.5, screenWidth: width, speed: 320) == 40)
+
+        sync(at: 102.5, speed: 80)
+        let slow = try #require(store.bullets.first)
+        #expect(slow.leadingEdge(at: 102.5, screenWidth: width, speed: 80) == 40)
+        #expect(slow.leadingEdge(at: 103, screenWidth: width, speed: 80) == 0)
+
+        store.pruneOffscreen(screenWidth: width, speed: 80, reduceMotion: true, now: 106.5)
+        #expect(store.bullets.count == 1)
+        store.pruneOffscreen(screenWidth: width, speed: 80, reduceMotion: true, now: 106.6)
+        #expect(store.bullets.isEmpty)
+    }
+
+    @Test func rollingHistoryBoundsDeduplicationWithoutReplayingRetainedCaptions() {
+        let retained = makeCaption()
+        let store = makeStore(with: [retained])
+        defer { store.reset() }
+        for _ in 0..<150 {
+            store.pruneOffscreen(screenWidth: width, speed: speed, reduceMotion: false,
+                                 now: Date.timeIntervalSinceReferenceDate + 10)
+            let next = makeCaption()
+            store.sync(captions: [retained, next], screenWidth: width, speed: speed, lanes: 2,
+                       showOriginal: true, fontSize: 26, fontStyle: .standard)
+            #expect(store.bullets.map(\.id) == [next.id])
+        }
+        #expect(store.seenFinalIDs.count <= 41)
+        #expect(store.seenFinalIDs.contains(retained.id))
+    }
+
     @Test func hoveringPausesTheBulletAndLeavingResumesFromTheSamePosition() throws {
         let caption = makeCaption()
         let store = makeStore(with: [caption])
@@ -20,16 +63,19 @@ struct DanmakuHoverTests {
         #expect(paused.leadingEdge(at: now + 1, screenWidth: width, speed: speed) == pausedX)
         #expect(paused.leadingEdge(at: now + 1, screenWidth: width, speed: 80) == pausedX)
 
+        let resumeSpeed = 80.0
+        store.sync(captions: [caption], screenWidth: width, speed: resumeSpeed, lanes: 2,
+                   showOriginal: true, fontSize: 26, fontStyle: .standard)
         let beforeResume = Date.timeIntervalSinceReferenceDate
         store.setHoveredBullet(nil)
         let afterResume = Date.timeIntervalSinceReferenceDate
         let resumed = try #require(store.bullets.first)
-        let resumedX = resumed.leadingEdge(at: afterResume, screenWidth: width, speed: speed)
+        let resumedX = resumed.leadingEdge(at: afterResume, screenWidth: width, speed: resumeSpeed)
 
         #expect(store.hoveredID == nil)
-        #expect(resumed.leadingEdge(at: beforeResume, screenWidth: width, speed: speed) >= pausedX - 0.001)
+        #expect(resumed.leadingEdge(at: beforeResume, screenWidth: width, speed: resumeSpeed) >= pausedX - 0.001)
         #expect(resumedX <= pausedX + 1)
-        #expect(resumed.leadingEdge(at: afterResume + 1, screenWidth: width, speed: speed) < resumedX)
+        #expect(resumed.leadingEdge(at: afterResume + 1, screenWidth: width, speed: resumeSpeed) < resumedX)
     }
 
     @Test func aPinnedBulletSurvivesTheEndOfHoverAndOffscreenPruning() throws {

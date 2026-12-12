@@ -166,7 +166,9 @@ struct TranslationDocumentAST: Sendable {
 
     // MARK: - Entry Points (URL / Data / Text)
 
+    @concurrent
     static func parse(url: URL) async throws -> TranslationDocumentAST {
+        try Task.checkCancellation()
         let ext = url.pathExtension.lowercased()
         guard let format = TranslationDocumentFormat(fileExtension: ext) else {
             throw TranslationDocumentASTError.unsupportedFileFormat(ext)
@@ -181,6 +183,7 @@ struct TranslationDocumentAST: Sendable {
         format: TranslationDocumentFormat,
         fileExtension: String? = nil
     ) async throws -> TranslationDocumentAST {
+        try Task.checkCancellation()
         guard data.count <= format.maximumFileBytes else {
             throw TranslationDocumentASTError.fileTooLarge(maxMB: format.maximumFileBytes / (1_024 * 1_024))
         }
@@ -254,24 +257,25 @@ struct TranslationDocumentAST: Sendable {
         format: TranslationDocumentFormat,
         fileExtension: String? = nil
     ) throws -> TranslationDocumentAST {
+        try Task.checkCancellation()
         let resolvedExt = (fileExtension?.isEmpty == false) ? fileExtension!.lowercased() : format.rawValue
         let cleanedBOM = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
         let lineEnding = cleanedBOM.contains("\r\n") ? "\r\n" : "\n"
 
         switch format {
         case .srt:
-            return parseSRT(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
+            return try parseSRT(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
         case .vtt:
-            return parseVTT(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
+            return try parseVTT(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
         case .ass:
-            return parseASS(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
+            return try parseASS(cleanedBOM, lineEnding: lineEnding, fileExtension: resolvedExt)
         case .md:
-            return parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: true, fileExtension: resolvedExt)
+            return try parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: true, fileExtension: resolvedExt)
         case .txt:
-            return parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: false, fileExtension: resolvedExt)
+            return try parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: false, fileExtension: resolvedExt)
         case .pdf, .docx, .doc, .rtf:
             // Text fallback for synthetic tests
-            let ast = parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: false, fileExtension: resolvedExt)
+            let ast = try parseMarkdownOrText(cleanedBOM, lineEnding: lineEnding, isMarkdown: false, fileExtension: resolvedExt)
             return TranslationDocumentAST(
                 sourceFormat: format,
                 originalFileExtension: resolvedExt,
@@ -306,6 +310,16 @@ struct TranslationDocumentAST: Sendable {
 
     var isFullyTranslated: Bool {
         !segments.isEmpty && translatedSegmentCount == segments.count
+    }
+
+    mutating func prepareForRetranslation(preservingEdits: Bool) {
+        for index in segments.indices {
+            segments[index].engineTranslatedText = nil
+            if !preservingEdits || !segments[index].isUserEdited {
+                segments[index].translatedText = nil
+                segments[index].isUserEdited = false
+            }
+        }
     }
 
     mutating func applyEngineTranslation(_ text: String, forSegmentID id: Int) {
@@ -351,6 +365,7 @@ struct TranslationDocumentAST: Sendable {
         layout: DocumentOutputLayout,
         documentTitle: String? = nil
     ) throws -> Data {
+        try Task.checkCancellation()
         let target = targetFormat ?? sourceFormat.defaultExportFormat
         guard sourceFormat.supportedExportFormats.contains(target) else {
             throw TranslationDocumentASTError.unsupportedExportConversion(from: sourceFormat, to: target)
@@ -481,7 +496,7 @@ struct TranslationDocumentAST: Sendable {
         _ raw: String,
         lineEnding: String,
         fileExtension: String
-    ) -> TranslationDocumentAST {
+    ) throws -> TranslationDocumentAST {
         let lines = TranslationDocument.normalized(raw).components(separatedBy: "\n")
         var tokens: [SRTToken] = []
         var segments: [TranslationSegment] = []
@@ -526,6 +541,7 @@ struct TranslationDocumentAST: Sendable {
         }
 
         for line in lines {
+            try Task.checkCancellation()
             if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 flushBlock()
                 tokens.append(.verbatim(line))
@@ -584,7 +600,7 @@ struct TranslationDocumentAST: Sendable {
         _ raw: String,
         lineEnding: String,
         fileExtension: String
-    ) -> TranslationDocumentAST {
+    ) throws -> TranslationDocumentAST {
         let lines = TranslationDocument.normalized(raw).components(separatedBy: "\n")
         var tokens: [VTTToken] = []
         var segments: [TranslationSegment] = []
@@ -660,6 +676,7 @@ struct TranslationDocumentAST: Sendable {
         }
 
         for line in lines {
+            try Task.checkCancellation()
             if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 flushBlock()
                 tokens.append(.verbatim(line))
@@ -760,7 +777,7 @@ struct TranslationDocumentAST: Sendable {
         _ raw: String,
         lineEnding: String,
         fileExtension: String
-    ) -> TranslationDocumentAST {
+    ) throws -> TranslationDocumentAST {
         enum Section {
             case other
             case scriptInfo
@@ -786,6 +803,7 @@ struct TranslationDocumentAST: Sendable {
         var segments: [TranslationSegment] = []
 
         for line in lines {
+            try Task.checkCancellation()
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
                 let header = trimmed.lowercased()
@@ -886,7 +904,7 @@ struct TranslationDocumentAST: Sendable {
                     ?? styleFontSizes["Default"]
                     ?? styleFontSizes.values.first
                     ?? fallbackFontSize
-                let secondaryFontSize = max(10, Int((baseFontSize * 0.80).rounded()))
+                let secondaryFontSize = max(10, Int(exactly: (baseFontSize * 0.80).rounded()) ?? 18)
 
                 let tagBadge = summarizeASSOverrideTag(tagExtraction.leadingTags)
                 let segID = segments.count
@@ -969,7 +987,7 @@ struct TranslationDocumentAST: Sendable {
     }
 
     private static func isASSVectorDrawing(_ rawText: String) -> Bool {
-        rawText.range(of: #"\{\\[^}]*\\p[1-9]\d*(?:\\[^}]*)?\}"#, options: .regularExpression) != nil
+        rawText.range(of: #"\{[^}]*\\p[1-9]\d*(?:\\[^}]*)?\}"#, options: .regularExpression) != nil
     }
 
     private static func splitASSLeadingOverrideTags(_ rawText: String) -> (leadingTags: String, remainder: String) {
@@ -1061,7 +1079,7 @@ struct TranslationDocumentAST: Sendable {
         lineEnding: String,
         isMarkdown: Bool,
         fileExtension: String
-    ) -> TranslationDocumentAST {
+    ) throws -> TranslationDocumentAST {
         let lines = TranslationDocument.normalized(raw).components(separatedBy: "\n")
         var tokens: [MarkdownToken] = []
         var segments: [TranslationSegment] = []
@@ -1136,6 +1154,7 @@ struct TranslationDocumentAST: Sendable {
         }
 
         while index < lines.count {
+            try Task.checkCancellation()
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             index += 1

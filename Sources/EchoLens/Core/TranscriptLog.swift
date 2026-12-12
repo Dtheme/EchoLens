@@ -651,7 +651,9 @@ final class TranscriptLog {
     /// Appends events to the live session's `.jsonl` journal. The first append writes a full snapshot
     /// (header + every entry), so replay never depends on events from before the journal existed.
     private func journal(_ event: TranscriptJournal.Event) {
-        guard let session = current, session.hasRecordContent, let base = currentBaseName else { return }
+        // Removing the last caption still needs a journal entry. Otherwise replay brings it back.
+        guard let session = current, session.hasRecordContent || journalWriter != nil,
+              let base = currentBaseName else { return }
         let events: [TranscriptJournal.Event]
         let writer: TranscriptJournal.Writer
         if let existing = journalWriter {
@@ -876,6 +878,8 @@ final class TranscriptLog {
                     }
                     do {
                         try Self.trashArchive(summary, before: cutoff, moveToTrash: moveToTrash)
+                        TranscriptIndexStore.existingStore(for: summary.url.deletingLastPathComponent())?
+                            .removeSession(id: summary.id)
                         result.trashedCount += 1
                     } catch {
                         result.failedCount += 1

@@ -862,9 +862,44 @@ enum AudioDownmixer {
         }
     }
 
+    /// Share one integer PCM mixer between the microphone and the process tap.
+    /// Compare energies during conversion to apply the same phase fallback as
+    /// Float32, without allocating temporary channels on the audio thread.
+    static func downmixInteger<Sample: FixedWidthInteger & SignedInteger>(
+        channels: Int, stride: Int, frameCount: Int, into dst: UnsafeMutablePointer<Float>,
+        channel: (Int) -> UnsafePointer<Sample>
+    ) {
+        let scale = -1 / Float(Sample.min)
+        let left = channel(0)
+        if channels == 2 {
+            let right = channel(1)
+            var leftEnergy: Float = 0
+            var mixEnergy: Float = 0
+            for i in 0..<frameCount {
+                let l = Float(left[i * stride]) * scale
+                let r = Float(right[i * stride]) * scale
+                let mix = (l + r) * 0.5
+                leftEnergy += l * l
+                mixEnergy += mix * mix
+                dst[i] = mix
+            }
+            if leftEnergy > Float(frameCount) * 0.001 * 0.001, mixEnergy < leftEnergy * 0.12 * 0.12 {
+                for i in 0..<frameCount { dst[i] = Float(left[i * stride]) * scale }
+            }
+            return
+        }
+
+        let gain = scale / Float(channels)
+        for i in 0..<frameCount { dst[i] = Float(left[i * stride]) * gain }
+        for ch in 1..<channels {
+            let src = channel(ch)
+            for i in 0..<frameCount { dst[i] += Float(src[i * stride]) * gain }
+        }
+    }
+
     /// Downmixes `source` into `destination` (which must be mono Float32 with `frameLength == source.frameLength`).
     /// When `firstChannelOnly` is true and `source` has multiple channels, channel 0 is extracted directly
-    /// (preferred for multi-channel VPIO mic streams). Otherwise channels are averaged (phase-safe for stereo Float32).
+    /// (preferred for multi-channel VPIO mic streams). Otherwise channels are averaged (phase-safe for stereo).
     static func writeMonoFloat32(
         from source: AVAudioPCMBuffer,
         into destination: AVAudioPCMBuffer,
@@ -914,34 +949,14 @@ enum AudioDownmixer {
 
         case .pcmFormatInt16:
             guard let srcChannels = source.int16ChannelData else { return false }
-            let stride = source.stride
-            let scale: Float = 1.0 / 32768.0
-            let usedChannels = firstChannelOnly ? 1 : channels
-            let inv = scale / Float(usedChannels)
-            for i in 0..<frameCount {
-                var sum: Float = 0
-                let offset = i * stride
-                for ch in 0..<usedChannels {
-                    sum += Float(srcChannels[ch][offset])
-                }
-                dst[i] = sum * inv
-            }
+            downmixInteger(channels: firstChannelOnly ? 1 : channels, stride: source.stride,
+                           frameCount: frameCount, into: dst) { UnsafePointer(srcChannels[$0]) }
             return true
 
         case .pcmFormatInt32:
             guard let srcChannels = source.int32ChannelData else { return false }
-            let stride = source.stride
-            let scale: Float = 1.0 / 2_147_483_648.0
-            let usedChannels = firstChannelOnly ? 1 : channels
-            let inv = scale / Float(usedChannels)
-            for i in 0..<frameCount {
-                var sum: Float = 0
-                let offset = i * stride
-                for ch in 0..<usedChannels {
-                    sum += Float(srcChannels[ch][offset])
-                }
-                dst[i] = sum * inv
-            }
+            downmixInteger(channels: firstChannelOnly ? 1 : channels, stride: source.stride,
+                           frameCount: frameCount, into: dst) { UnsafePointer(srcChannels[$0]) }
             return true
 
         default:

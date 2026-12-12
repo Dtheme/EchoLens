@@ -31,7 +31,11 @@ final class AnchoredRegionTranslationModel {
     private(set) var isTranslating = false
     private(set) var isEmptyOCR = false
     private(set) var streamingText: String?
-    private(set) var result: QuickTextTranslation.Result?
+    private var completedResult: QuickTextTranslation.Result?
+    private(set) var result: QuickTextTranslation.Result? {
+        get { phrasebook.current(completedResult, original: sourceText) }
+        set { completedResult = newValue }
+    }
     private(set) var activeStreamMetadata: (source: SpeechLanguage, target: SpeechLanguage, engine: TranslationEngine)?
     private(set) var failure: String?
     private(set) var configurationDestination: QuickTextTranslation.ConfigurationDestination?
@@ -41,12 +45,18 @@ final class AnchoredRegionTranslationModel {
     private(set) var editorFocusRequest = 0
 
     init(state: AppState? = nil) {
-        self.state = state ?? .shared
+        let state = state ?? .shared
+        self.state = state
+        self.source = state.quickSourceLanguage
+        self.target = state.quickTargetLanguage
     }
 
-    var source: LanguageSelection { state.quickSourceLanguage }
-    var target: LanguageSelection { state.quickTargetLanguage }
+    // Keep a pinned result and its language label together as other windows change preferences.
+    private(set) var source: LanguageSelection
+    private(set) var target: LanguageSelection
     var configuredEngine: TranslationEngine { QuickTextTranslation.provider(for: state.quickTranslationEngine) }
+    var phrasebook: QuickPhrasebook { state.quickPhrasebook }
+    func reportPhraseError(_ message: String) { feedbackMessage = message }
 
     var isSourceEdited: Bool {
         let currentTrimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,6 +90,8 @@ final class AnchoredRegionTranslationModel {
     func beginCaptureSession(croppedImage: CGImage, scale: CGFloat) {
         cancelAllWork()
         mode = .capture
+        source = state.quickSourceLanguage
+        target = state.quickTargetLanguage
         thumbnail = QuickTranslationImage(cgImage: croppedImage)
         captureScale = max(scale, 1.0)
         initialOCRText = ""
@@ -94,6 +106,7 @@ final class AnchoredRegionTranslationModel {
         let generation = requestGeneration
         let currentSource = source
         let currentTarget = target
+        let captureEngine = configuredEngine
         isRecognizingOCR = true
 
         activeWorkTask = Task { [weak self] in
@@ -116,6 +129,10 @@ final class AnchoredRegionTranslationModel {
                     return
                 }
 
+                guard captureEngine == self.configuredEngine else {
+                    self.activeWorkTask = nil
+                    return
+                }
                 await self.runTranslationPipeline(text: trimmed, generation: generation)
             } catch is CancellationError {
                 return
@@ -146,26 +163,18 @@ final class AnchoredRegionTranslationModel {
         guard self.isComposing != isComposing || sourceText != newText else { return }
         self.isComposing = isComposing
         sourceText = newText
-        didCopyTranslation = false
-        didCopySource = false
-        feedbackMessage = nil
-
-        editDebounceTask?.cancel()
-        editDebounceTask = nil
-        activeWorkTask?.cancel()
-        activeWorkTask = nil
-        isTranslating = false
+        // Invalidate queued streaming callbacks as soon as editing starts, including IME composition.
+        cancelAllWork()
+        resetTranslationOutputs()
 
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         isEmptyOCR = trimmed.isEmpty && initialOCRText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         guard !isComposing else { return }
-        guard !trimmed.isEmpty else {
-            resetTranslationOutputs()
-            return
-        }
+        guard !trimmed.isEmpty else { return }
 
         // Debounce 280 ms and re-run translation without re-running OCR.
+        let engine = configuredEngine
         editDebounceTask = Task { [weak self] in
             do {
                 try await Task.sleep(for: .milliseconds(280))
@@ -174,12 +183,13 @@ final class AnchoredRegionTranslationModel {
             }
             guard let self, !Task.isCancelled else { return }
             self.editDebounceTask = nil
+            guard self.configuredEngine == engine else { return }
             self.translateEditedTextNow()
         }
     }
 
     func translateEditedTextNow() {
-        guard mode == .capture, !isRecognizingOCR else { return }
+        guard mode == .capture, !isRecognizingOCR, !isComposing else { return }
         editDebounceTask?.cancel()
         editDebounceTask = nil
         activeWorkTask?.cancel()
@@ -198,15 +208,19 @@ final class AnchoredRegionTranslationModel {
         resetTranslationOutputs()
         requestGeneration &+= 1
         let generation = requestGeneration
+        let engine = configuredEngine
         activeWorkTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.isCurrent(generation), self.configuredEngine == engine else { return }
             await self.runTranslationPipeline(text: trimmed, generation: generation)
         }
     }
 
     func setDirection(source newSource: LanguageSelection, target newTarget: LanguageSelection) {
         guard source != newSource || target != newTarget else { return }
-        let recognitionScriptChanged = (source != newSource) && !isSourceEdited
+        let recognitionScriptChanged = !isSourceEdited && (source != newSource
+            || (source.isAutomatic && target.isAutomatic != newTarget.isAutomatic))
+        source = newSource
+        target = newTarget
         state.quickSourceLanguage = newSource
         state.quickTargetLanguage = newTarget
 
@@ -223,17 +237,17 @@ final class AnchoredRegionTranslationModel {
     }
 
     func invalidateIfEngineChanged() {
-        guard mode == .capture, !isRecognizingOCR, !isTranslating else { return }
-        let currentEngine = configuredEngine
-        if let result, result.engine != currentEngine {
-            translateEditedTextNow()
-        }
+        guard mode == .capture, !isRecognizingOCR else { return }
+        // Never resubmit an existing selection to a different provider without a new action.
+        cancelAllWork()
+        resetTranslationOutputs()
     }
 
     @discardableResult
     func copyTranslation(to pasteboard: NSPasteboard = .general) -> Bool {
-        guard let text = displayTranslationText?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else {
+        guard let result, result.engine == configuredEngine, !isTranslating else { return false }
+        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
             return false
         }
         pasteboard.clearContents()
@@ -256,6 +270,8 @@ final class AnchoredRegionTranslationModel {
 
     func cancelAllWork() {
         requestGeneration &+= 1
+        streamingText = nil
+        activeStreamMetadata = nil
         editDebounceTask?.cancel()
         editDebounceTask = nil
         activeWorkTask?.cancel()
@@ -267,9 +283,13 @@ final class AnchoredRegionTranslationModel {
     func didDismiss() {
         cancelAllWork()
         isComposing = false
-        didCopyTranslation = false
-        didCopySource = false
-        feedbackMessage = nil
+        thumbnail = nil
+        initialOCRText = ""
+        sourceText = ""
+        recognizedLineCount = 0
+        isSourceDrawerExpanded = false
+        isEmptyOCR = false
+        resetTranslationOutputs()
     }
 
     private func resetTranslationOutputs() {
@@ -295,70 +315,22 @@ final class AnchoredRegionTranslationModel {
 
         do {
             try Task.checkCancellation()
-            if engine == .apple {
-                let translated = try await QuickTextTranslation.translate(
-                    text,
-                    from: currentSource,
-                    to: currentTarget,
-                    state: state,
-                    engine: .apple
-                )
-                guard isCurrent(generation) else { return }
-                result = translated
-                streamingText = nil
-                isTranslating = false
-                activeWorkTask = nil
-                return
-            }
-
-            // Streaming CloudTranslator path when a cloud engine is configured.
             let resolved = try await QuickTextTranslation.resolveRequest(
-                text,
-                from: currentSource,
-                to: currentTarget,
-                engine: engine
+                text, from: currentSource, to: currentTarget, engine: engine
             )
-            guard isCurrent(generation) else { return }
+            guard isCurrent(generation), configuredEngine == engine else { return }
             activeStreamMetadata = (resolved.source, resolved.target, engine)
-
-            let config = state.cloudConfig(for: engine)
-            try QuickTextTranslation.validateCloudEndpoint(config.baseURL)
-            guard let key = KeychainStore.apiKey(for: engine, baseURL: config.baseURL)?
-                .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-                throw QuickTextTranslation.ProviderFailure(
-                    message: "\(engine.displayName) 缺少 API Key。",
-                    destination: .cloud
-                )
-            }
-
-            let translator = CloudTranslator(engine: engine, config: config, apiKey: key)
-            let options = TranslationOptions(glossary: state.translationGlossary, isWrittenText: true)
-
-            let finalText = try await translator.translateStream(
-                resolved.text,
-                from: resolved.source,
-                to: resolved.target,
-                context: [],
-                options: options,
-                onPartial: { [weak self] partial in
-                    Task { @MainActor [weak self] in
-                        guard let self, self.isCurrent(generation) else { return }
-                        self.streamingText = partial
-                    }
+            let translated = try await QuickTextTranslation.translate(
+                resolved, state: state, engine: engine, useSavedPhrases: true
+            ) { [weak self] partial in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isCurrent(generation), self.isTranslating,
+                          self.configuredEngine == engine else { return }
+                    self.streamingText = partial
                 }
-            )
-
-            guard isCurrent(generation) else { return }
-            let trimmedFinal = finalText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedFinal.isEmpty else {
-                throw QuickTextTranslation.ValidationError.emptyTranslation
             }
-            result = QuickTextTranslation.Result(
-                text: trimmedFinal,
-                source: resolved.source,
-                target: resolved.target,
-                engine: engine
-            )
+            guard isCurrent(generation), configuredEngine == engine else { return }
+            result = translated
             streamingText = nil
             isTranslating = false
             activeWorkTask = nil
@@ -371,7 +343,7 @@ final class AnchoredRegionTranslationModel {
             activeWorkTask = nil
             let providerFailure = QuickTextTranslation.providerFailure(for: error)
             if (error as? QuickTextTranslation.ValidationError) == .inputTooLong {
-                failure = "选区文字过多（上限 \(QuickTextTranslation.maximumCharacters) 字），请缩小框选范围或编辑分段。"
+                failure = "选区文字超过 \(QuickTextTranslation.maximumCharacters) 字"
             } else {
                 failure = providerFailure?.errorDescription ?? error.localizedDescription
             }
@@ -385,8 +357,6 @@ final class AnchoredRegionTranslationModel {
 struct AnchoredRegionTranslationView: View {
     static let cardWidth: CGFloat = 480
 
-    @State private var languages = SpeechLanguage.tier1LiveLanguages
-    @State private var targets = SpeechLanguage.tier1LiveLanguages
     @State private var sourceEditorHeight: CGFloat = 62
     @State private var translationTextHeight: CGFloat = 24
 
@@ -425,23 +395,6 @@ struct AnchoredRegionTranslationView: View {
         .onChange(of: model.configuredEngine) { _, _ in
             model.invalidateIfEngineChanged()
         }
-        .task(id: [model.source.rawValue, model.configuredEngine.rawValue]) {
-            let currentSource = model.source
-            let engine = model.configuredEngine
-            let catalog = await LanguageCapabilities.catalog()
-            let targetOptions = await LanguageCapabilities.targets(
-                for: currentSource,
-                engine: engine,
-                catalog: catalog,
-                allowsMultilingualDetection: true
-            )
-            guard !Task.isCancelled else { return }
-            let sourcePool = engine == .apple
-                ? catalog.translation
-                : LanguageCapabilities.sorted(catalog.translation + catalog.speech)
-            if !sourcePool.isEmpty { languages = sourcePool }
-            if !targetOptions.isEmpty { targets = targetOptions }
-        }
         .accessibilityAction(named: Text("关闭区域截屏快译")) { onClose() }
     }
 
@@ -473,12 +426,6 @@ struct AnchoredRegionTranslationView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("需要屏幕录制权限")
                     .font(.system(size: 15, weight: .semibold))
-
-                Text("请在系统设置中允许 EchoLens 录制屏幕，以识别画面文字。")
-                    .font(.system(size: 12.5))
-                    .lineSpacing(2.5)
-                    .foregroundStyle(EchoPanelPalette.detailInk)
-                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 8) {
                     Spacer()
@@ -542,7 +489,10 @@ struct AnchoredRegionTranslationView: View {
                     .help(model.isPinned ? "已固定卡片（切换窗口时不自动关闭）" : "固定卡片以对照阅读")
                     .accessibilityLabel(model.isPinned ? "取消固定卡片" : "固定卡片")
 
-                    directionMenu
+                    QuickTranslationDirectionMenu(
+                        source: model.source, target: model.target,
+                        engine: model.configuredEngine, setDirection: model.setDirection
+                    )
                 }
             }
             .padding(.vertical, 8)
@@ -559,94 +509,6 @@ struct AnchoredRegionTranslationView: View {
             .frame(width: 30, height: height, alignment: .leading)
             .overlay { AnchoredWindowGrip(onMove: onWindowMoved) }
             .accessibilityHidden(true)
-    }
-
-    // MARK: - Direction Menu
-
-    private var directionMenu: some View {
-        let label = compactDirectionLabel
-
-        return Menu {
-            Button("自动中英互译") { model.setDirection(source: .auto, target: .auto) }
-                .disabled(model.source == .auto && model.target == .auto)
-            Button("自动中日互译") { model.setDirection(source: .bilingual(.chineseJapanese), target: .auto) }
-                .disabled(model.source == .bilingual(.chineseJapanese) && model.target == .auto)
-            Button("英译中") { model.setDirection(source: .english, target: .chinese) }
-                .disabled(model.source == .english && model.target == .chinese)
-            Button("中译英") { model.setDirection(source: .chinese, target: .english) }
-                .disabled(model.source == .chinese && model.target == .english)
-            Button("日译中") { model.setDirection(source: .japanese, target: .chinese) }
-                .disabled(model.source == .japanese && model.target == .chinese)
-
-            Divider()
-
-            Menu("原语言") {
-                languageOption(
-                    model.target == .auto ? "自动识别（中⇄英）" : "自动识别",
-                    selected: model.source == .auto
-                ) {
-                    model.setDirection(source: .auto, target: model.target)
-                }
-                ForEach(Array(BilingualPair.commonPresets.dropFirst())) { pair in
-                    let selection = LanguageSelection.bilingual(pair)
-                    languageOption(pair.displayName, selected: model.source == selection) {
-                        model.setDirection(source: selection, target: .auto)
-                    }
-                }
-                Divider()
-                ForEach(languages) { language in
-                    let candidate = LanguageSelection(language: language)
-                    languageOption(language.menuDisplayName, selected: candidate == model.source) {
-                        let nextTarget = model.target.concrete.map { language.matchesTranslationLanguage($0) } == true
-                            ? LanguageSelection.auto
-                            : model.target
-                        model.setDirection(source: candidate, target: nextTarget)
-                    }
-                }
-            }
-
-            Menu("目标语言") {
-                languageOption("自动目标", selected: model.target == .auto) {
-                    model.setDirection(source: model.source, target: .auto)
-                }
-                ForEach(targets) { language in
-                    let candidate = LanguageSelection(language: language)
-                    languageOption(language.menuDisplayName, selected: candidate == model.target) {
-                        model.setDirection(source: model.source, target: candidate)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(label).lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .accessibilityHidden(true)
-            }
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(QuickTranslationCommand(appearance: .selected))
-        .accessibilityLabel("翻译方向")
-        .accessibilityValue(label)
-    }
-
-    private var compactDirectionLabel: String {
-        if let concreteSource = model.source.concrete {
-            let targetSymbol = (model.target.concrete ?? concreteSource.counterpart).compactSymbol
-            return "\(concreteSource.compactSymbol) → \(targetSymbol)"
-        }
-        if let concreteTarget = model.target.concrete {
-            return "\(model.source.shortName) → \(concreteTarget.compactSymbol)"
-        }
-        return model.source.shortName
-    }
-
-    private func languageOption(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(selected ? "✓ \(title)" : title)
-        }
-        .disabled(selected)
     }
 
     // MARK: - Collapsible Editable OCR Drawer (⌘E)
@@ -703,7 +565,10 @@ struct AnchoredRegionTranslationView: View {
                 }
                 .frame(height: min(196, max(translationTextHeight, 22)))
 
-                commandBar(canCopyTranslation: true)
+                if let result = model.result {
+                    TranslationReviewNote(original: model.sourceText, translation: result.text).equatable()
+                }
+                commandBar(canCopyTranslation: model.result != nil)
             } else if model.isRecognizingOCR {
                 statusRow("识别中…", isWorking: true) {
                     Button("停止", action: model.cancelAllWork)
@@ -739,8 +604,12 @@ struct AnchoredRegionTranslationView: View {
                         }
                     }
                 }
+            } else if !model.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                statusRow("待翻译") {
+                    Button("翻译", action: model.translateEditedTextNow)
+                }
             } else {
-                statusRow("输入原文以翻译") {
+                statusRow("暂无原文") {
                     Button("重截", action: onRecapture)
                 }
             }
@@ -795,7 +664,9 @@ struct AnchoredRegionTranslationView: View {
                 .help("复制识别或校订后的原文")
             }
 
-            if canCopyTranslation {
+            if canCopyTranslation, let result = model.result {
+                SavedPhraseButton(book: model.phrasebook, original: model.sourceText, result: result,
+                                  onFailure: model.reportPhraseError)
                 Button {
                     onConfirmCopyAndClose()
                 } label: {
@@ -803,15 +674,19 @@ struct AnchoredRegionTranslationView: View {
                         Text("已复制")
                     } else {
                         HStack(spacing: 4) {
-                            Text("Enter")
-                                .font(.system(size: 10, design: .monospaced))
                             Text("复制译文")
+                            Image(systemName: "return")
+                                .font(.system(size: 10, weight: .medium))
+                                .accessibilityHidden(true)
                         }
                     }
                 }
                 .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 .help("按 Enter 复制译文并关闭")
                 .accessibilityLabel(model.didCopyTranslation ? "已复制译文" : "复制译文")
+            } else if model.isTranslating {
+                Button("停止", action: model.cancelAllWork)
+                    .buttonStyle(QuickTranslationCommand(appearance: .selected))
             }
         }
     }
@@ -828,8 +703,8 @@ struct AnchoredRegionTranslationView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("\(pair.source.displayName) → \(pair.target.displayName)")
                     .font(.system(size: 11, weight: .medium))
-                if pair.engine.isCloud {
-                    Text(pair.engine.displayName)
+                if pair.engine.isCloud || model.result?.isSavedPhrase == true {
+                    Text(model.result?.providerLabel ?? pair.engine.displayName)
                         .font(.system(size: 10))
                 }
             }
