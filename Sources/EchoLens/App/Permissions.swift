@@ -3,35 +3,68 @@ import AppKit
 import CoreGraphics
 
 enum Permissions {
-    static func requestMicrophone() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized: return true
-        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .audio)
-        default: return false
-        }
+    static var microphoneStatus: AVAuthorizationStatus {
+        AVCaptureDevice.authorizationStatus(for: .audio)
     }
 
-    static var microphoneGranted: Bool {
-        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    static func requestMicrophone(
+        status: AVAuthorizationStatus = microphoneStatus,
+        request: () async -> Bool = { await AVCaptureDevice.requestAccess(for: .audio) }
+    ) async -> Bool {
+        switch status {
+        case .authorized: return true
+        case .notDetermined: return await request()
+        default: return false
+        }
     }
 
     static var screenCaptureGranted: Bool {
         CGPreflightScreenCaptureAccess()
     }
 
-    @discardableResult
-    static func requestScreenCapture() -> Bool {
-        CGRequestScreenCaptureAccess()
+    static func requestScreenCapture(
+        preflight: () -> Bool = CGPreflightScreenCaptureAccess,
+        request: () -> Bool = CGRequestScreenCaptureAccess
+    ) -> Bool {
+        preflight() || request() || preflight()
     }
 
-    static func openScreenCaptureSettings() {
-        openPrivacySettings("Privacy_ScreenCapture")
+    enum PrivacyPane: String {
+        case microphone = "Privacy_Microphone"
+        case systemAudio = "Privacy_AudioCapture"
+        case screenCapture = "Privacy_ScreenCapture"
     }
 
-    static func openPrivacySettings(_ anchor: String) {
-        // anchors: "Privacy_Microphone", "Privacy_AudioCapture", "Privacy_SpeechRecognition", "Privacy_ScreenCapture"
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
-            NSWorkspace.shared.open(url)
+    static func openPrivacySettings(_ pane: PrivacyPane) {
+        let privacy = "x-apple.systempreferences:com.apple.preference.security"
+        if let url = URL(string: "\(privacy)?\(pane.rawValue)"), NSWorkspace.shared.open(url) { return }
+        if let fallback = URL(string: privacy) {
+            NSWorkspace.shared.open(fallback)
+        }
+    }
+}
+
+enum AudioSourceIssue: LocalizedError, Equatable {
+    case microphoneAccess(AVAuthorizationStatus)
+    case systemAudioAccess
+    case failure(String)
+
+    var errorDescription: String? { message }
+
+    var message: String {
+        switch self {
+        case .microphoneAccess(.restricted): "麦克风访问受系统限制，请联系设备管理员。"
+        case .microphoneAccess: "请在「隐私与安全性 › 麦克风」中允许 EchoLens，然后重试。"
+        case .systemAudioAccess: "无法访问系统音频，请在「隐私与安全性 › 录屏与系统录音」中检查 EchoLens 的录音权限。"
+        case .failure(let message): message
+        }
+    }
+
+    var privacyPane: Permissions.PrivacyPane? {
+        switch self {
+        case .microphoneAccess(.restricted), .failure: nil
+        case .microphoneAccess: .microphone
+        case .systemAudioAccess: .systemAudio
         }
     }
 }

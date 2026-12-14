@@ -144,6 +144,8 @@ final class MicCapture: @unchecked Sendable {
     // MARK: Lifecycle Internals (requires `lifecycleLock`)
 
     private func startLocked(voiceProcessing: Bool, deviceUID: String?) throws {
+        let status = Permissions.microphoneStatus
+        guard status == .authorized else { throw AudioSourceIssue.microphoneAccess(status) }
         startGeneration &+= 1
         let gen = startGeneration
         pendingRestartWorkItem?.cancel()

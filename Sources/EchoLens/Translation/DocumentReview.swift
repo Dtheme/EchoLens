@@ -18,11 +18,16 @@ struct DocumentReview: Sendable {
     }
 
     mutating func recheck(_ segment: TranslationSegment) {
-        guard let index = flagged.firstIndex(where: { $0.id == segment.id }) else { return }
+        let index = flagged.firstIndex(where: { $0.id == segment.id })
         if let message = Self.message(for: segment) {
             warnings[segment.id] = message
-            flagged[index] = segment
-        } else {
+            if let index {
+                flagged[index] = segment
+            } else {
+                let next = flagged.firstIndex { $0.ordinal > segment.ordinal } ?? flagged.endIndex
+                flagged.insert(segment, at: next)
+            }
+        } else if let index {
             flagged.remove(at: index)
             warnings[segment.id] = nil
         }

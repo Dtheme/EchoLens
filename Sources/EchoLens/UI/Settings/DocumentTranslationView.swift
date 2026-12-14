@@ -1,9 +1,16 @@
 import AppKit
-import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct DocumentTranslationView: View {
+    struct TranslationSetup: Equatable, Sendable {
+        let source: LanguageSelection
+        let target: LanguageSelection
+        let engine: TranslationEngine
+        let config: CloudEngineConfig?
+        let glossary: String
+    }
+
     struct QueuedDocument: Identifiable, Sendable {
         let url: URL
         let format: TranslationDocumentFormat
@@ -17,6 +24,8 @@ struct DocumentTranslationView: View {
         var resolvedPairLabel: String?
         var translationTarget: SpeechLanguage?
         var isTranslated: Bool = false
+        var setup: TranslationSetup?
+        var hasUnexportedEdits = false
 
         var id: URL { url }
 
@@ -76,6 +85,16 @@ struct DocumentTranslationView: View {
     @Environment(\.openWindow) private var openWindow
 
     @State private var documents: [QueuedDocument] = []
+    @State private var readingMode: DocumentReadingMode
+    @State private var showsQueue: Bool
+
+    init(documents: [QueuedDocument] = [], readingMode: DocumentReadingMode = .parallel) {
+        _documents = State(initialValue: documents)
+        _selectedFile = State(initialValue: documents.first?.url)
+        _readingMode = State(initialValue: readingMode)
+        _showsQueue = State(initialValue: documents.count > 1)
+    }
+
     @State private var parseTasks: [URL: Task<Void, Never>] = [:]
     @State private var waitingForParse: (url: URL, completion: AsyncStream<Void>.Continuation)?
     private static let concurrentParseLimit = 2
@@ -92,19 +111,22 @@ struct DocumentTranslationView: View {
     @State private var selectedFile: URL?
     @State private var statusMessage: String?
     @State private var needsSettingsShortcut = false
-    @State private var isDropTargeted = false
 
-    @State private var showsOriginalPDFSplit = false
-    @State private var focusedPDFPage: Int = 1
-    @State private var editingSegmentKey: SegmentEditKey?
-    @State private var editingDraft: String = ""
-    @State private var review: DocumentReview?
-    @State private var reviewingFile: URL?
+    @State private var editingID: Int?
+    @State private var rememberedPositions: [URL: Int] = [:]
+    @State private var showsExport = false
+    @State private var exportAll = false
+    @State private var confirmsRetranslation = false
+    @State private var confirmsBatchRestart = false
+    @State private var pendingRemoval: URL?
+    @State private var confirmsClear = false
 
-    private struct SegmentEditKey: Equatable {
-        let fileURL: URL
-        let segmentID: Int
+    private var pendingIndices: [Int] {
+        documents.indices.filter { !documents[$0].isTranslated && (documents[$0].isParsing || documents[$0].totalSegments > 0) }
     }
+
+    private var canChangeFiles: Bool { operation == nil && editingID == nil }
+    private var hasPendingEdits: Bool { editingID != nil || documents.contains(where: \.hasUnexportedEdits) }
 
     private var finishedDocuments: [QueuedDocument] {
         documents.filter(\.canExport)
@@ -147,66 +169,48 @@ struct DocumentTranslationView: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if let statusMessage {
+                notice(statusMessage)
+            }
             if documents.isEmpty {
-                emptyDropView
+                DocumentImportView(chooseFiles: chooseFiles)
+                    .modifier(DocumentFileDrop(add: appendFiles))
             } else {
-                HSplitView {
-                    sidebarQueue
-                        .padding(.leading, 14)
-                        .padding(.trailing, 7)
-                        .frame(minWidth: 220, idealWidth: 250, maxWidth: 310)
-
-                    detailStage
-                        .padding(.leading, 7)
-                        .padding(.trailing, 14)
-                        .frame(minWidth: 478, maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .padding(.vertical, 12)
-            }
-        }
-        .frame(minWidth: 780, minHeight: 500)
-        .overlay {
-            if isDropTargeted {
-                RoundedRectangle(cornerRadius: PanelMetrics.groupRadius)
-                    .strokeBorder(EchoPanelPalette.liveDot.opacity(0.72), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                    .padding(8)
-                    .allowsHitTesting(false)
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(action: chooseFiles) {
-                    Label("添加文件…", systemImage: "plus")
-                }
-                .keyboardShortcut("o", modifiers: .command)
-                .help("添加文件 (⌘O)")
-                .disabled(operation != nil)
-            }
-
-            ToolbarItem(placement: .principal) {
-                Picker("排版", selection: $outputLayout) {
-                    ForEach(DocumentOutputLayout.allCases) { mode in
-                        Text(mode.displayName).tag(mode)
+                HStack(spacing: 0) {
+                    if showsQueue {
+                        sidebarQueue.frame(width: 224)
+                            .modifier(DocumentFileDrop(add: appendFiles))
+                        Divider()
+                    }
+                    if let doc = selectedDocument {
+                        stageBody(for: doc)
+                            .id(doc.url)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .modifier(DocumentFileDrop(add: appendFiles))
                     }
                 }
-                .pickerStyle(.segmented)
-                .disabled(isExporting)
-                .fixedSize()
-                .help("输出排版")
+            }
+        }
+        .frame(minWidth: 760, minHeight: 490)
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                if !documents.isEmpty {
+                    Button { showsQueue.toggle() } label: {
+                        Label("文件列表", systemImage: "sidebar.left")
+                    }
+                    .keyboardShortcut("s", modifiers: [.command, .control])
+                    .help("显示或隐藏文件列表 (⌃⌘S)")
+                }
+                Button(action: chooseFiles) { Label("添加文件…", systemImage: "plus") }
+                    .keyboardShortcut("o", modifiers: .command)
+                    .help("添加文件 (⌘O)")
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
-                engineMenu
-                    .disabled(operation != nil)
-
-                directionMenu
-                    .disabled(operation != nil)
-
+                engineMenu.disabled(!canChangeFiles)
+                directionMenu.disabled(!canChangeFiles)
                 if !documents.isEmpty {
-                    exportToolbarItem
-                        .disabled(editingSegmentKey != nil)
-
                     if let operation {
                         Button("停止") {
                             statusMessage = "正在停止…"
@@ -214,19 +218,60 @@ struct DocumentTranslationView: View {
                         }
                         .keyboardShortcut(".", modifiers: .command)
                     } else {
-                        Button("开始翻译", action: translateFiles)
-                            .buttonStyle(EchoButtonStyle(.prominent))
-                            .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(editingSegmentKey != nil || !documents.contains { $0.totalSegments > 0 })
+                        if selectedDocument?.canExport == true {
+                            Button { confirmsRetranslation = true } label: {
+                                Label("重新翻译当前文件", systemImage: "arrow.clockwise")
+                            }
+                            .help("用所选引擎和语言重新翻译当前文件")
+                            .disabled(editingID != nil)
+                        }
+                        if !finishedDocuments.isEmpty {
+                            Button {
+                                exportAll = selectedDocument?.canExport != true
+                                showsExport = true
+                            } label: {
+                                Label("导出", systemImage: "square.and.arrow.up")
+                                    .labelStyle(.titleAndIcon)
+                            }
+                            .keyboardShortcut("s", modifiers: .command)
+                            .disabled(editingID != nil)
+                            .help("选择导出范围与排版 (⌘S)")
+                            .popover(isPresented: $showsExport, arrowEdge: .bottom) { exportOptions }
+                        }
+                        if !pendingIndices.isEmpty {
+                            Button(translationButtonTitle) { translateFiles(indices: pendingIndices) }
+                                .buttonStyle(EchoButtonStyle(.prominent))
+                                .keyboardShortcut(.return, modifiers: .command)
+                                .disabled(editingID != nil)
+                                .help(engineChoice == .apple ? "在本机翻译 (⌘↩)" : "将待译文本发送至所选云端引擎 (⌘↩)")
+                        }
                     }
                 }
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard operation == nil else { return false }
-            return appendFiles(urls)
-        } isTargeted: { targeted in
-            isDropTargeted = targeted && operation == nil
+        .confirmationDialog("翻译设置已更改", isPresented: $confirmsBatchRestart) {
+            Button("按新设置翻译") { translateFiles(indices: pendingIndices, restart: true) }
+        } message: {
+            Text("未完成的文件将从头翻译。目标语言不变时保留手工修改。已完成的文件不受影响。")
+        }
+        .confirmationDialog("重新翻译当前文件？", isPresented: $confirmsRetranslation) {
+            Button("重新翻译") {
+                if let selectedIndex { translateFiles(indices: [selectedIndex], restart: true) }
+            }
+        } message: {
+            Text("将替换当前文件的机器译文。目标语言不变时保留手工修改，切换目标语言会清除修改。")
+        }
+        .confirmationDialog("移除文件？", isPresented: Binding(
+            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { url in
+            Button("移除", role: .destructive) { removeDocument(url) }
+        } message: { url in
+            Text("「\(url.lastPathComponent)」尚未导出的译文和修改将丢失。原文件会保留。")
+        }
+        .confirmationDialog("清空文件列表？", isPresented: $confirmsClear) {
+            Button("清空列表", role: .destructive, action: clearQueue)
+        } message: {
+            Text("尚未导出的译文和修改将丢失。原文件会保留。")
         }
         .onAppear {
             startPendingParses()
@@ -243,25 +288,50 @@ struct DocumentTranslationView: View {
                 catalog = loaded
             }
         }
-        .onChange(of: selectedFile) { _, _ in
-            closeReview()
-            cancelInlineEditing()
-            focusedPDFPage = 1
+        .onChange(of: hasPendingEdits, initial: true) {
+            state.hasUnexportedDocumentEdits = hasPendingEdits
         }
-        .task(id: reviewingFile) {
-            guard let file = reviewingFile, let doc = selectedDocument, doc.url == file,
-                  let segments = doc.ast?.segments else { return }
-            let result = try? await DocumentReview.scan(segments)
-            guard !Task.isCancelled, reviewingFile == file, selectedFile == file else { return }
-            review = result
+        .dismissalConfirmationDialog("关闭文档翻译？", shouldPresent: hasPendingEdits) {
+            Button("放弃修改并关闭", role: .destructive) { editingID = nil }
+            Button("返回校订", role: .cancel) {}
+        } message: {
+            Text("尚未导出的校订将丢失。")
         }
         .onDisappear {
-            closeReview()
+            state.hasUnexportedDocumentEdits = false
             operation?.cancel()
             for task in parseTasks.values { task.cancel() }
             parseTasks.removeAll()
         }
         .echoWorkspaceStyle()
+    }
+
+    private var translationButtonTitle: String {
+        if pendingIndices.count > 1 { return "翻译 \(pendingIndices.count) 个文件" }
+        guard let i = pendingIndices.first else { return "开始翻译" }
+        if documents.count > 1 && selectedFile != documents[i].url { return "翻译 1 个待译文件" }
+        if documents[i].canExport { return "继续翻译" }
+        return documents[i].translationFailure == nil ? "开始翻译" : "重试翻译"
+    }
+
+    private func notice(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            if operation != nil { ProgressView().controlSize(.small) }
+            Text(message).lineLimit(2).help(message)
+            Spacer(minLength: 4)
+            if needsSettingsShortcut && operation == nil {
+                Button("打开设置…") { showWorkspaceWindow(WindowID.settings, with: openWindow) }
+            }
+            if operation == nil {
+                Button { statusMessage = nil } label: {
+                    Label("关闭提示", systemImage: "xmark").labelStyle(.iconOnly)
+                }.buttonStyle(.plain)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 9)
+        .background(EchoPanelPalette.controlFill)
     }
 
     // MARK: - Toolbar Menus
@@ -338,385 +408,189 @@ struct DocumentTranslationView: View {
     }
 
     @ViewBuilder
-    private var exportToolbarItem: some View {
-        if finishedDocuments.count > 1 {
-            Menu {
-                if let doc = selectedDocument {
-                    Button("导出「\(doc.url.lastPathComponent)」…") {
-                        saveSingleDocument(doc)
+    private var exportOptions: some View {
+        let ready = finishedDocuments
+        let exportingQueue = exportAll || selectedDocument?.canExport != true
+        let scope = exportingQueue ? ready : ready.filter { $0.url == selectedFile }
+        VStack(alignment: .leading, spacing: 15) {
+            Text("导出译文").font(.headline)
+            if ready.count > 1 && selectedDocument?.canExport == true {
+                Picker("范围", selection: $exportAll) {
+                    Text("当前文件").tag(false)
+                    Text("全部可导出文件 (\(ready.count))").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+            if scope.count == 1, let file = scope.first {
+                Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                Picker("文件格式", selection: Binding(
+                    get: { file.exportFormat },
+                    set: { format in
+                        if let i = documents.firstIndex(where: { $0.url == file.url }) {
+                            documents[i].exportFormat = format
+                        }
                     }
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(!doc.canExport)
+                )) {
+                    ForEach(file.format.supportedExportFormats) { format in
+                        Text(format.exportMenuTitle(sourceFormat: file.format, originalExtension: file.ast?.originalFileExtension))
+                            .tag(format)
+                    }
+                }.disabled(file.format.supportedExportFormats.count == 1)
+            } else {
+                Text("按各文件选定的格式分别导出，共 \(scope.count) 个文件。").foregroundStyle(.secondary)
+            }
+            Picker("排版", selection: $outputLayout) {
+                ForEach(DocumentOutputLayout.allCases) { layout in
+                    Text(layout.displayName).tag(layout)
                 }
-                Button("全部导出 (\(finishedDocuments.count))…", action: saveAllFinished)
-                    .keyboardShortcut("s", modifiers: [.command, .shift])
-            } label: {
-                Label("导出", systemImage: "square.and.arrow.up")
+            }.pickerStyle(.segmented)
+            if scope.contains(where: { $0.exportFormat == .pdf }) {
+                Text("PDF 将按段落重新排版。").font(.callout).foregroundStyle(.secondary)
             }
-            .disabled(operation != nil)
-            .help("导出译文")
-        } else {
-            Button {
-                if let doc = selectedDocument, doc.canExport {
-                    saveSingleDocument(doc)
-                } else if let first = finishedDocuments.first {
-                    saveSingleDocument(first)
-                }
-            } label: {
-                Label("导出…", systemImage: "square.and.arrow.up")
+            if scope.contains(where: { !$0.isTranslated }) {
+                Label("部分段落尚未翻译，将保留原文。", systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(EchoPanelPalette.warning)
             }
-            .keyboardShortcut("s", modifiers: .command)
-            .disabled((selectedDocument?.canExport != true && finishedDocuments.isEmpty) || operation != nil)
-            .help("导出译文 (⌘S)")
-        }
+            Button(scope.count > 1 ? "选择导出文件夹…" : "选择保存位置…") {
+                showsExport = false
+                if exportingQueue { saveAllFinished() }
+                else if let doc = scope.first { saveSingleDocument(doc) }
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .disabled(scope.isEmpty)
+        }.padding(20).frame(width: 330)
     }
-
-    // MARK: - Empty Drop Canvas
-
-    private var emptyDropView: some View {
-        VStack(spacing: 15) {
-            Image(systemName: isDropTargeted ? "square.and.arrow.down" : "doc.badge.plus")
-                .font(.system(size: 24, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(EchoPanelPalette.iconInk)
-                .frame(width: 53, height: 53)
-                .background(EchoPanelPalette.channel, in: .rect(cornerRadius: 13))
-                .accessibilityHidden(true)
-
-            Text(isDropTargeted ? "添加文件" : "文档与字幕")
-                .font(.system(size: 20, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-
-            Button("选择文件…", action: chooseFiles)
-                .buttonStyle(EchoButtonStyle(.prominent))
-                .help("添加一个或多个文件（⌘O）")
-                .padding(.top, 3)
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(.callout)
-                    .foregroundStyle(EchoPanelPalette.warning)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: 420)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 30)
-        .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - Sidebar Queue
 
     private var sidebarQueue: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             HStack {
-                Text("文件队列")
-                    .font(.system(size: 12, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
+                Text("文件").font(.headline)
+                Text("\(documents.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Text(documents.count, format: .number)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(EchoPanelPalette.detailInk)
+                Button { confirmsClear = true } label: {
+                    Label("清空列表", systemImage: "trash").labelStyle(.iconOnly)
+                }.buttonStyle(.plain).disabled(!canChangeFiles).help("清空列表")
             }
-            .padding(.horizontal, 11)
-            .padding(.top, 12)
-            .padding(.bottom, 3)
-
+            .padding(.horizontal, 16)
+            .frame(height: 52)
             List(selection: Binding(
                 get: { selectedFile },
-                set: { if editingSegmentKey == nil { selectedFile = $0 } }
+                set: { if let url = $0, editingID == nil { selectedFile = url } }
             )) {
                 ForEach(documents) { doc in
                     SidebarFileRow(
                         document: doc,
                         isQueued: doc.isParsing && parseTasks[doc.url] == nil,
                         isActive: activeFile == doc.url,
-                        canRemove: operation == nil && editingSegmentKey == nil,
-                        onRemove: { removeDocument(doc.url) }
+                        canRemove: canChangeFiles,
+                        onRemove: { requestRemoval(doc) }
                     )
                     .tag(doc.id)
                     .contextMenu {
-                        if doc.canExport && operation == nil && editingSegmentKey == nil {
-                            Button("导出…") { saveSingleDocument(doc) }
-                        }
                         Button("在访达中显示") { revealInFinder(doc.url) }
-                        if operation == nil && editingSegmentKey == nil {
+                        if canChangeFiles {
                             Divider()
-                            Button("移除", role: .destructive) { removeDocument(doc.url) }
-                            if documents.count > 1 {
-                                Button("清空列表", role: .destructive, action: clearQueue)
-                            }
+                            Button("移除", role: .destructive) { requestRemoval(doc) }
                         }
                     }
                 }
             }
-            .disabled(editingSegmentKey != nil)
+            .disabled(editingID != nil)
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .onDeleteCommand {
-                if let selectedFile, operation == nil, editingSegmentKey == nil {
-                    removeDocument(selectedFile)
-                }
+                if let selectedDocument, canChangeFiles { requestRemoval(selectedDocument) }
             }
-
-            if statusMessage != nil || needsSettingsShortcut {
-                HStack(spacing: 8) {
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .help(statusMessage)
-                    }
-                    Spacer(minLength: 0)
-                    if needsSettingsShortcut && operation == nil {
-                        Button("设置…") {
-                            showWorkspaceWindow(WindowID.settings, with: openWindow)
-                        }
-                        .buttonStyle(EchoButtonStyle(.quiet))
-                        .controlSize(.small)
-                    }
+            if documents.count > 1 {
+                Divider()
+                HStack {
+                    Text("已完成 \(documents.filter(\.isTranslated).count) / \(documents.count)")
+                    Spacer()
+                    Button(action: chooseFiles) { Label("添加", systemImage: "plus") }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .font(.callout).foregroundStyle(.secondary)
+                .padding(.horizontal, 14).frame(height: 42)
             }
         }
-        .padding(4)
-        .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+        .background(EchoPanelPalette.controlFill.opacity(0.48))
     }
 
-    // MARK: - Detail Stage
-
-    @ViewBuilder
-    private var detailStage: some View {
-        if let index = selectedIndex {
-            let doc = documents[index]
-            VStack(spacing: 8) {
-                stageHeader(for: doc, index: index)
-
-                stageBody(for: doc)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
-                    .clipShape(.rect(cornerRadius: PanelMetrics.groupRadius))
-                    .buttonStyle(EchoButtonStyle())
-            }
-        } else {
-            Text("未选择文件")
-                .font(.system(size: 14))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
-        }
-    }
-
-    private func stageHeader(for doc: QueuedDocument, index: Int) -> some View {
-        let exportOptions = doc.format.supportedExportFormats
-        let exportBinding = Binding<TranslationDocumentFormat>(
-            get: { documents.indices.contains(index) ? documents[index].exportFormat : doc.exportFormat },
-            set: { newFormat in
-                if documents.indices.contains(index) {
-                    documents[index].exportFormat = newFormat
-                }
-            }
-        )
-
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(doc.url.lastPathComponent)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                HStack(spacing: 9) {
-                    ForEach(stageMetadata(for: doc), id: \.self) { label in
-                        Text(label)
-                            .lineLimit(1)
-                    }
-                }
-                .font(.system(size: 11))
-                .monospacedDigit()
-                .foregroundStyle(EchoPanelPalette.detailInk)
-            }
-
-            Spacer(minLength: 8)
-
-            if doc.canExport {
-                Button {
-                    if reviewingFile == doc.url { closeReview() }
-                    else { reviewingFile = doc.url }
-                } label: {
-                    if reviewingFile == doc.url {
-                        Label("全部段落", systemImage: "list.bullet")
-                    } else {
-                        Label("核对译文", systemImage: "checklist")
-                    }
-                }
-                .controlSize(.small)
-                .fixedSize()
-                .disabled(operation != nil || editingSegmentKey != nil)
-                .help(reviewingFile == doc.url ? "全部段落" : "核对译文")
-            }
-
-            if doc.format == .pdf {
-                Toggle(isOn: $showsOriginalPDFSplit) {
-                    Label("原稿", systemImage: "sidebar.left")
-                }
-                .toggleStyle(.button)
-                .controlSize(.small)
-                .help("分屏显示原 PDF")
-            }
-
-            if exportOptions.count > 1 {
-                Picker("导出格式", selection: exportBinding) {
-                    ForEach(exportOptions) { fmt in
-                        Text(fmt.exportMenuTitle(sourceFormat: doc.format, originalExtension: doc.ast?.originalFileExtension))
-                            .tag(fmt)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .disabled(isExporting)
-                .controlSize(.small)
-                .fixedSize()
-                .help("导出格式")
-            }
-        }
-        .padding(.horizontal, 15)
-        .frame(height: 56)
-        .background(EchoPanelPalette.console, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+    private func requestRemoval(_ doc: QueuedDocument) {
+        if doc.canExport { pendingRemoval = doc.url }
+        else { removeDocument(doc.url) }
     }
 
     @ViewBuilder
     private func stageBody(for doc: QueuedDocument) -> some View {
         if doc.isParsing {
-            ProgressView(parseTasks[doc.url] == nil ? "等待解析…" : "正在解析…")
+            ProgressView(parseTasks[doc.url] == nil ? "等待解析…" : "正在解析 \(doc.url.lastPathComponent)…")
                 .controlSize(.small)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let failure = doc.parseFailure {
-            VStack(spacing: 10) {
-                Text(failure)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                if operation == nil {
-                    Button("重试") { retryParse(for: doc.url) }
-                        .controlSize(.small)
-                }
-            }
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let ast = doc.ast {
-            if ast.segments.isEmpty {
-                Text("未检测到可翻译的文本")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if doc.format == .pdf && showsOriginalPDFSplit {
-                HSplitView {
-                    OriginalPDFPreviewRepresentable(url: doc.url, targetPageNumber: focusedPDFPage)
-                        .frame(minWidth: 218, idealWidth: 320)
-                        .background(EchoPanelPalette.surface)
-
-                    segmentList(doc: doc, ast: ast)
-                        .frame(minWidth: 290)
-                }
-            } else {
-                segmentList(doc: doc, ast: ast)
-            }
-        }
-    }
-
-    private func segmentList(doc: QueuedDocument, ast: TranslationDocumentAST) -> some View {
-        let gutterWidth: CGFloat = doc.format.isSubtitle ? 132 : 76
-        let checking = reviewingFile == doc.url
-        let segments = checking ? (review?.flagged ?? []) : ast.segments
-
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 7) {
-                if let failure = doc.translationFailure {
-                    PanelNotice(symbol: "exclamationmark.circle", tint: EchoPanelPalette.warning, message: failure)
-                }
-
-                if checking {
-                    if let review {
-                        Label(review.flagged.isEmpty
-                              ? "未发现差异 · \(ast.segments.count) 段"
-                              : "待核对  \(review.flagged.count) / \(ast.segments.count)",
-                              systemImage: review.flagged.isEmpty ? "checkmark.circle" : "checklist")
-                            .font(.headline)
-                            .padding(.top, 8)
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                    } else {
-                        ProgressView("正在核对译文…").controlSize(.small)
-                            .frame(maxWidth: .infinity).padding(.top, 24)
+        } else if let ast = doc.ast, !ast.segments.isEmpty {
+            DocumentReader(
+                document: doc, segments: ast.segments, readingMode: $readingMode, editingID: $editingID,
+                isBusy: operation != nil, isTranslating: activeFile == doc.url,
+                startingID: rememberedPositions[doc.url],
+                remember: { id in
+                    if documents.contains(where: { $0.url == doc.url }) { rememberedPositions[doc.url] = id }
+                },
+                onRemove: { requestRemoval(doc) },
+                onReveal: { revealInFinder(doc.url) },
+                onEdit: { id, text in
+                    guard let idx = documents.firstIndex(where: { $0.url == doc.url }) else { return nil }
+                    let before = documents[idx].ast?.segments[id].translatedText
+                    if let text { documents[idx].ast?.updateUserTranslation(text, forSegmentID: id) }
+                    else { documents[idx].ast?.restoreEngineTranslation(forSegmentID: id) }
+                    if before != documents[idx].ast?.segments[id].translatedText {
+                        documents[idx].hasUnexportedEdits = true
                     }
+                    return documents[idx].ast?.segments[id]
                 }
-
-                ForEach(segments) { segment in
-                    let isEditing = editingSegmentKey == SegmentEditKey(fileURL: doc.url, segmentID: segment.id)
-
-                    SegmentInspectorRow(
-                        format: doc.format,
-                        segment: segment,
-                        layout: checking ? .bilingualOriginalFirst : outputLayout,
-                        warning: checking ? review?.warnings[segment.id] : nil,
-                        gutterWidth: gutterWidth,
-                        canEditInline: operation == nil && editingSegmentKey == nil && (checking || segment.translatedText != nil),
-                        isEditing: isEditing,
-                        editingDraft: $editingDraft,
-                        onActivateRow: {
-                            guard editingSegmentKey == nil else { return }
-                            if let page = segment.pageNumber {
-                                focusedPDFPage = page
-                            }
-                            if operation == nil, checking || segment.translatedText != nil {
-                                editingSegmentKey = SegmentEditKey(fileURL: doc.url, segmentID: segment.id)
-                                editingDraft = segment.translatedText ?? ""
-                            }
-                        },
-                        onCommitEdit: {
-                            commitInlineEditing(fileURL: doc.url, segmentID: segment.id)
-                        },
-                        onRestoreOriginalTranslation: {
-                            restoreOriginalSegmentTranslation(fileURL: doc.url, segmentID: segment.id)
-                        },
-                        onCancelEdit: {
-                            cancelInlineEditing()
-                        }
-                    )
-                }
+            )
+        } else {
+            ContentUnavailableView {
+                Label(doc.url.lastPathComponent, systemImage: "doc.badge.ellipsis")
+            } description: {
+                Text(doc.parseFailure ?? "未检测到可翻译的文本")
+            } actions: {
+                Button("重新读取") { retryParse(for: doc.url) }.disabled(!canChangeFiles)
+                Button("移除") { removeDocument(doc.url) }.disabled(!canChangeFiles)
             }
-            .padding(8)
         }
-        .id(doc.url.absoluteString + (checking ? "#review" : "#all"))
     }
 
     // MARK: - Queue Operations
 
     private func chooseFiles() {
-        guard operation == nil else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = TranslationDocumentFormat.allowedOpenContentTypes
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.prompt = "添加"
         guard panel.runModal() == .OK else { return }
-        _ = appendFiles(panel.urls)
+        appendFiles(panel.urls)
     }
 
-    @discardableResult
-    private func appendFiles(_ urls: [URL]) -> Bool {
+    private func appendFiles(_ urls: [URL]) {
+        let previousCount = documents.count
+        let report = Self.append(urls, to: &documents)
+        if operation == nil || report != nil { statusMessage = report }
+        if operation == nil { needsSettingsShortcut = false }
+        guard documents.count > previousCount else { return }
+        if canChangeFiles || selectedFile == nil { selectedFile = documents[previousCount].url }
+        showsQueue = documents.count > 1
+        startPendingParses()
+    }
+
+    static func append(_ urls: [URL], to documents: inout [QueuedDocument]) -> String? {
         var known = Set(documents.map(\.url))
-        let originalCount = documents.count
 
         var unsupported = 0
         var duplicates = 0
         var overflow = 0
         for url in urls {
-            guard url.isFileURL, let format = TranslationDocumentFormat(fileExtension: url.pathExtension) else {
+            guard url.isFileURL, !url.hasDirectoryPath,
+                  let format = TranslationDocumentFormat(fileExtension: url.pathExtension) else {
                 unsupported += 1
                 continue
             }
@@ -734,14 +608,7 @@ struct DocumentTranslationView: View {
         if unsupported > 0 { notices.append("\(unsupported) 个文件格式不支持") }
         if duplicates > 0 { notices.append("已跳过 \(duplicates) 个重复文件") }
         if overflow > 0 { notices.append("队列上限为 30 个文件，另有 \(overflow) 个未添加") }
-        statusMessage = notices.isEmpty ? nil : notices.joined(separator: "，")
-        needsSettingsShortcut = false
-
-        if selectedFile == nil {
-            selectedFile = documents.first?.url
-        }
-        startPendingParses()
-        return documents.count > originalCount
+        return notices.isEmpty ? nil : notices.joined(separator: "，")
     }
 
     private func retryParse(for url: URL) {
@@ -791,11 +658,13 @@ struct DocumentTranslationView: View {
     }
 
     private func removeDocument(_ url: URL) {
-        guard operation == nil, editingSegmentKey == nil else { return }
+        guard operation == nil, editingID == nil else { return }
         parseTasks[url]?.cancel()
         parseTasks.removeValue(forKey: url)
+        rememberedPositions[url] = nil
         let oldIndex = documents.firstIndex { $0.url == url }
         documents.removeAll { $0.url == url }
+        if documents.count <= 1 { showsQueue = false }
         startPendingParses()
         if selectedFile == url {
             if let oldIndex, !documents.isEmpty {
@@ -811,62 +680,37 @@ struct DocumentTranslationView: View {
     }
 
     private func clearQueue() {
-        guard operation == nil, editingSegmentKey == nil else { return }
+        guard operation == nil, editingID == nil else { return }
         for task in parseTasks.values { task.cancel() }
         parseTasks.removeAll()
-        cancelInlineEditing()
+        rememberedPositions.removeAll()
+        showsQueue = false
         documents.removeAll()
         selectedFile = nil
         statusMessage = nil
         needsSettingsShortcut = false
     }
 
-    // MARK: - Inline Post-Editing
-
-    private func closeReview() {
-        reviewingFile = nil
-        review = nil
-    }
-
-    private func recheckSegment(index: Int, segmentID: Int) {
-        guard reviewingFile == documents[index].url, let segments = documents[index].ast?.segments,
-              segments.indices.contains(segmentID) else { return }
-        review?.recheck(segments[segmentID])
-    }
-
-    private func commitInlineEditing(fileURL: URL, segmentID: Int) {
-        if let idx = documents.firstIndex(where: { $0.url == fileURL }) {
-            documents[idx].ast?.updateUserTranslation(editingDraft, forSegmentID: segmentID)
-            recheckSegment(index: idx, segmentID: segmentID)
-        }
-        cancelInlineEditing()
-    }
-
-    private func restoreOriginalSegmentTranslation(fileURL: URL, segmentID: Int) {
-        if let idx = documents.firstIndex(where: { $0.url == fileURL }) {
-            documents[idx].ast?.restoreEngineTranslation(forSegmentID: segmentID)
-            recheckSegment(index: idx, segmentID: segmentID)
-        }
-        cancelInlineEditing()
-    }
-
-    private func cancelInlineEditing() {
-        editingSegmentKey = nil
-        editingDraft = ""
-    }
-
     // MARK: - Batch Translation
 
-    private func translateFiles() {
-        guard operation == nil, editingSegmentKey == nil else { return }
-        closeReview()
+    private var translationSetup: TranslationSetup {
+        let engine = QuickTextTranslation.provider(for: resolvedEngine)
+        return TranslationSetup(source: source, target: target, engine: engine,
+                                config: engine == .apple ? nil : state.cloudConfig(for: engine),
+                                glossary: state.translationGlossary)
+    }
+
+    private func translateFiles(indices: [Int], restart: Bool = false) {
+        guard operation == nil, editingID == nil else { return }
+        let setup = translationSetup
+        if !restart && indices.contains(where: { documents[$0].canExport && documents[$0].setup != setup }) {
+            confirmsBatchRestart = true
+            return
+        }
         needsSettingsShortcut = false
         statusMessage = nil
 
-        let selectedSource = source
-        let selectedTarget = target
-        let engine = QuickTextTranslation.provider(for: resolvedEngine)
-        let glossary = state.translationGlossary
+        let engine = setup.engine
 
         let backend: any BatchTranslationBackend
         if engine == .apple {
@@ -897,7 +741,7 @@ struct DocumentTranslationView: View {
 
             let batchTranslator = BatchDocumentTranslator()
 
-            for index in documents.indices {
+            for (offset, index) in indices.enumerated() {
                 guard !Task.isCancelled else { break }
                 let fileURL = documents[index].url
                 activeFile = fileURL
@@ -924,26 +768,30 @@ struct DocumentTranslationView: View {
                 }
 
                 if documents.count > 1 {
-                    statusMessage = "正在翻译 \(index + 1) / \(documents.count)"
+                    statusMessage = "正在翻译 \(offset + 1) / \(indices.count) · \(fileURL.lastPathComponent)"
                 }
 
                 // Keep the last exportable version intact if a retranslation fails.
                 let previous = documents[index]
+                var resuming = false
                 documents[index].translationFailure = nil
                 do {
                     let sample = initialAST.languageSample(maxCharacters: 800)
                     let resolvedReq = try await QuickTextTranslation.resolveRequest(
                         sample.isEmpty ? initialAST.segments[0].sourceText : sample,
-                        from: selectedSource,
-                        to: selectedTarget,
+                        from: setup.source,
+                        to: setup.target,
                         engine: engine
                     )
                     try Task.checkCancellation()
-                    if previous.canExport {
+                    resuming = !restart && previous.canExport && previous.setup == setup
+                        && previous.translationTarget == resolvedReq.target
+                    if previous.canExport && !resuming {
                         initialAST.prepareForRetranslation(preservingEdits: previous.translationTarget == resolvedReq.target)
                         documents[index].ast = initialAST
                     }
-                    documents[index].completedSegments = 0
+                    documents[index].setup = setup
+                    if !resuming { documents[index].completedSegments = 0 }
                     documents[index].estimatedRemainingSeconds = nil
                     documents[index].isTranslated = false
                     documents[index].translationTarget = resolvedReq.target
@@ -957,8 +805,9 @@ struct DocumentTranslationView: View {
                         ast: initialAST,
                         from: resolvedReq.source,
                         to: resolvedReq.target,
-                        glossary: glossary,
-                        backend: backend
+                        glossary: setup.glossary,
+                        backend: backend,
+                        resume: resuming
                     ) { progress in
                         await onBatchProgress(progress)
                     }
@@ -968,8 +817,9 @@ struct DocumentTranslationView: View {
                     documents[index].completedSegments = translatedAST.segments.count
                     documents[index].estimatedRemainingSeconds = 0
                     documents[index].isTranslated = true
+                    if previous.translationTarget != resolvedReq.target { documents[index].hasUnexportedEdits = false }
                 } catch {
-                    if previous.canExport { documents[index].restoreTranslation(from: previous) }
+                    if previous.canExport && !resuming { documents[index].restoreTranslation(from: previous) }
                     if Task.isCancelled || error is CancellationError { break }
                     if let failure = QuickTextTranslation.providerFailure(for: error) {
                         documents[index].translationFailure = failure.message
@@ -982,9 +832,7 @@ struct DocumentTranslationView: View {
                 }
             }
 
-            let failedCount = documents.reduce(0) {
-                $0 + (($1.translationFailure != nil || $1.parseFailure != nil) ? 1 : 0)
-            }
+            let failedCount = indices.count { documents[$0].translationFailure != nil || documents[$0].parseFailure != nil }
             if Task.isCancelled {
                 statusMessage = "已停止"
             } else if failedCount > 0 {
@@ -997,7 +845,7 @@ struct DocumentTranslationView: View {
 
     @MainActor
     private func applyLiveBatchProgress(_ progress: BatchTranslationProgress, for fileURL: URL) {
-        guard !Task.isCancelled, let docIdx = documents.firstIndex(where: { $0.url == fileURL }) else { return }
+        guard activeFile == fileURL, let docIdx = documents.firstIndex(where: { $0.url == fileURL }) else { return }
         documents[docIdx].applyProgress(progress)
     }
 
@@ -1054,6 +902,9 @@ struct DocumentTranslationView: View {
                 statusMessage = "正在导出 \(index + 1) / \(ready.count)"
                 do {
                     try await Self.exportDocument(doc, layout: layout, to: destination, inFolder: inFolder)
+                    if let i = documents.firstIndex(where: { $0.url == doc.url }) {
+                        documents[i].hasUnexportedEdits = false
+                    }
                 } catch is CancellationError {
                     statusMessage = "已停止，已导出 \(index) 个文件"
                     return
@@ -1114,18 +965,6 @@ struct DocumentTranslationView: View {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    private func stageMetadata(for doc: QueuedDocument) -> [String] {
-        guard let ast = doc.ast else { return [] }
-        var parts: [String] = []
-        if let pages = ast.pageCount {
-            parts.append("\(pages) 页")
-        }
-        parts.append(doc.format.isSubtitle ? "\(ast.segments.count) 条" : "\(ast.segments.count) 段")
-        if let pair = doc.resolvedPairLabel {
-            parts.append(pair)
-        }
-        return parts
-    }
 }
 
 // MARK: - Native Sidebar Row
@@ -1228,246 +1067,5 @@ private struct SidebarFileRow: View {
             return "\(pages) 页"
         }
         return "\(total) \(document.format.isSubtitle ? "条" : "段")"
-    }
-}
-
-// MARK: - Zero-Jitter Segment Inspector Row
-
-private struct SegmentInspectorRow: View {
-    let format: TranslationDocumentFormat
-    let segment: TranslationSegment
-    let layout: DocumentOutputLayout
-    let warning: String?
-    let gutterWidth: CGFloat
-    let canEditInline: Bool
-    let isEditing: Bool
-    @Binding var editingDraft: String
-    let onActivateRow: () -> Void
-    let onCommitEdit: () -> Void
-    let onRestoreOriginalTranslation: () -> Void
-    let onCancelEdit: () -> Void
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PanelMetrics.tileRadius)
-        return HStack(alignment: .top, spacing: 16) {
-            leftGutter
-                .frame(width: gutterWidth, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 7) {
-                if let warning {
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(EchoPanelPalette.warning)
-                }
-                rightContent
-            }
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background(EchoPanelPalette.channel.opacity(0.66), in: shape)
-        .background {
-            shape.fill(isEditing ? EchoPanelPalette.selectionFill : EchoPanelPalette.rowHover)
-                .opacity(isEditing || (isHovered && canEditInline) ? 1 : 0)
-                .allowsHitTesting(false)
-        }
-        .contentShape(shape)
-        .onTapGesture {
-            if !isEditing {
-                onActivateRow()
-            }
-        }
-        .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : PanelMotion.feedback, value: isHovered)
-    }
-
-    private var leftGutter: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if format.isSubtitle {
-                Text("#\(segment.ordinal)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(HistoryPalette.muted)
-
-                if let time = segment.timeRangeLabel {
-                    Text(time)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(HistoryPalette.muted)
-                        .lineLimit(2)
-                }
-            } else if format == .pdf, let page = segment.pageNumber {
-                Text("第 \(page) 页")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(HistoryPalette.muted)
-                Text("第 \(segment.paragraphInPage ?? segment.ordinal) 段")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(HistoryPalette.muted)
-            } else {
-                Text("\(segment.ordinal)")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(HistoryPalette.muted)
-            }
-
-            if let speaker = segment.speaker, !speaker.isEmpty {
-                Text(speaker)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(HistoryPalette.accent)
-                    .lineLimit(1)
-            } else if let kindBadge = segment.kind.badgeLabel {
-                Text(kindBadge)
-                    .font(.system(size: 10))
-                    .foregroundStyle(HistoryPalette.muted)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var rightContent: some View {
-        if isEditing {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(segment.sourceText)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(HistoryPalette.sourceInk)
-                    .lineSpacing(3)
-                    .textSelection(.enabled)
-
-                TextField("译文", text: $editingDraft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .foregroundStyle(HistoryPalette.ink)
-                    .lineLimit(2...10)
-                    .padding(8)
-                    .background(EchoPanelPalette.selectionFill, in: .rect(cornerRadius: 6))
-                    .onExitCommand(perform: onCancelEdit)
-
-                HStack(spacing: 8) {
-                    Button("完成", action: onCommitEdit)
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .controlSize(.small)
-                        .disabled(editingDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                    if let engineOriginal = segment.engineTranslatedText,
-                       (segment.isUserEdited || editingDraft.trimmingCharacters(in: .whitespacesAndNewlines) != engineOriginal) {
-                        Button("还原", action: onRestoreOriginalTranslation)
-                            .controlSize(.small)
-                    }
-
-                    Button("取消", action: onCancelEdit)
-                        .keyboardShortcut(.cancelAction)
-                        .controlSize(.small)
-                }
-            }
-        } else if let translated = segment.translatedText {
-            VStack(alignment: .leading, spacing: 6) {
-                switch layout {
-                case .translationOnly:
-                    translatedBlock(translated)
-
-                case .bilingualTranslationFirst:
-                    translatedBlock(translated)
-                    secondaryOriginalBlock(segment.sourceText)
-
-                case .bilingualOriginalFirst:
-                    primaryOriginalBlock(segment.sourceText)
-                    secondaryTranslatedBlock(translated)
-                }
-            }
-        } else {
-            primaryOriginalBlock(segment.sourceText)
-        }
-    }
-
-    private func translatedBlock(_ text: String) -> some View {
-        let isHeading = segment.kind.isHeading
-        return Text(text)
-            .font(.system(size: isHeading ? 16 : 14.5, weight: isHeading ? .semibold : .regular))
-            .foregroundStyle(HistoryPalette.ink)
-            .lineSpacing(3.5)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func secondaryTranslatedBlock(_ text: String) -> some View {
-        let isHeading = segment.kind.isHeading
-        return HStack(alignment: .top, spacing: 8) {
-            Rectangle()
-                .fill(HistoryPalette.accent)
-                .frame(width: 2)
-                .padding(.vertical, 2)
-
-            Text(text)
-                .font(.system(size: isHeading ? 15.5 : 14.5, weight: isHeading ? .semibold : .regular))
-                .foregroundStyle(HistoryPalette.ink)
-                .lineSpacing(3.5)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func primaryOriginalBlock(_ text: String) -> some View {
-        let isHeading = segment.kind.isHeading
-        return Text(text)
-            .font(.system(size: isHeading ? 15 : 13.5, weight: isHeading ? .semibold : .regular))
-            .foregroundStyle(HistoryPalette.sourceInk)
-            .lineSpacing(3)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func secondaryOriginalBlock(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 12.5))
-            .foregroundStyle(HistoryPalette.muted)
-            .lineSpacing(2.5)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - PDFKit Split Preview
-
-private struct OriginalPDFPreviewRepresentable: NSViewRepresentable {
-    let url: URL
-    let targetPageNumber: Int
-
-    final class Coordinator {
-        var loadedURL: URL?
-        var lastSyncedPage: Int = 1
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> PDFView {
-        let pdfView = PDFView()
-        pdfView.autoScales = true
-        pdfView.displayMode = .singlePageContinuous
-        pdfView.displayDirection = .vertical
-        pdfView.displaysPageBreaks = true
-        loadIfNeeded(into: pdfView, coordinator: context.coordinator)
-        return pdfView
-    }
-
-    func updateNSView(_ pdfView: PDFView, context: Context) {
-        loadIfNeeded(into: pdfView, coordinator: context.coordinator)
-        guard context.coordinator.lastSyncedPage != targetPageNumber,
-              let doc = pdfView.document,
-              targetPageNumber >= 1,
-              targetPageNumber <= doc.pageCount,
-              let page = doc.page(at: targetPageNumber - 1) else {
-            return
-        }
-        context.coordinator.lastSyncedPage = targetPageNumber
-        pdfView.go(to: page)
-    }
-
-    private func loadIfNeeded(into pdfView: PDFView, coordinator: Coordinator) {
-        guard coordinator.loadedURL != url else { return }
-        coordinator.loadedURL = url
-        coordinator.lastSyncedPage = 1
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        pdfView.document = PDFDocument(url: url)
     }
 }

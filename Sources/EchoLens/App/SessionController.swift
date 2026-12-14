@@ -425,11 +425,11 @@ final class SessionController {
             let granted = await Permissions.requestMicrophone()
             if Task.isCancelled { return }
             if !granted {
-                let message = "未获得麦克风权限，请在 系统设置 › 隐私与安全性 › 麦克风 中允许 EchoLens"
-                state.audioSourceIssues[.microphone] = message
+                let issue = AudioSourceIssue.microphoneAccess(Permissions.microphoneStatus)
+                state.audioSourceIssues[.microphone] = issue
                 selections[.microphone] = nil
                 if selections.isEmpty {
-                    state.statusMessage = message
+                    state.statusMessage = issue.message
                     return
                 }
             }
@@ -443,7 +443,7 @@ final class SessionController {
             } catch let issue as SystemAudioTap.ScopeError {
                 awaitingApp = true
                 readySelections[.system] = nil
-                state.audioSourceIssues[.system] = issue.localizedDescription
+                state.audioSourceIssues[.system] = .failure(issue.localizedDescription)
             } catch {
                 // Capture startup reports audio failures per source.
             }
@@ -457,7 +457,7 @@ final class SessionController {
             } catch {
                 await teardownPipelines()
                 if !Task.isCancelled {
-                    state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0] }.first
+                    state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0]?.message }.first
                         ?? "豆包同传启动失败，请检查网络和接口配置。"
                 }
                 return
@@ -477,14 +477,12 @@ final class SessionController {
         audioCounters.withLock { $0 = AudioCounters() }
         do {
             try Task.checkCancellation()
-            state.isOpeningSystemAudio = selections[.system] != nil
-            defer { state.isOpeningSystemAudio = false }
             let capture = await startAvailableCapture()
             try Task.checkCancellation()
             guard capture.running || capture.waitingForApp || awaitingApp else {
                 await stopCapture()
                 await teardownPipelines()
-                state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0] }.first
+                state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0]?.message }.first
                     ?? "音频采集启动失败，请检查音源。"
                 return
             }
@@ -520,13 +518,13 @@ final class SessionController {
             showTransientStatus(doubaoFallbackNotice, seconds: 6.0)
         }
         for source in AudioSource.allCases {
-            if let message = state.audioSourceIssues[source] {
+            if let message = state.audioSourceIssues[source]?.message {
                 diagnostics.appendNote(message)
                 log.recordInterruption(source: source, message: message)
             }
         }
-        for source in selections.keys where state.audioSourceIssues[source] != nil {
-            scheduleSourceRecovery(source)
+        for source in selections.keys {
+            if case .failure = state.audioSourceIssues[source] { scheduleSourceRecovery(source) }
         }
     }
 
@@ -543,7 +541,7 @@ final class SessionController {
                 try await startLocalPipeline(source, selection: selection, epoch: epoch)
             } catch {
                 guard !Task.isCancelled else { break }
-                state.audioSourceIssues[source] = "\(source.displayName)语音识别无法启动。请检查语音模型后重试。"
+                state.audioSourceIssues[source] = .failure("\(source.displayName)语音识别无法启动。请检查语音模型后重试。")
                 EchoLog.session.error("Speech recognition startup failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
             }
         }
@@ -553,7 +551,7 @@ final class SessionController {
             return false
         }
         if pipelines.isEmpty {
-            state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0] }.first
+            state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0]?.message }.first
             return false
         }
         state.statusMessage = nil
@@ -632,7 +630,7 @@ final class SessionController {
                         try await self.startDoubaoPipeline(source, selection: selection, apiKey: apiKey, epoch: epoch)
                     } catch {
                         guard !Task.isCancelled else { return }
-                        self.state.audioSourceIssues[source] = "\(source.displayName)无法连接豆包同传。请检查网络或接口配置后重试。"
+                        self.state.audioSourceIssues[source] = .failure("\(source.displayName)无法连接豆包同传。请检查网络或接口配置后重试。")
                     }
                 }
             }
@@ -706,6 +704,7 @@ final class SessionController {
         appleWarmupTask?.cancel()
         appleWarmupTask = nil
         state.isRunning = false
+        state.audioSourceIssues.removeAll()
         isDraining = true
         overlapArchiveOnly = log.current != nil
         if !overlapArchiveOnly { stopOverlapSeparation() }
@@ -765,6 +764,9 @@ final class SessionController {
     /// Debounced so multi-field changes (e.g. `swapLanguages()`) trigger only one restart.
     func applySettingsChange() {
         for source in AudioSource.allCases where !state.isEnabled(source) {
+            if let issue = state.audioSourceIssues.removeValue(forKey: source), state.statusMessage == issue.message {
+                state.statusMessage = nil
+            }
             doubaoPipelines.removeValue(forKey: source)?.cancel()
             if state.needsRestartForTranslationEngine {
                 cancelSourceRecovery(source)
@@ -883,11 +885,32 @@ final class SessionController {
     // MARK: Capture & recovery
 
     private enum CaptureUnavailable: Error {
-        case microphonePermission, pipelines
+        case pipelines
+    }
+
+    func refreshMicrophoneAccess() {
+        let status = Permissions.microphoneStatus
+        if case .microphoneAccess(let previous) = state.audioSourceIssues[.microphone] {
+            guard previous != status else { return }
+            if state.statusMessage == state.audioSourceIssues[.microphone]?.message { state.statusMessage = nil }
+            if status == .authorized {
+                state.audioSourceIssues[.microphone] = state.isRunning ? .failure("麦克风已授权，请重试采集。") : nil
+            } else {
+                state.audioSourceIssues[.microphone] = .microphoneAccess(status)
+            }
+        } else if status != .authorized, state.micEnabled, state.isRunning, !state.isStopping {
+            cancelSourceRecovery(.microphone)
+            reportSourceInterruption(.microphone, .microphoneAccess(status))
+            Task { await stopCapture(.microphone) }
+        }
     }
 
     private func handleCaptureError(_ message: String, source: AudioSource) {
         guard state.isRunning, !state.isCapturePaused, !state.isStopping else { return }
+        if source == .microphone, Permissions.microphoneStatus != .authorized {
+            refreshMicrophoneAccess()
+            return
+        }
         let capturing = source == .microphone ? mic.isRunning : tap.isRunning
         guard !capturing else {
             state.statusMessage = message
@@ -896,9 +919,9 @@ final class SessionController {
         guard sourceRecoveries[source] == nil else { return }
         if source == .microphone, state.micDeviceUID != nil {
             state.micDeviceUID = nil
-            reportSourceInterruption(source, message: "所选麦克风已断开，正在使用系统默认输入恢复。")
+            reportSourceInterruption(source, .failure("所选麦克风已断开，正在使用系统默认输入恢复。"))
         } else {
-            reportSourceInterruption(source, message: "\(source.displayName)采集中断，正在恢复。")
+            reportSourceInterruption(source, .failure("\(source.displayName)采集中断，正在恢复。"))
         }
         scheduleSourceRecovery(source)
     }
@@ -909,7 +932,7 @@ final class SessionController {
         cancelSourceRecovery(source)
         let local = pipelines[source]
         let doubao = doubaoPipelines[source]
-        reportSourceInterruption(source, message: "\(source.displayName)识别中断，正在恢复。")
+        reportSourceInterruption(source, .failure("\(source.displayName)识别中断，正在恢复。"))
         await stopCapture(source)
         await local?.stop()
         await doubao?.stop()
@@ -963,11 +986,11 @@ final class SessionController {
         }
     }
 
-    private func reportSourceInterruption(_ source: AudioSource, message: String) {
-        guard state.audioSourceIssues[source] != message else { return }
-        state.audioSourceIssues[source] = message
-        diagnostics.appendNote(message)
-        log.recordInterruption(source: source, message: message)
+    private func reportSourceInterruption(_ source: AudioSource, _ issue: AudioSourceIssue) {
+        guard state.audioSourceIssues[source] != issue else { return }
+        state.audioSourceIssues[source] = issue
+        diagnostics.appendNote(issue.message)
+        log.recordInterruption(source: source, message: issue.message)
     }
 
     private func scheduleSourceRecovery(_ source: AudioSource, delay: Duration = .milliseconds(400), rebind: Bool = false) {
@@ -994,6 +1017,10 @@ final class SessionController {
             while !Task.isCancelled, self.sessionEpoch == epoch, self.state.isRunning,
                   self.state.isEnabled(source), !self.state.isCapturePaused, !self.state.isStopping {
                 do {
+                    if source == .microphone {
+                        let status = Permissions.microphoneStatus
+                        guard status == .authorized else { throw AudioSourceIssue.microphoneAccess(status) }
+                    }
                     if self.pipelines[source] == nil && self.doubaoPipelines[source] == nil {
                         if source == .system, let bundleID = self.state.systemAudioAppBundleID {
                             _ = try SystemAudioTap.requireScopedProcessIDs(for: bundleID)
@@ -1011,9 +1038,11 @@ final class SessionController {
                     return
                 } catch is CancellationError {
                     return
-                } catch CaptureUnavailable.microphonePermission {
+                } catch let issue as AudioSourceIssue {
                     guard !Task.isCancelled else { return }
-                    self.reportSourceInterruption(source, message: "请在系统设置允许麦克风访问，然后重试。")
+                    await self.stopCapture(source)
+                    guard !Task.isCancelled else { return }
+                    self.reportSourceInterruption(source, issue)
                     return
                 } catch let issue as SystemAudioTap.ScopeError {
                     guard !Task.isCancelled else { return }
@@ -1024,7 +1053,7 @@ final class SessionController {
                         await idleDoubao.stop()
                     }
                     guard !Task.isCancelled else { return }
-                    self.reportSourceInterruption(source, message: issue.localizedDescription)
+                    self.reportSourceInterruption(source, .failure(issue.localizedDescription))
                     failedAttempts = 0
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -1032,7 +1061,7 @@ final class SessionController {
                     let message = failedAttempts >= 3
                         ? "\(source.displayName)恢复失败，请检查设备和翻译引擎后重试。"
                         : "\(source.displayName)暂时不可用，正在重试。"
-                    self.reportSourceInterruption(source, message: message)
+                    self.reportSourceInterruption(source, .failure(message))
                     EchoLog.session.error("Audio source recovery failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
                     if failedAttempts >= 3 { return }
                 }
@@ -1044,9 +1073,6 @@ final class SessionController {
     }
 
     private func startRecoveryPipeline(_ source: AudioSource, epoch: UInt64) async throws {
-        if source == .microphone, !Permissions.microphoneGranted {
-            throw CaptureUnavailable.microphonePermission
-        }
         let selection = state.languageSelection(for: source)
         let targetSelection = state.targetLanguageSelection(for: source)
         if activeEngine.usesLiveAudio && LanguageCapabilities.doubaoSupports(source: selection, target: targetSelection) {
@@ -1065,15 +1091,20 @@ final class SessionController {
         var running = false
         var waitingForApp = false
         for source in AudioSource.allCases {
-            guard !Task.isCancelled, pipelines[source] != nil || doubaoPipelines[source] != nil else { continue }
+            guard !Task.isCancelled, state.isEnabled(source),
+                  pipelines[source] != nil || doubaoPipelines[source] != nil else { continue }
+            state.isOpeningSystemAudio = source == .system
+            defer { state.isOpeningSystemAudio = false }
             do {
                 try await startCapture(source)
                 running = true
+            } catch let issue as AudioSourceIssue {
+                state.audioSourceIssues[source] = issue
             } catch let issue as SystemAudioTap.ScopeError {
-                state.audioSourceIssues[source] = issue.localizedDescription
+                state.audioSourceIssues[source] = .failure(issue.localizedDescription)
                 waitingForApp = true
             } catch {
-                state.audioSourceIssues[source] = "\(source.displayName)无法开始采集，请检查权限与设备。"
+                state.audioSourceIssues[source] = .failure("\(source.displayName)无法开始采集，请检查音频设备后重试。")
                 EchoLog.session.error("Audio capture startup failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
             }
         }

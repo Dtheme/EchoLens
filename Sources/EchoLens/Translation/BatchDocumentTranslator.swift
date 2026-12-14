@@ -53,6 +53,15 @@ struct BatchTranslationProgress: Equatable, Sendable {
     let estimatedRemainingSeconds: Double?
     let tier1SalvageCount: Int
     let tier2FallbackCount: Int
+
+    fileprivate static func estimate(completed: Int, total: Int, since start: ContinuousClock.Instant) -> Double? {
+        guard completed < total else { return 0 }
+        guard completed >= 2 else { return nil }
+        let elapsed = start.duration(to: .now).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        guard seconds > 0.05 else { return nil }
+        return seconds * Double(total - completed) / Double(completed)
+    }
 }
 
 struct BatchTranslationReport: Equatable, Sendable {
@@ -226,45 +235,40 @@ struct BatchDocumentTranslator: Sendable {
     func planBatches(for segments: [TranslationSegment]) -> [PlannedBatch] {
         var batches: [PlannedBatch] = []
         var start = segments.startIndex
-        var currentChars = 0
-
-        func flushSlice(endingAt end: Int) {
-            guard start < end else { return }
-            let items = segments[start..<end].enumerated().map { idx, seg in
-                BatchSegmentItem(
-                    localID: idx + 1,
-                    globalSegmentID: seg.id,
-                    sourceText: seg.sourceText,
-                    speaker: seg.speaker,
-                    pageNumber: seg.pageNumber,
-                    kind: seg.kind
-                )
-            }
-
-            batches.append(
-                PlannedBatch(
-                    batchIndex: batches.count,
-                    startIndex: start,
-                    items: items,
-                    precedingContext: context(before: start, in: segments)
-                )
-            )
-            start = end
-            currentChars = 0
+        while start < segments.endIndex {
+            let batch = planBatch(in: segments, start: start, index: batches.count)
+            batches.append(batch)
+            start += batch.items.count
         }
-
-        for (index, segment) in segments.enumerated() {
-            let len = segment.sourceText.count
-            let exceedsCount = index - start >= maxSegmentsPerBatch
-            let exceedsChars = currentChars + len > maxCharactersPerBatch
-            if exceedsCount || exceedsChars {
-                flushSlice(endingAt: index)
-            }
-            currentChars += len
-        }
-        flushSlice(endingAt: segments.endIndex)
-
         return batches
+    }
+
+    private func planBatch(in segments: [TranslationSegment], start: Int, index: Int, resume: Bool = false) -> PlannedBatch {
+        var end = start + 1
+        var characters = segments[start].sourceText.count
+        while end < segments.endIndex && end - start < maxSegmentsPerBatch {
+            // Keep the original offsets and context on both sides of a completed range.
+            if resume && segments[end].engineTranslatedText != nil { break }
+            characters += segments[end].sourceText.count
+            guard characters <= maxCharactersPerBatch else { break }
+            end += 1
+        }
+        let items = segments[start..<end].enumerated().map { idx, seg in
+            BatchSegmentItem(
+                localID: idx + 1,
+                globalSegmentID: seg.id,
+                sourceText: seg.sourceText,
+                speaker: seg.speaker,
+                pageNumber: seg.pageNumber,
+                kind: seg.kind
+            )
+        }
+        return PlannedBatch(
+            batchIndex: index,
+            startIndex: start,
+            items: items,
+            precedingContext: context(before: start, in: segments)
+        )
     }
 
     // MARK: - Translate Full AST
@@ -275,6 +279,7 @@ struct BatchDocumentTranslator: Sendable {
         to targetLanguage: SpeechLanguage,
         glossary: String = "",
         backend: any BatchTranslationBackend,
+        resume: Bool = false,
         onProgress: (@Sendable (BatchTranslationProgress) async -> Void)? = nil
     ) async throws -> (ast: TranslationDocumentAST, report: BatchTranslationReport) {
         let report = try await translateSegments(
@@ -283,11 +288,13 @@ struct BatchDocumentTranslator: Sendable {
             to: targetLanguage,
             glossary: glossary,
             backend: backend,
+            resume: resume,
             onProgress: onProgress
         )
 
         var updatedAST = ast
         for (idx, translated) in report.translations.enumerated() where updatedAST.segments.indices.contains(idx) {
+            if resume && updatedAST.segments[idx].engineTranslatedText != nil { continue }
             updatedAST.applyEngineTranslation(translated, forSegmentID: updatedAST.segments[idx].id)
         }
         return (updatedAST, report)
@@ -299,12 +306,14 @@ struct BatchDocumentTranslator: Sendable {
         to targetLanguage: SpeechLanguage,
         glossary: String = "",
         backend: any BatchTranslationBackend,
+        resume: Bool = false,
         onProgress: (@Sendable (BatchTranslationProgress) async -> Void)? = nil
     ) async throws -> BatchTranslationReport {
         try Task.checkCancellation()
-        guard !segments.isEmpty else {
+        let completed = resume ? segments.count(where: { $0.engineTranslatedText != nil }) : 0
+        guard completed < segments.count else {
             return BatchTranslationReport(
-                translations: [],
+                translations: segments.compactMap(\.engineTranslatedText),
                 batchCount: 0,
                 tier0BatchCount: 0,
                 tier1SalvageBatchCount: 0,
@@ -313,9 +322,12 @@ struct BatchDocumentTranslator: Sendable {
         }
 
         if sourceLanguage.matchesTranslationLanguage(targetLanguage) {
-            let passthrough = segments.map(\.sourceText)
+            let passthrough = segments.map { resume ? ($0.engineTranslatedText ?? $0.sourceText) : $0.sourceText }
             if let onProgress {
-                let updates = segments.map { SegmentTranslationUpdate(segmentID: $0.id, translation: $0.sourceText) }
+                let updates = segments.compactMap { segment -> SegmentTranslationUpdate? in
+                    if resume && segment.engineTranslatedText != nil { return nil }
+                    return SegmentTranslationUpdate(segmentID: segment.id, translation: segment.sourceText)
+                }
                 await onProgress(
                     BatchTranslationProgress(
                         completedSegments: segments.count,
@@ -354,22 +366,27 @@ struct BatchDocumentTranslator: Sendable {
                 to: targetLanguage,
                 glossary: trimmedGlossary,
                 backend: backend,
+                previouslyCompleted: completed,
                 onProgress: onProgress
             )
         }
 
         // Cloud Structured Batch Path: 4-way bounded concurrency + 3-tier self-healing
-        let plannedBatches = planBatches(for: segments)
-        let concurrency = max(1, min(maxConcurrencyOverride ?? backend.defaultMaxConcurrency, plannedBatches.count))
-        let coordinator = ProgressCoordinator(totalSegments: segments.count)
+        let concurrency = max(1, maxConcurrencyOverride ?? backend.defaultMaxConcurrency)
+        let coordinator = ProgressCoordinator(totalSegments: segments.count, previouslyCompleted: completed)
 
-        try await withThrowingTaskGroup(of: Int.self) { group in
-            var nextBatchCursor = 0
+        let batchCount = try await withThrowingTaskGroup(of: Void.self) { group in
+            var nextStart = segments.startIndex
+            var count = 0
 
             func enqueueNextBatch() {
-                guard nextBatchCursor < plannedBatches.count else { return }
-                let batch = plannedBatches[nextBatchCursor]
-                nextBatchCursor += 1
+                while resume && nextStart < segments.endIndex && segments[nextStart].engineTranslatedText != nil {
+                    nextStart += 1
+                }
+                guard nextStart < segments.endIndex else { return }
+                let batch = planBatch(in: segments, start: nextStart, index: count, resume: resume)
+                nextStart += batch.items.count
+                count += 1
 
                 group.addTask {
                     try Task.checkCancellation()
@@ -383,24 +400,22 @@ struct BatchDocumentTranslator: Sendable {
                         coordinator: coordinator,
                         onProgress: onProgress
                     )
-                    return batch.batchIndex
                 }
             }
 
-            for _ in 0..<concurrency {
+            while count < concurrency && nextStart < segments.endIndex {
+                try Task.checkCancellation()
                 enqueueNextBatch()
             }
 
             while try await group.next() != nil {
                 try Task.checkCancellation()
-                enqueueNextBatch()
+                if nextStart < segments.endIndex { enqueueNextBatch() }
             }
+            return count
         }
 
-        return try await coordinator.finalizeReport(
-            segments: segments,
-            batchCount: plannedBatches.count
-        )
+        return try await coordinator.finalizeReport(segments: segments, batchCount: batchCount)
     }
 
     // MARK: - 3-Tier Self-Healing Batch Execution
@@ -571,59 +586,83 @@ struct BatchDocumentTranslator: Sendable {
         to targetLanguage: SpeechLanguage,
         glossary: String,
         backend: any BatchTranslationBackend,
+        previouslyCompleted: Int,
         onProgress: (@Sendable (BatchTranslationProgress) async -> Void)?
     ) async throws -> BatchTranslationReport {
-        let coordinator = ProgressCoordinator(totalSegments: segments.count)
-        // Only engines explicitly independent of context can reuse a translation.
-        // This dictionary dies with the current document and language pair.
         let reuse = backend.translatesWithoutContext
         var translatedBySource: [String: String] = [:]
+        var translations: [String] = []
+        translations.reserveCapacity(segments.count)
+        let startedAt = ContinuousClock.now
+        var lastPublish = startedAt
+        var published = 0
         var pending: [SegmentTranslationUpdate] = []
 
-        for (idx, segment) in segments.enumerated() {
-            try Task.checkCancellation()
-            let effective: String
-            if reuse, let cached = translatedBySource[segment.sourceText] {
-                effective = cached
-            } else {
-                let request = SingleSegmentRequest(
-                    globalSegmentID: segment.id,
-                    sourceText: segment.sourceText,
-                    speaker: segment.speaker,
-                    pageNumber: segment.pageNumber,
-                    precedingContext: reuse ? [] : context(before: idx, in: segments),
-                    glossary: glossary,
-                    sourceLanguage: sourceLanguage,
-                    targetLanguage: targetLanguage
-                )
-                let translated = try await performWithJitteredBackoff {
-                    try await backend.translateSingleSegment(request)
-                }
-                effective = try Self.validateSingleResult(translated, segment: segment, structuredFallback: false)
-                if reuse && translatedBySource.count < 4_096 {
-                    translatedBySource[segment.sourceText] = effective
-                }
-            }
-
-            pending.append(SegmentTranslationUpdate(segmentID: segment.id, translation: effective))
-            // Publish the first result immediately. Coalesce consecutive cache hits
-            // without ever holding an update across the next model request.
-            if reuse, idx > 0, pending.count < 32, idx + 1 < segments.count,
-               translatedBySource[segments[idx + 1].sourceText] != nil { continue }
-            let progress = await coordinator.recordUpdates(
-                pending,
-                tier0Hit: idx == segments.count - 1,
-                tier1Salvage: false,
-                tier2Count: 0
-            )
-            if let onProgress {
-                await onProgress(progress)
-            }
+        func publishPending() async {
+            guard let onProgress, !pending.isEmpty else { return }
+            published += pending.count
+            await onProgress(BatchTranslationProgress(
+                completedSegments: previouslyCompleted + published,
+                totalSegments: segments.count,
+                updates: pending,
+                estimatedRemainingSeconds: BatchTranslationProgress.estimate(
+                    completed: published, total: segments.count - previouslyCompleted, since: startedAt
+                ),
+                tier1SalvageCount: 0,
+                tier2FallbackCount: 0
+            ))
             pending.removeAll(keepingCapacity: true)
+            lastPublish = .now
         }
 
+        do {
+            for (idx, segment) in segments.enumerated() {
+                try Task.checkCancellation()
+                if previouslyCompleted > 0, let existing = segment.engineTranslatedText {
+                    translations.append(existing)
+                    continue
+                }
+                let effective: String
+                if reuse, let cached = translatedBySource[segment.sourceText] {
+                    effective = cached
+                } else {
+                    let request = SingleSegmentRequest(
+                        globalSegmentID: segment.id,
+                        sourceText: segment.sourceText,
+                        speaker: segment.speaker,
+                        pageNumber: segment.pageNumber,
+                        precedingContext: reuse ? [] : context(before: idx, in: segments),
+                        glossary: glossary,
+                        sourceLanguage: sourceLanguage,
+                        targetLanguage: targetLanguage
+                    )
+                    let translated = try await performWithJitteredBackoff {
+                        try await backend.translateSingleSegment(request)
+                    }
+                    effective = try Self.validateSingleResult(translated, segment: segment, structuredFallback: false)
+                    if reuse && translatedBySource.count < 4_096 {
+                        translatedBySource[segment.sourceText] = effective
+                    }
+                }
+                translations.append(effective)
+                guard onProgress != nil else { continue }
+                pending.append(SegmentTranslationUpdate(segmentID: segment.id, translation: effective))
+                if published == 0 || pending.count >= 32
+                    || lastPublish.duration(to: .now) >= .milliseconds(80) {
+                    await publishPending()
+                }
+            }
+        } catch {
+            await publishPending()
+            throw error
+        }
+
+        await publishPending()
         try Task.checkCancellation()
-        return try await coordinator.finalizeReport(segments: segments, batchCount: 1)
+        return BatchTranslationReport(
+            translations: translations, batchCount: 1, tier0BatchCount: 1,
+            tier1SalvageBatchCount: 0, tier2FallbackSegmentCount: 0
+        )
     }
 
     // MARK: - Exponential Backoff with Jitter
@@ -902,7 +941,9 @@ struct BatchDocumentTranslator: Sendable {
     }
 
     private static func escapeXMLText(_ raw: String) -> String {
-        raw.replacingOccurrences(of: "&", with: "&amp;")
+        guard raw.utf8.contains(UInt8(ascii: "&")) || raw.utf8.contains(UInt8(ascii: "<"))
+            || raw.utf8.contains(UInt8(ascii: ">")) else { return raw }
+        return raw.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }
@@ -916,17 +957,18 @@ struct BatchDocumentTranslator: Sendable {
 
 private actor ProgressCoordinator {
     private let totalSegments: Int
+    private let previouslyCompleted: Int
     private let startedAt: ContinuousClock.Instant
-    private let clock = ContinuousClock()
     private var resultsBySegmentID: [Int: String] = [:]
     private var tier0Count = 0
     private var tier1Count = 0
     private var tier2Count = 0
 
-    init(totalSegments: Int) {
+    init(totalSegments: Int, previouslyCompleted: Int) {
         self.totalSegments = totalSegments
+        self.previouslyCompleted = previouslyCompleted
         self.startedAt = ContinuousClock().now
-        self.resultsBySegmentID.reserveCapacity(totalSegments)
+        self.resultsBySegmentID.reserveCapacity(totalSegments - previouslyCompleted)
     }
 
     func recordUpdates(
@@ -943,29 +985,13 @@ private actor ProgressCoordinator {
         tier2Count += addedTier2
 
         let completed = resultsBySegmentID.count
-        let remaining = max(0, totalSegments - completed)
-        let eta: Double?
-        if remaining == 0 {
-            eta = 0
-        } else if completed >= 2 {
-            let elapsedDuration = startedAt.duration(to: clock.now)
-            let elapsedSeconds = Double(elapsedDuration.components.seconds)
-                + Double(elapsedDuration.components.attoseconds) / 1e18
-            if elapsedSeconds > 0.05 {
-                let rate = Double(completed) / elapsedSeconds
-                eta = rate > 0 ? (Double(remaining) / rate) : nil
-            } else {
-                eta = nil
-            }
-        } else {
-            eta = nil
-        }
-
         return BatchTranslationProgress(
-            completedSegments: completed,
+            completedSegments: previouslyCompleted + completed,
             totalSegments: totalSegments,
             updates: updates,
-            estimatedRemainingSeconds: eta,
+            estimatedRemainingSeconds: BatchTranslationProgress.estimate(
+                completed: completed, total: totalSegments - previouslyCompleted, since: startedAt
+            ),
             tier1SalvageCount: tier1Count,
             tier2FallbackCount: tier2Count
         )
@@ -977,6 +1003,7 @@ private actor ProgressCoordinator {
     ) throws -> BatchTranslationReport {
         let ordered = try segments.map { seg in
             try Task.checkCancellation()
+            if previouslyCompleted > 0, let existing = seg.engineTranslatedText { return existing }
             guard let value = resultsBySegmentID[seg.id] else {
                 throw TranslatorError.badResponse("第 \(seg.ordinal) 段缺少译文，请重试")
             }

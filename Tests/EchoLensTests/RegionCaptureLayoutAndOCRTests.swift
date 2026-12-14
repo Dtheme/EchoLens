@@ -369,7 +369,7 @@ struct RegionCaptureLayoutAndOCRTests {
         let state = AppState(defaults: defaults)
 
         let model = AnchoredRegionTranslationModel(state: state)
-        model.presentPermissionGuide()
+        model.presentCaptureIssue(.permissionRequired)
         #expect(model.mode == .permissionRequired)
         #expect(!model.isSourceDrawerExpanded)
 

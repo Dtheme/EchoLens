@@ -65,11 +65,15 @@ struct TranslationSegment: Identifiable, Equatable, Sendable {
     var speaker: String?
     var preservedTagSummary: String?
 
-    var effectiveTranslation: String {
-        if let translatedText, !translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return translatedText
-        }
-        return sourceText
+    fileprivate var nonemptyTranslation: String? {
+        guard let translatedText, !translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return translatedText
+    }
+
+    var effectiveTranslation: String { nonemptyTranslation ?? sourceText }
+
+    fileprivate func exportText(for layout: DocumentOutputLayout) -> String? {
+        layout.isBilingual ? nonemptyTranslation : effectiveTranslation
     }
 }
 
@@ -136,6 +140,7 @@ struct TranslationDocumentAST: Sendable {
         case dialogue(
             fixedPrefix: String,
             leadingOverrideTags: String,
+            originalText: String,
             secondaryFontSize: Int,
             segmentID: Int
         )
@@ -302,10 +307,7 @@ struct TranslationDocumentAST: Sendable {
     }
 
     var translatedSegmentCount: Int {
-        segments.reduce(0) { count, seg in
-            let hasTranslation = seg.translatedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            return count + (hasTranslation ? 1 : 0)
-        }
+        segments.count { $0.nonemptyTranslation != nil }
     }
 
     var isFullyTranslated: Bool {
@@ -377,7 +379,7 @@ struct TranslationDocumentAST: Sendable {
             var translations: [Int: String] = [:]
             translations.reserveCapacity(segments.count)
             for segment in segments {
-                translations[segment.id] = segment.effectiveTranslation
+                translations[segment.id] = segment.translatedText
             }
             return try OOXMLDocumentCodec.renderDocx(
                 archiveData: archiveData,
@@ -406,7 +408,7 @@ struct TranslationDocumentAST: Sendable {
         }
 
         // Cross-format document export via structured blocks
-        let blocks = buildDocumentBlocks()
+        let blocks = buildDocumentBlocks(layout: layout)
         switch target {
         case .pdf:
             return try PDFDocumentCodec.renderPDF(blocks: blocks, layout: layout, title: documentTitle)
@@ -423,7 +425,7 @@ struct TranslationDocumentAST: Sendable {
         }
     }
 
-    func buildDocumentBlocks() -> [TranslationDocumentBlock] {
+    func buildDocumentBlocks(layout: DocumentOutputLayout = .translationOnly) -> [TranslationDocumentBlock] {
         // Merge sub-chunked markdown/text paragraph segments back into logical blocks
         if case .markdownOrText(let tokens, _, _) = backing {
             var blocks: [TranslationDocumentBlock] = []
@@ -435,13 +437,13 @@ struct TranslationDocumentAST: Sendable {
                         blocks.append(
                             TranslationDocumentBlock(
                                 sourceText: trimmed,
-                                translatedText: trimmed
+                                translatedText: ""
                             )
                         )
                     }
                 case .paragraph(let ids, _, _, let kind):
                     let sources = ids.compactMap { segments.indices.contains($0) ? segments[$0].sourceText : nil }
-                    let translations = ids.compactMap { segments.indices.contains($0) ? segments[$0].effectiveTranslation : nil }
+                    let translations = ids.compactMap { segments.indices.contains($0) ? segments[$0].exportText(for: layout) : nil }
                     guard !sources.isEmpty else { continue }
                     blocks.append(
                         TranslationDocumentBlock(
@@ -459,12 +461,14 @@ struct TranslationDocumentAST: Sendable {
                         }
                         return cell.rawText
                     }.joined(separator: " | ")
-                    let translatedRow = cells.map { cell in
+                    let translations = cells.map { cell -> String? in
                         if let id = cell.segmentID, segments.indices.contains(id) {
-                            return segments[id].effectiveTranslation
+                            return segments[id].exportText(for: layout)
                         }
-                        return cell.rawText
-                    }.joined(separator: " | ")
+                        return layout.isBilingual ? nil : cell.rawText
+                    }
+                    let translatedRow = translations.contains { $0 != nil }
+                        ? translations.map { $0 ?? "" }.joined(separator: " | ") : ""
                     blocks.append(
                         TranslationDocumentBlock(
                             sourceText: sourceRow,
@@ -480,7 +484,7 @@ struct TranslationDocumentAST: Sendable {
         return segments.map { segment in
             TranslationDocumentBlock(
                 sourceText: segment.sourceText,
-                translatedText: segment.effectiveTranslation,
+                translatedText: segment.nonemptyTranslation ?? "",
                 isHeading: segment.kind.isHeading,
                 headingLevel: segment.kind.headingLevel,
                 isTableCell: segment.kind == .tableCell,
@@ -572,7 +576,10 @@ struct TranslationDocumentAST: Sendable {
             case .cue(let headerLines, let segmentID):
                 outputLines.append(contentsOf: headerLines)
                 let segment = segments[segmentID]
-                let translated = segment.effectiveTranslation
+                guard let translated = segment.nonemptyTranslation else {
+                    outputLines.append(segment.sourceText)
+                    continue
+                }
                 switch layout {
                 case .translationOnly:
                     let cleanLines = TranslationDocument.normalized(translated)
@@ -593,8 +600,12 @@ struct TranslationDocumentAST: Sendable {
 
     // MARK: - .vtt (WebVTT) Parser & Renderer
 
-    private static let vttTimingPattern =
+    private static let vttTiming = try? NSRegularExpression(pattern:
         #"^\s*((?:\d+:)?\d{2}:\d{2}\.\d{3})\s*-->\s*((?:\d+:)?\d{2}:\d{2}\.\d{3})(.*)$"#
+    )
+    private static let vttVoice = try? NSRegularExpression(pattern:
+        #"^(\s*<v(?:\.[^>\s]+)*\s+([^>]+)>)([\s\S]*)$"#
+    )
 
     private static func parseVTT(
         _ raw: String,
@@ -631,21 +642,18 @@ struct TranslationDocumentAST: Sendable {
                 return
             }
 
-            guard let timingIdx = block.firstIndex(where: {
-                $0.range(of: vttTimingPattern, options: .regularExpression) != nil
-            }), block.indices.contains(timingIdx + 1) else {
+            guard let timing = parseVTTTiming(in: block), block.indices.contains(timing.index + 1) else {
                 tokens.append(.verbatim(block.joined(separator: "\n")))
                 return
             }
 
-            let headerLines = Array(block.prefix(through: timingIdx))
-            let rawPayload = block.dropFirst(timingIdx + 1).joined(separator: "\n")
+            let headerLines = Array(block.prefix(through: timing.index))
+            let rawPayload = block.dropFirst(timing.index + 1).joined(separator: "\n")
             guard !rawPayload.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 tokens.append(.verbatim(block.joined(separator: "\n")))
                 return
             }
 
-            let timingMeta = parseVTTTimingLine(headerLines[timingIdx])
             let voice = extractVTTVoiceSpan(rawPayload)
             let cleanSource = voice.body.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !cleanSource.isEmpty else {
@@ -660,9 +668,9 @@ struct TranslationDocumentAST: Sendable {
                     ordinal: segID + 1,
                     sourceText: cleanSource,
                     kind: .subtitleCue,
-                    timeRangeLabel: timingMeta.timeLabel,
+                    timeRangeLabel: timing.timeLabel,
                     speaker: voice.speaker,
-                    preservedTagSummary: timingMeta.settings
+                    preservedTagSummary: timing.settings
                 )
             )
             tokens.append(
@@ -694,26 +702,24 @@ struct TranslationDocumentAST: Sendable {
         )
     }
 
-    private static func parseVTTTimingLine(_ line: String) -> (timeLabel: String, settings: String?) {
-        guard let regex = try? NSRegularExpression(pattern: vttTimingPattern),
-              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
-              let startRange = Range(match.range(at: 1), in: line),
-              let endRange = Range(match.range(at: 2), in: line),
-              let settingsRange = Range(match.range(at: 3), in: line) else {
-            return (formatArrowTimestamp(line), nil)
+    private static func parseVTTTiming(in block: [String]) -> (index: Int, timeLabel: String, settings: String?)? {
+        for (index, line) in block.enumerated() {
+            guard let match = vttTiming?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else { continue }
+            guard let start = Range(match.range(at: 1), in: line),
+                  let end = Range(match.range(at: 2), in: line),
+                  let settingsRange = Range(match.range(at: 3), in: line) else {
+                return (index, formatArrowTimestamp(line), nil)
+            }
+            let settings = line[settingsRange].trimmingCharacters(in: .whitespaces)
+            return (index, "\(line[start]) → \(line[end])", settings.isEmpty ? nil : settings)
         }
-        let start = String(line[startRange])
-        let end = String(line[endRange])
-        let rawSettings = line[settingsRange].trimmingCharacters(in: .whitespaces)
-        return ("\(start) → \(end)", rawSettings.isEmpty ? nil : rawSettings)
+        return nil
     }
 
     private static func extractVTTVoiceSpan(
         _ payload: String
     ) -> (openTag: String, closeTag: String, speaker: String?, body: String) {
-        let pattern = #"^(\s*<v(?:\.[^>\s]+)*\s+([^>]+)>)([\s\S]*)$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: payload, range: NSRange(payload.startIndex..., in: payload)),
+        guard let match = vttVoice?.firstMatch(in: payload, range: NSRange(payload.startIndex..., in: payload)),
               let openRange = Range(match.range(at: 1), in: payload),
               let speakerRange = Range(match.range(at: 2), in: payload),
               let restRange = Range(match.range(at: 3), in: payload) else {
@@ -748,7 +754,10 @@ struct TranslationDocumentAST: Sendable {
             case .cue(let headerLines, let voiceOpenTag, let voiceCloseTag, let segmentID):
                 outputLines.append(contentsOf: headerLines)
                 let segment = segments[segmentID]
-                let translated = segment.effectiveTranslation
+                guard let translated = segment.nonemptyTranslation else {
+                    outputLines.append(voiceOpenTag + segment.sourceText + voiceCloseTag)
+                    continue
+                }
                 switch layout {
                 case .translationOnly:
                     let normalizedLines = TranslationDocument.normalized(translated)
@@ -923,6 +932,7 @@ struct TranslationDocumentAST: Sendable {
                     .dialogue(
                         fixedPrefix: split.fixedPrefix,
                         leadingOverrideTags: tagExtraction.leadingTags,
+                        originalText: split.rawText,
                         secondaryFontSize: secondaryFontSize,
                         segmentID: segID
                     )
@@ -1040,9 +1050,12 @@ struct TranslationDocumentAST: Sendable {
             switch token {
             case .verbatim(let raw):
                 outputLines.append(raw)
-            case .dialogue(let fixedPrefix, let leadingTags, let secondaryFontSize, let segmentID):
+            case .dialogue(let fixedPrefix, let leadingTags, let originalText, let secondaryFontSize, let segmentID):
                 let segment = segments[segmentID]
-                let translated = segment.effectiveTranslation
+                guard let translated = segment.nonemptyTranslation else {
+                    outputLines.append(fixedPrefix + originalText)
+                    continue
+                }
                 let secondaryStyleTag = "{\\r\\fs\(secondaryFontSize)\\c&H9E958A&}"
 
                 let renderedPayload: String
@@ -1288,7 +1301,7 @@ struct TranslationDocumentAST: Sendable {
 
             case .paragraph(let ids, let prefix, let blockquotePrefix, _):
                 let sourceJoined = ids.map { segments[$0].sourceText }.joined(separator: "\n")
-                let translatedJoined = ids.map { segments[$0].effectiveTranslation }.joined(separator: "\n")
+                let translatedJoined = ids.compactMap { segments[$0].exportText(for: layout) }.joined(separator: "\n")
 
                 func decorate(_ body: String, withHeadingPrefix: Bool) -> String {
                     let effectivePrefix = withHeadingPrefix ? prefix : ""
@@ -1301,6 +1314,10 @@ struct TranslationDocumentAST: Sendable {
                     return effectivePrefix + body
                 }
 
+                guard !translatedJoined.isEmpty else {
+                    output.append(decorate(sourceJoined, withHeadingPrefix: true))
+                    continue
+                }
                 switch layout {
                 case .translationOnly:
                     output.append(decorate(translatedJoined, withHeadingPrefix: true))
@@ -1318,9 +1335,9 @@ struct TranslationDocumentAST: Sendable {
 
             case .tableRow(let cells, let hasLeadingPipe, let hasTrailingPipe):
                 let renderedCells = cells.map { cell -> String in
-                    guard let id = cell.segmentID else { return cell.rawText }
+                    guard let id = cell.segmentID, let text = segments[id].nonemptyTranslation else { return cell.rawText }
                     let seg = segments[id]
-                    let trans = collapseSubtitleLine(seg.effectiveTranslation)
+                    let trans = collapseSubtitleLine(text)
                         .replacingOccurrences(of: "|", with: "\\|")
                     let orig = collapseSubtitleLine(seg.sourceText)
                         .replacingOccurrences(of: "|", with: "\\|")
@@ -1362,7 +1379,7 @@ struct TranslationDocumentAST: Sendable {
                 ? String(repeating: "#", count: max(1, min(6, block.headingLevel == 0 ? 2 : block.headingLevel))) + " "
                 : ""
 
-            switch layout {
+            switch block.translatedText.isEmpty ? .translationOnly : layout {
             case .translationOnly:
                 chunks.append(headingHashes + translated)
             case .bilingualTranslationFirst:
@@ -1390,7 +1407,7 @@ struct TranslationDocumentAST: Sendable {
                 : block.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !source.isEmpty || !translated.isEmpty else { continue }
 
-            switch layout {
+            switch block.translatedText.isEmpty ? .translationOnly : layout {
             case .translationOnly:
                 chunks.append(translated)
             case .bilingualTranslationFirst:
@@ -1419,14 +1436,14 @@ struct TranslationDocumentAST: Sendable {
     }
 
     private static func isMarkdownHorizontalRule(_ trimmed: String) -> Bool {
-        guard trimmed.count >= 3 else { return false }
-        for marker: Character in ["-", "*", "_"] {
-            let stripped = trimmed.filter { !$0.isWhitespace }
-            if stripped.count >= 3 && stripped.allSatisfy({ $0 == marker }) {
-                return true
-            }
+        guard let marker = trimmed.first(where: { !$0.isWhitespace }),
+              marker == "-" || marker == "*" || marker == "_" else { return false }
+        var count = 0
+        for character in trimmed where !character.isWhitespace {
+            guard character == marker else { return false }
+            count += 1
         }
-        return false
+        return count >= 3
     }
 
     private static func isMarkdownTableSeparatorRow(_ trimmed: String) -> Bool {
@@ -1469,8 +1486,13 @@ struct TranslationDocumentAST: Sendable {
     }
 
     private static func isPureInlineCodeOrSymbolOnly(_ text: String) -> Bool {
-        let strippedCode = text.replacingOccurrences(of: #"`+[^`]*`+"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"\$\$[^$]+\$\$"#, with: "", options: .regularExpression)
+        var strippedCode = text
+        if text.utf8.contains(UInt8(ascii: "`")) {
+            strippedCode = text.replacingOccurrences(of: #"`+[^`]*`+"#, with: "", options: .regularExpression)
+        }
+        if strippedCode.utf8.contains(UInt8(ascii: "$")) {
+            strippedCode = strippedCode.replacingOccurrences(of: #"\$\$[^$]+\$\$"#, with: "", options: .regularExpression)
+        }
         return !strippedCode.unicodeScalars.contains(where: { CharacterSet.letters.contains($0) })
     }
 

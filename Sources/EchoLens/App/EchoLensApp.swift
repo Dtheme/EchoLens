@@ -54,7 +54,7 @@ struct EchoLensApp: App {
         }
         .defaultLaunchBehavior(.suppressed)
         .windowToolbarStyle(.unified)
-        .defaultSize(width: 920, height: 620)
+        .defaultSize(width: 1160, height: 760)
         .defaultPosition(.center)
     }
 }
@@ -158,7 +158,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        MainActor.assumeIsolated { EchoLensUpdates.checkOnLaunch() }
+        MainActor.assumeIsolated {
+            SessionController.shared.refreshMicrophoneAccess()
+            EchoLensUpdates.checkOnLaunch()
+        }
     }
 
     @objc private func windowDidBecomeKey(_ notification: Notification) {
@@ -186,6 +189,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let state = AppState.shared
+            if state.hasUnexportedDocumentEdits {
+                let alert = NSAlert()
+                alert.messageText = "文档译文有尚未导出的校订"
+                alert.informativeText = "退出后将丢失这些修改。"
+                alert.addButton(withTitle: "取消")
+                alert.addButton(withTitle: "放弃修改并退出")
+                guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+                state.hasUnexportedDocumentEdits = false
+            }
             guard state.isRunning || state.isStarting || state.isStopping else { return .terminateNow }
             Task { @MainActor in
                 await SessionController.shared.stop()

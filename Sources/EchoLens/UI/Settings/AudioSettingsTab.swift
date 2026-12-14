@@ -1,9 +1,11 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct AudioSettingsTab: View {
     @Environment(AppState.self) private var state
+    @Environment(\.openWindow) private var openWindow
 
     @State private var devices: [(uid: String, name: String)] = []
     @State private var builtInMicUID: String?
@@ -11,8 +13,10 @@ struct AudioSettingsTab: View {
     @State private var chosenAudioApp: (bundleID: String, name: String)?
     @State private var appSelectionError: String?
     @State private var isChoosingApp = false
-    @State private var micGranted = Permissions.microphoneGranted
+    @State private var micStatus = Permissions.microphoneStatus
+    @State private var requestingMicrophone = false
     @State private var screenCaptureGranted = Permissions.screenCaptureGranted
+    @State private var requestedScreenCapture = false
     @State private var showDiagnostics = false
     @State private var copiedDiagnostics = false
     @State private var resetCopyTask: Task<Void, Never>?
@@ -191,59 +195,19 @@ struct AudioSettingsTab: View {
                 }
             }
 
-            SettingsGroup("权限") {
-                LabeledContent("麦克风权限") {
-                    HStack(spacing: 10) {
-                        if micGranted {
-                            Label("已授权", systemImage: "checkmark")
-                        } else {
-                            Label("未授权", systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                        }
-                        Button("系统设置…") {
-                            Permissions.openPrivacySettings("Privacy_Microphone")
-                        }
-                        .accessibilityLabel("打开麦克风权限设置")
-                        .fixedSize()
-                    }
-                }
-
-                LabeledContent("系统音频权限") {
-                    Button("系统设置…") {
-                        Permissions.openPrivacySettings("Privacy_AudioCapture")
-                    }
-                    .accessibilityLabel("打开系统音频权限设置")
-                }
-
-                LabeledContent("语音识别权限") {
-                    Button("系统设置…") {
-                        Permissions.openPrivacySettings("Privacy_SpeechRecognition")
-                    }
-                    .accessibilityLabel("打开语音识别权限设置")
-                }
-
-                LabeledContent("屏幕录制权限") {
-                    HStack(spacing: 10) {
-                        if screenCaptureGranted {
-                            Label("已授权", systemImage: "checkmark")
-                        }
-                        Button("系统设置…") {
-                            Permissions.openScreenCaptureSettings()
-                        }
-                        .accessibilityLabel("打开屏幕录制权限设置")
-                        .fixedSize()
-                    }
-                }
-            }
-
+            permissionsSection
             diagnosticsSection
         }
         .onAppear {
             reloadDevices()
             reloadAudioApps()
-            micGranted = Permissions.microphoneGranted
-            screenCaptureGranted = Permissions.screenCaptureGranted
+            refreshPermissions()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshPermissions()
+        }
+        .onChange(of: state.isCheckingAudio) { micStatus = Permissions.microphoneStatus }
+        .onChange(of: state.isStarting) { micStatus = Permissions.microphoneStatus }
         .onDisappear {
             resetCopyTask?.cancel()
             resetCopyTask = nil
@@ -255,6 +219,72 @@ struct AudioSettingsTab: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
             reloadAudioApps()
         }
+    }
+
+    private var permissionsSection: some View {
+        SettingsGroup("权限") {
+            LabeledContent("麦克风") {
+                HStack(spacing: 10) {
+                    switch micStatus {
+                    case .authorized:
+                        Label("已授权", systemImage: "checkmark")
+                    case .notDetermined:
+                        Button("请求授权") {
+                            requestingMicrophone = true
+                            Task {
+                                _ = await Permissions.requestMicrophone()
+                                micStatus = Permissions.microphoneStatus
+                                SessionController.shared.refreshMicrophoneAccess()
+                                requestingMicrophone = false
+                            }
+                        }
+                        .disabled(requestingMicrophone || state.isStarting || state.isCheckingAudio)
+                    case .restricted:
+                        Text("受系统限制").foregroundStyle(.orange)
+                    default:
+                        Text("未授权").foregroundStyle(.orange)
+                    }
+                    Button("系统设置…") { Permissions.openPrivacySettings(.microphone) }
+                        .accessibilityLabel("打开麦克风权限设置")
+                }
+            }
+
+            LabeledContent("系统音频录制") {
+                HStack(spacing: 10) {
+                    Text("首次采集时请求").foregroundStyle(.secondary)
+                    Button("会前检查…") { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
+                    Button("系统设置…") { Permissions.openPrivacySettings(.systemAudio) }
+                        .accessibilityLabel("打开系统音频权限设置")
+                }
+            }
+
+            LabeledContent("屏幕录制") {
+                HStack(spacing: 10) {
+                    if screenCaptureGranted {
+                        Label("已授权", systemImage: "checkmark")
+                    } else {
+                        Text("未授权").foregroundStyle(.orange)
+                        Button("请求授权") {
+                            requestedScreenCapture = true
+                            screenCaptureGranted = Permissions.requestScreenCapture()
+                        }
+                    }
+                    Button("系统设置…") { Permissions.openPrivacySettings(.screenCapture) }
+                        .accessibilityLabel("打开屏幕录制权限设置")
+                }
+            }
+            if requestedScreenCapture && !screenCaptureGranted {
+                Text("请在「录屏与系统录音」中允许 EchoLens 录屏。若已开启仍未生效，请退出并重新打开 EchoLens。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func refreshPermissions() {
+        micStatus = Permissions.microphoneStatus
+        screenCaptureGranted = Permissions.screenCaptureGranted
     }
 
     private func audioSourceToggle(_ source: AudioSource, selection: Binding<Bool>) -> some View {
@@ -435,12 +465,18 @@ struct AudioSettingsTab: View {
     private func audioSourceStatus(_ source: AudioSource) -> some View {
         if let issue = state.audioSourceIssues[source] {
             HStack(alignment: .firstTextBaseline) {
-                Text(issue)
+                Text(issue.message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if state.isRunning, !state.isCapturePaused, !state.audioSourcesRecovering.contains(source) {
-                    Spacer()
+                Spacer()
+                if let pane = issue.privacyPane {
+                    Button("检查权限") { Permissions.openPrivacySettings(pane) }
+                        .controlSize(.small)
+                        .fixedSize()
+                }
+                if state.isRunning, !state.isCapturePaused, !state.audioSourcesRecovering.contains(source),
+                   source == .system || micStatus == .authorized {
                     Button("重试") { SessionController.shared.retryAudioSource(source) }
                         .buttonStyle(EchoButtonStyle(.quiet))
                         .controlSize(.small)
@@ -548,7 +584,7 @@ private struct AudioDiagnosticsContentView: View {
                     Spacer(minLength: 4)
 
                     Button("检查权限") {
-                        Permissions.openPrivacySettings("Privacy_AudioCapture")
+                        Permissions.openPrivacySettings(.systemAudio)
                     }
                     .controlSize(.small)
                     .fixedSize()

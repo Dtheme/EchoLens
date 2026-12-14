@@ -10,6 +10,7 @@ final class AnchoredRegionTranslationModel {
     enum Mode: Equatable, Sendable {
         case capture
         case permissionRequired
+        case captureFailed
     }
 
     private let state: AppState
@@ -75,16 +76,9 @@ final class AnchoredRegionTranslationModel {
 
     var canFixInSettings: Bool { configurationDestination != nil }
 
-    func presentPermissionGuide() {
-        cancelAllWork()
-        mode = .permissionRequired
-        thumbnail = nil
-        initialOCRText = ""
-        sourceText = ""
-        recognizedLineCount = 0
-        isSourceDrawerExpanded = false
-        isEmptyOCR = false
-        resetTranslationOutputs()
+    func presentCaptureIssue(_ mode: Mode) {
+        didDismiss()
+        self.mode = mode
     }
 
     func beginCaptureSession(croppedImage: CGImage, scale: CGFloat) {
@@ -370,8 +364,8 @@ struct AnchoredRegionTranslationView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            if model.mode == .permissionRequired {
-                permissionGuideView
+            if model.mode != .capture {
+                captureIssueView
             } else {
                 headerStrip
 
@@ -398,10 +392,11 @@ struct AnchoredRegionTranslationView: View {
         .accessibilityAction(named: Text("关闭区域截屏快译")) { onClose() }
     }
 
-    // MARK: - Screen Recording Permission Guide
+    // MARK: - Capture Issues
 
-    private var permissionGuideView: some View {
-        VStack(spacing: 6) {
+    private var captureIssueView: some View {
+        let needsPermission = model.mode == .permissionRequired
+        return VStack(spacing: 6) {
             HStack(spacing: 0) {
                 windowGrip(height: 50)
                 HStack(spacing: 9) {
@@ -424,22 +419,25 @@ struct AnchoredRegionTranslationView: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("需要屏幕录制权限")
+                Text(needsPermission ? "截屏翻译需要屏幕录制权限" : "暂时无法截屏")
                     .font(.system(size: 15, weight: .semibold))
+                Text(needsPermission
+                     ? "请在「隐私与安全性 › 录屏与系统录音」中允许 EchoLens 录屏。若已开启仍无法截屏，请退出并重新打开 EchoLens。"
+                     : "请确认显示器已连接，稍后再试。")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 8) {
                     Spacer()
-                    if Permissions.screenCaptureGranted {
-                        Button("开始框选") {
-                            onRecapture()
+                    Button("重新截屏", action: onRecapture)
+                        .buttonStyle(QuickTranslationCommand(appearance: needsPermission ? .quiet : .prominent))
+                    if needsPermission {
+                        Button("打开系统设置…") {
+                            Permissions.openPrivacySettings(.screenCapture)
                         }
-                        .buttonStyle(QuickTranslationCommand())
+                        .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                     }
-                    Button("打开系统设置…") {
-                        Permissions.openScreenCaptureSettings()
-                        onClose()
-                    }
-                    .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 }
             }
             .padding(12)

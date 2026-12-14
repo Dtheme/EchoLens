@@ -188,7 +188,7 @@ struct QuickTranslationModelTests {
         #expect(!model.undoClear())
     }
 
-    @Test func automaticClipboardImportCanBeDisabledWithoutBlockingManualPaste() async throws {
+    @Test func disabledOrDeniedClipboardImportStillAllowsManualPaste() async throws {
         let suite = "EchoLens.QuickClipboard.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -205,12 +205,19 @@ struct QuickTranslationModelTests {
             return .init(text: "已翻译", source: .english, target: .chinese, engine: engine)
         })
         model.loadClipboardIfEmpty(from: pasteboard)
+        #expect(model.clipboardFeedback == nil)
+        #expect(model.input.isEmpty)
+
+        state.quickTranslationAutoImport = true
+        model.loadClipboardIfEmpty(from: pasteboard, accessBehavior: .alwaysDeny)
+        #expect(model.clipboardFeedback?.contains("⌘V") == true)
         #expect(model.input.isEmpty)
         #expect(!model.isTranslating)
         #expect(requests.isEmpty)
 
         model.didPasteClipboard(from: pasteboard)
         #expect(model.input == text)
+        #expect(model.clipboardFeedback == nil)
         let translated = try await waitFor { model.result != nil }
         try #require(translated)
         #expect(requests == [text])

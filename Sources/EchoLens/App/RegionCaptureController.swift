@@ -22,7 +22,6 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
     private var viewfinderPanels: [RegionViewfinderPanel] = []
     private var viewfinderSession: RegionViewfinderSession?
     private var localEventMonitor: Any?
-    private var globalEventMonitor: Any?
 
     private var measuredCardHeight: CGFloat = initialCardHeight
     private var activeSelectionRect: CGRect?
@@ -39,7 +38,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
                 self?.dismissCard()
             },
             onRecapture: { [weak self] in
-                self?.recapture()
+                self?.startCapture()
             },
             onConfirmCopyAndClose: { [weak self] in
                 self?.confirmCopyAndDismiss()
@@ -93,17 +92,17 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         }
         dismissCard()
 
-        if !Permissions.screenCaptureGranted {
-            let granted = Permissions.requestScreenCapture()
-            if !granted && !Permissions.screenCaptureGranted {
-                presentPermissionGuideCard()
-                return
-            }
+        guard Permissions.requestScreenCapture() else {
+            presentCaptureIssue(.permissionRequired)
+            return
         }
 
         let windowCandidates = Self.snapshotOnScreenWindows()
         let screenDescriptors = Self.currentScreenDescriptors()
-        guard !screenDescriptors.isEmpty else { return }
+        guard !screenDescriptors.isEmpty else {
+            presentCaptureIssue(.captureFailed)
+            return
+        }
 
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let ownBundleID = Bundle.main.bundleIdentifier
@@ -118,6 +117,9 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
         snapshotTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                if self.captureGeneration == generation { self.snapshotTask = nil }
+            }
             do {
                 let shareable = try await SCShareableContent.excludingDesktopWindows(
                     false,
@@ -169,26 +171,27 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
                     )
                 }
 
-                self.snapshotTask = nil
                 guard !snapshots.isEmpty else {
-                    self.presentPermissionGuideCard()
+                    self.presentCaptureIssue(.captureFailed)
                     return
                 }
                 self.presentViewfinder(snapshots: snapshots, windowCandidates: windowCandidates)
-            } catch is CancellationError {
-                self.snapshotTask = nil
             } catch {
-                guard self.captureGeneration == generation else { return }
-                self.snapshotTask = nil
+                guard !Task.isCancelled, self.captureGeneration == generation,
+                      let mode = Self.captureFailureMode(for: error) else { return }
                 EchoLog.translation.error("Region snapshot failed: \(error.localizedDescription, privacy: .public)")
-                self.presentPermissionGuideCard()
+                self.presentCaptureIssue(mode)
             }
         }
     }
 
-    private func recapture() {
-        dismissCard()
-        startCapture()
+    static func captureFailureMode(for error: Error) -> AnchoredRegionTranslationModel.Mode? {
+        if error is CancellationError { return nil }
+        switch (error as? SCStreamError)?.code {
+        case .userDeclined: return .permissionRequired
+        case .userStopped: return nil
+        default: return .captureFailed
+        }
     }
 
     // MARK: - Viewfinder Lifecycle
@@ -258,36 +261,12 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             }
             return consumed ? nil : event
         }
-
-        globalEventMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.keyDown, .keyUp, .flagsChanged, .rightMouseDown]
-        ) { [weak session] event in
-            Task { @MainActor [weak session] in
-                guard let session else { return }
-                switch event.type {
-                case .keyDown:
-                    _ = session.handleKeyDown(keyCode: event.keyCode)
-                case .keyUp:
-                    _ = session.handleKeyUp(keyCode: event.keyCode)
-                case .flagsChanged:
-                    session.updateModifierFlags(event.modifierFlags)
-                case .rightMouseDown:
-                    session.cancel()
-                default:
-                    break
-                }
-            }
-        }
     }
 
     private func removeViewfinderEventMonitors() {
         if let localEventMonitor {
             NSEvent.removeMonitor(localEventMonitor)
             self.localEventMonitor = nil
-        }
-        if let globalEventMonitor {
-            NSEvent.removeMonitor(globalEventMonitor)
-            self.globalEventMonitor = nil
         }
     }
 
@@ -407,7 +386,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
     // MARK: - Anchored Floating Card Lifecycle
 
-    private func presentPermissionGuideCard() {
+    private func presentCaptureIssue(_ mode: AnchoredRegionTranslationModel.Mode) {
         let pointer = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -416,9 +395,11 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         activeSelectionRect = syntheticAnchor
         activeVisibleFrame = visible
         userDidMoveCard = false
-        measuredCardHeight = 162
+        if model.mode != mode {
+            measuredCardHeight = mode == .permissionRequired ? 210 : 172
+        }
 
-        model.presentPermissionGuide()
+        model.presentCaptureIssue(mode)
         showAnchoredCard(around: syntheticAnchor, in: visible)
     }
 
@@ -506,6 +487,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             guard let self,
                   self.cardPanel.isVisible,
                   !self.cardPanel.isKeyWindow,
+                  self.model.mode != .permissionRequired,
                   !self.model.isPinned else {
                 return
             }

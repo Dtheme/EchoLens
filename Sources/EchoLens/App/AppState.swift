@@ -29,7 +29,7 @@ final class AppState {
     var isOpeningSystemAudio = false
     var isStopping = false
     var isCapturePaused = false
-    var audioSourceIssues: [AudioSource: String] = [:]
+    var audioSourceIssues: [AudioSource: AudioSourceIssue] = [:]
     var audioSourcesRecovering: Set<AudioSource> = []
     var micLevel: Float = 0          // 0...1
     var systemLevel: Float = 0       // 0...1
@@ -41,6 +41,7 @@ final class AppState {
     var speakerDiarizationNote: String?
     var overlapTranslationNote: String?
     var isLayoutEditing = false      // overlay accepts mouse for drag/resize
+    var hasUnexportedDocumentEdits = false
     var subtitleInteractive = false  // overlay accepts mouse/scroll for history browsing (⌥⌘P)
     var optionHoverUnlocked = false  // temporary interactive unlock while holding ⌥ over subtitle bar
     var subtitleHoverActive = false

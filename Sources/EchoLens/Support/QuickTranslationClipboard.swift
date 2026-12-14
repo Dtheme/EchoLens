@@ -81,6 +81,11 @@ enum QuickTranslationClipboard {
         return !orderedImageTypes(in: item.types).isEmpty || localImageURL(from: item) != nil
     }
 
+    static func mayContainImage(in pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        return types.contains(.fileURL) || !orderedImageTypes(in: types).isEmpty
+    }
+
     static func readAsync(from pasteboard: NSPasteboard = .general) async throws -> QuickTranslationClipboardContent? {
         try Task.checkCancellation()
         let revision = pasteboard.changeCount

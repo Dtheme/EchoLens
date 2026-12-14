@@ -19,12 +19,19 @@ enum CoreAudioUtil {
     /// FourCC for built-in wired headphone data source (`'hdpn'`).
     static let dataSourceHeadphones: UInt32 = 0x6864_706E
 
+    private static let errorDomain = "com.echolens.audio"
+
+    static func isPermissionError(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == errorDomain && error.code == Int(kAudioDevicePermissionsError)
+    }
+
     /// Converts an `OSStatus` to a concise `NSError` with Chinese localizedDescription.
     static func makeError(status: OSStatus, operation: String, message: String) -> NSError {
         let codeStr = formatOSStatus(status)
         let fullMessage = "\(message)（\(operation)，\(codeStr)）"
         return NSError(
-            domain: "com.echolens.audio",
+            domain: errorDomain,
             code: Int(status),
             userInfo: [NSLocalizedDescriptionKey: fullMessage]
         )

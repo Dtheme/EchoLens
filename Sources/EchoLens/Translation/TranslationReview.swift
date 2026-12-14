@@ -43,14 +43,19 @@ enum TranslationReview {
         return nil
     }
 
+    private static let currency = #"(?:US\$|CN¥|[$€£¥₩]|USD|EUR|GBP|CNY|RMB|JPY|KRW|人民币|美元|欧元|英镑|日元|韩元)"#
+    private static let amount = #"(?:[0-9]{1,3}(?:[.,'’\h][0-9]{3})+(?![0-9])(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)?)"#
+    private static let amounts = try? NSRegularExpression(pattern: amount)
+    private static let specialMarkers = try? NSRegularExpression(
+        pattern: #"[+−‰%@:{元-]|www\.|百分之|\#(currency)"#, options: .caseInsensitive
+    )
+
     // Match opaque spans first so URL parameters and positional format indices never
     // enter the number comparison. The left boundary prevents rescanning a long word
     // for a missing @ from every position.
     private static let tokens: NSRegularExpression? = {
-        let currency = #"(?:US\$|CN¥|[$€£¥₩]|USD|EUR|GBP|CNY|RMB|JPY|KRW|人民币|美元|欧元|英镑|日元|韩元)"#
         let sign = #"(?<![0-9])[-+−]"#
         let format = #"(?<!%)%(?:[0-9]+\$)?[-+#]*[0-9]*(?:\.[0-9]+)?(?:hh|ll|[hljztL])?[@diuoxfegacsp]"#
-        let amount = #"(?:[0-9]{1,3}(?:[.,'’\h][0-9]{3})+(?![0-9])(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)?)"#
         let patterns = [
             #"((?:https?://|www\.)[a-z0-9._~:/?#@!$&'()*+,;=%\[\]-]+)"#,
             #"((?<![a-z0-9_.+%-])[a-z0-9_.+%-]+@[a-z0-9.-]+\.[a-z]{2,})"#,
@@ -66,9 +71,18 @@ enum TranslationReview {
 
     private static func items(in input: String) -> [Item] {
         guard input.rangeOfCharacter(from: markers) != nil, let tokens else { return [] }
-        let text = input.folding(options: .widthInsensitive, locale: nil) as NSString
+        let normalized = input.folding(options: .widthInsensitive, locale: nil)
+        let text = normalized as NSString
+        let range = NSRange(location: 0, length: text.length)
+        // Without any opaque token, sign or unit, only the numeric branch can match.
+        let plainAmounts: NSRegularExpression?
+        if let specialMarkers, specialMarkers.firstMatch(in: normalized, range: range) == nil {
+            plainAmounts = amounts
+        } else {
+            plainAmounts = nil
+        }
         var result: [Item] = []
-        tokens.enumerateMatches(in: text as String, range: NSRange(location: 0, length: text.length)) { match, _, _ in
+        (plainAmounts ?? tokens).enumerateMatches(in: normalized, range: range) { match, _, _ in
             guard let match else { return }
             func field(_ index: Int) -> String? {
                 let range = match.range(at: index)
@@ -76,7 +90,9 @@ enum TranslationReview {
             }
             var display = text.substring(with: match.range)
             let key: Key
-            if let link = field(1) {
+            if plainAmounts != nil {
+                key = Key(kind: .number, value: canonicalNumber(display))
+            } else if let link = field(1) {
                 display = link.trimmingCharacters(in: punctuation)
                 // Ignore only scheme/host casing. The rest of a URL may be case-sensitive.
                 let authority = display.range(of: "://")?.upperBound ?? display.startIndex
@@ -116,7 +132,9 @@ enum TranslationReview {
     /// Work on the digit string to preserve precision for amounts and long identifiers.
     private static func canonicalNumber(_ input: String) -> String {
         // Keep significant zeros in identifiers but accept unpadded dates and times.
-        if input.first == "0", input.count > 2, input.allSatisfy(\.isNumber) { return input }
+        if input.allSatisfy(\.isNumber) {
+            return input.first == "0" && input.count == 2 ? String(input.dropFirst()) : input
+        }
         let parts = input.split(whereSeparator: { $0 == "." || $0 == "," })
         var decimal = false
         if let last = parts.last, parts.count > 1 {

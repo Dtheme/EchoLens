@@ -360,7 +360,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: tapStatus,
                     operation: "AudioHardwareCreateProcessTap",
-                    message: "无法创建系统音频 Tap（请确认已在“系统设置 › 隐私与安全性 › 录屏与系统录音”中授权）"
+                    message: "无法创建系统音频采集通道"
                 )
             }
             self.tapID = createdTapID
@@ -520,6 +520,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 EchoLog.audio.error("SystemAudioTap start failed: \(error.localizedDescription, privacy: .public)")
             }
             stopLocked(preserveMuteState: false)
+            if CoreAudioUtil.isPermissionError(error) { throw AudioSourceIssue.systemAudioAccess }
             throw error
         }
     }
@@ -872,7 +873,7 @@ final class SystemAudioTap: @unchecked Sendable {
                !state.silenceWarningActive
             {
                 state.silenceWarningActive = true
-                let msg = "检测到 \(apps.joined(separator: "、")) 正在播放，但系统音频为静音 — 请在「系统设置 › 隐私与安全性 › 录屏与系统录音」确认允许 EchoLens（若已勾选请取消重勾并重启）"
+                let msg = "\(apps.joined(separator: "、")) 正在播放，但未采集到声音。请检查播放音量和 EchoLens 的系统录音权限。"
                 return (summary, .some(msg))
             }
             return (summary, nil)
