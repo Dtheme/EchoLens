@@ -321,8 +321,17 @@ struct TranslationSettingsTab: View {
                 Label("来自环境变量 ••••\(String(effectiveKey.suffix(4)))", systemImage: "terminal")
                     .foregroundStyle(.secondary)
             } else {
-                Text("未配置密钥")
+                Text(KeychainStore.readFailed(selectedEngine.keychainAccount) ? "无法读取钥匙串中的密钥" : "未配置密钥")
                     .foregroundStyle(.secondary)
+            }
+            if KeychainStore.readFailed(selectedEngine.keychainAccount) {
+                Button("重新读取") {
+                    let engine = selectedEngine
+                    _ = KeychainStore.get(engine.keychainAccount, retryIfFailed: true)
+                    state.noteAPIKeyChange(for: engine)
+                    if !KeychainStore.readFailed(engine.keychainAccount) { applyConfigurationChange() }
+                }
+                .help("重新读取钥匙串中的 API Key")
             }
 
             if !hasUnappliedBaseURL, let apiKeyLink {

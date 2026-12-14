@@ -1,12 +1,12 @@
 import SwiftUI
 
 enum MenuBarSessionStatus {
-    case idle, starting, authorizing, running, paused, interrupted, recovering, noInput, stopping
+    case idle, starting, openingSystemAudio, running, paused, interrupted, recovering, noInput, stopping
 
     @MainActor
     init(_ state: AppState) {
         if state.isStopping { self = .stopping }
-        else if state.isOpeningSystemAudio { self = .authorizing }
+        else if state.isOpeningSystemAudio { self = .openingSystemAudio }
         else if state.isStarting { self = .starting }
         else if !state.isRunning { self = state.micEnabled || state.systemEnabled ? .idle : .noInput }
         else if state.isCapturePaused { self = .paused }
@@ -28,7 +28,7 @@ enum MenuBarSessionStatus {
         switch self {
         case .idle: "待机"
         case .starting: "启动中…"
-        case .authorizing: "等待授权…"
+        case .openingSystemAudio: "启动音频中…"
         case .running: "翻译中"
         case .paused: "已暂停"
         case .interrupted: "音频中断"
@@ -39,7 +39,7 @@ enum MenuBarSessionStatus {
     }
 
     var isBusy: Bool {
-        self == .starting || self == .authorizing || self == .stopping || self == .recovering
+        self == .starting || self == .openingSystemAudio || self == .stopping || self == .recovering
     }
 }
 

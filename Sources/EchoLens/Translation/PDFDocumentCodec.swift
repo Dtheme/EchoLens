@@ -235,6 +235,7 @@ enum PDFDocumentCodec {
             let source = block.sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
             let translatedRaw = block.translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
             let translated = translatedRaw.isEmpty ? source : translatedRaw
+            let hasSecondary = !source.isEmpty && !translatedRaw.isEmpty
             guard !source.isEmpty || !translated.isEmpty else { continue }
 
             switch layout {
@@ -253,7 +254,6 @@ enum PDFDocumentCodec {
                 )
 
             case .bilingualTranslationFirst:
-                let hasDistinctSecondary = !source.isEmpty && source != translated
                 items.append(
                     RenderItem(
                         attributed: styledAttributedString(
@@ -263,10 +263,10 @@ enum PDFDocumentCodec {
                         ),
                         isHeading: block.isHeading,
                         isSecondary: false,
-                        spacingAfter: hasDistinctSecondary ? 4 : 11
+                        spacingAfter: hasSecondary ? 4 : 11
                     )
                 )
-                if hasDistinctSecondary {
+                if hasSecondary {
                     items.append(
                         RenderItem(
                             attributed: styledAttributedString(
@@ -282,7 +282,6 @@ enum PDFDocumentCodec {
                 }
 
             case .bilingualOriginalFirst:
-                let hasDistinctSecondary = !translated.isEmpty && source != translated
                 items.append(
                     RenderItem(
                         attributed: styledAttributedString(
@@ -292,10 +291,10 @@ enum PDFDocumentCodec {
                         ),
                         isHeading: block.isHeading,
                         isSecondary: false,
-                        spacingAfter: hasDistinctSecondary ? 4 : 11
+                        spacingAfter: hasSecondary ? 4 : 11
                     )
                 )
-                if hasDistinctSecondary {
+                if hasSecondary {
                     items.append(
                         RenderItem(
                             attributed: styledAttributedString(

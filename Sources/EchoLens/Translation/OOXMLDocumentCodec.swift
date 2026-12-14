@@ -649,8 +649,8 @@ enum OOXMLDocumentCodec {
             for (segmentIndex, location) in targets {
                 try Task.checkCancellation()
                 guard location.paragraphOrdinalInPart < discovered.count else { continue }
-                let rawTranslation = translationsByIndex[segmentIndex]?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let translatedText = (rawTranslation?.isEmpty == false) ? rawTranslation! : location.sourceText
+                guard let translatedText = translationsByIndex[segmentIndex]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !translatedText.isEmpty else { continue }
                 let paragraphElement = discovered[location.paragraphOrdinalInPart].element
 
                 applyTranslation(
@@ -776,7 +776,7 @@ enum OOXMLDocumentCodec {
                     headingLevel: block.headingLevel,
                     isSecondary: false
                 )
-                if block.sourceText.trimmingCharacters(in: .whitespacesAndNewlines) != translation.trimmingCharacters(in: .whitespacesAndNewlines) {
+                if !block.translatedText.isEmpty {
                     bodyXML += synthesizedParagraphXML(
                         text: block.sourceText,
                         isHeading: false,
@@ -791,7 +791,7 @@ enum OOXMLDocumentCodec {
                     headingLevel: block.headingLevel,
                     isSecondary: false
                 )
-                if block.sourceText.trimmingCharacters(in: .whitespacesAndNewlines) != translation.trimmingCharacters(in: .whitespacesAndNewlines) {
+                if !block.translatedText.isEmpty {
                     bodyXML += synthesizedParagraphXML(
                         text: translation,
                         isHeading: false,
@@ -933,7 +933,7 @@ enum OOXMLDocumentCodec {
         for block in blocks {
             try Task.checkCancellation()
             let translation = block.translatedText.isEmpty ? block.sourceText : block.translatedText
-            switch layout {
+            switch block.translatedText.isEmpty ? .translationOnly : layout {
             case .translationOnly:
                 appendParagraph(translation, isHeading: block.isHeading, isSecondary: false)
             case .bilingualTranslationFirst:

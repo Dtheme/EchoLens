@@ -45,10 +45,7 @@ struct MenuBarView: View {
     private var diagnostics: PipelineDiagnostics { PipelineDiagnostics.shared }
 
     private var audioIssueSources: [AudioSource] {
-        AudioSource.allCases.filter { source in
-            guard let issue = state.audioSourceIssues[source] else { return false }
-            return issue != state.statusMessage
-        }
+        AudioSource.allCases.filter { state.audioSourceIssues[$0] != nil }
     }
 
     private var hasNotices: Bool {
@@ -123,6 +120,7 @@ struct MenuBarView: View {
                 .accessibilityHidden(true)
         }
         .onAppear {
+            SessionController.shared.refreshMicrophoneAccess()
             let location = NSEvent.mouseLocation
             let screen = NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.screens.first
             if let screen { maximumHeight = min(PanelMetrics.maximumHeight, screen.visibleFrame.height - 32) }
@@ -174,7 +172,7 @@ struct MenuBarView: View {
     private var noticesStack: some View {
         let animation = reduceMotion ? nil : PanelMotion.change
         return VStack(spacing: 8) {
-            if let message = state.statusMessage {
+            if let message = state.statusMessage, !state.audioSourceIssues.values.contains(where: { $0.message == message }) {
                 MenuBarStatusBanner(message: message) {
                     state.statusMessage = nil
                 }
@@ -183,12 +181,21 @@ struct MenuBarView: View {
             ForEach(audioIssueSources) { source in
                 if let issue = state.audioSourceIssues[source] {
                     let canRetry = state.isRunning && !state.isCapturePaused && !state.audioSourcesRecovering.contains(source)
+                        && (source == .system || Permissions.microphoneStatus == .authorized)
+                    let pane = canRetry && source == .system ? nil : issue.privacyPane
                     PanelNotice(
                         symbol: "exclamationmark.triangle",
                         tint: EchoPanelPalette.warning,
-                        message: issue,
-                        actionTitle: canRetry ? "重试" : nil,
-                        action: { SessionController.shared.retryAudioSource(source) }
+                        message: issue.message,
+                        actionTitle: pane != nil ? "检查权限" : (canRetry ? "重试" : nil),
+                        action: {
+                            if let pane { Permissions.openPrivacySettings(pane) }
+                            else { SessionController.shared.retryAudioSource(source) }
+                        },
+                        onDismiss: state.isRunning || state.isStarting ? nil : {
+                            state.audioSourceIssues[source] = nil
+                            if state.statusMessage == issue.message { state.statusMessage = nil }
+                        }
                     )
                 }
             }
@@ -197,9 +204,9 @@ struct MenuBarView: View {
                 PanelNotice(
                     symbol: "exclamationmark.triangle",
                     tint: EchoPanelPalette.warning,
-                    message: "系统音频等待授权",
+                    message: "正在启动系统音频，首次使用时请允许录音。",
                     actionTitle: "检查权限",
-                    action: { Permissions.openPrivacySettings("Privacy_AudioCapture") }
+                    action: { Permissions.openPrivacySettings(.systemAudio) }
                 )
             } else if let warning = diagnostics.tapSilentWarning {
                 PanelNotice(
@@ -207,7 +214,7 @@ struct MenuBarView: View {
                     tint: EchoPanelPalette.warning,
                     message: warning,
                     actionTitle: "检查权限",
-                    action: { Permissions.openPrivacySettings("Privacy_AudioCapture") }
+                    action: { Permissions.openPrivacySettings(.systemAudio) }
                 )
             }
 

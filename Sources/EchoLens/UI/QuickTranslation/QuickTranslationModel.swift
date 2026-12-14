@@ -235,9 +235,14 @@ final class QuickTranslationModel {
         translate()
     }
 
-    func loadClipboardIfEmpty(from pasteboard: NSPasteboard? = nil) {
+    func loadClipboardIfEmpty(from pasteboard: NSPasteboard? = nil,
+                              accessBehavior: NSPasteboard.AccessBehavior? = nil) {
         guard state.quickTranslationAutoImport, !hasDraft, clearedDraft == nil, !isComposing else { return }
         let pasteboard = pasteboard ?? .general
+        guard (accessBehavior ?? pasteboard.accessBehavior) != .alwaysDeny else {
+            clipboardFeedback = "系统已阻止自动读取剪贴板，可按 ⌘V 粘贴。"
+            return
+        }
         guard QuickTranslationClipboard.allowsAutomaticImport(from: pasteboard) else { return }
         importClipboard(from: pasteboard, reportEmpty: false)
     }
@@ -248,7 +253,9 @@ final class QuickTranslationModel {
 
     private func importClipboard(from pasteboard: NSPasteboard, reportEmpty: Bool) {
         cancelClipboardImport()
-        let containsImage = QuickTranslationClipboard.containsImage(in: pasteboard)
+        let containsImage = reportEmpty
+            ? QuickTranslationClipboard.containsImage(in: pasteboard)
+            : QuickTranslationClipboard.mayContainImage(in: pasteboard)
         if pasteboard.name == .general || containsImage {
             let generation = clipboardImportGeneration
             let revision = pasteboard.changeCount
@@ -277,7 +284,12 @@ final class QuickTranslationModel {
                     switch content {
                     case .text(let text): self.didPaste(text)
                     case .image(let image): self.didPasteImage(image)
-                    case nil: if reportEmpty { self.pasteUnavailable() }
+                    case nil:
+                        if reportEmpty {
+                            self.pasteUnavailable()
+                        } else if pasteboard.accessBehavior == .ask || pasteboard.accessBehavior == .alwaysDeny {
+                            self.clipboardFeedback = "未能自动读取剪贴板，可按 ⌘V 粘贴。"
+                        }
                     }
                 } catch is CancellationError {
                     return

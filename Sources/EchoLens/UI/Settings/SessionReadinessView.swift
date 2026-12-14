@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -10,7 +11,8 @@ struct SessionReadinessView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage(SessionReadinessView.seenKey) private var hasSeen = false
     @Binding var settingsSection: SettingsSection
-    @State private var audioStatus: [AudioSource: String] = [:]
+    @State private var audioStatus: [AudioSource: (text: String, pane: Permissions.PrivacyPane?)] = [:]
+    @State private var micStatus = Permissions.microphoneStatus
     @State private var checkingSource: AudioSource?
     @State private var audioTask: Task<Void, Never>?
     @State private var sampleTask: Task<Void, Never>?
@@ -149,7 +151,8 @@ struct SessionReadinessView: View {
                     ForEach(AudioSource.allCases) { source in
                         ReadinessAudioSourceRow(
                             source: source,
-                            statusText: audioStatus[source],
+                            statusText: audioStatus[source]?.text,
+                            privacyPane: audioStatus[source]?.pane,
                             isCheckingThisSource: checkingSource == source,
                             onOpenAudioSettings: { showSettings(.audio) },
                             onCheckAudio: { checkAudio(source) }
@@ -260,10 +263,18 @@ struct SessionReadinessView: View {
         }
         .frame(minWidth: 510, minHeight: 388)
         .echoWorkspaceStyle()
-        .onAppear { hasSeen = true }
+        .onAppear {
+            hasSeen = true
+            refreshMicrophoneCheck()
+        }
         .onDisappear {
             audioTask?.cancel()
             sampleTask?.cancel()
+        }
+        .onChange(of: state.micEnabled) { resetAudioCheck(.microphone) }
+        .onChange(of: state.systemEnabled) { resetAudioCheck(.system) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshMicrophoneCheck()
         }
         .onChange(of: state.translationEngine) {
             sampleTask?.cancel()
@@ -285,29 +296,63 @@ struct SessionReadinessView: View {
         SessionController.shared.applyTranslationSettingsChange()
     }
 
+    private func resetAudioCheck(_ source: AudioSource) {
+        if checkingSource == source { audioTask?.cancel() }
+        audioStatus[source] = nil
+    }
+
+    private func refreshMicrophoneCheck() {
+        let status = Permissions.microphoneStatus
+        guard status != micStatus else { return }
+        micStatus = status
+        guard audioStatus[.microphone] != nil, checkingSource != .microphone else { return }
+        if status == .denied || status == .restricted {
+            let issue = AudioSourceIssue.microphoneAccess(status)
+            audioStatus[.microphone] = (issue.message, issue.privacyPane)
+        } else {
+            audioStatus[.microphone] = nil
+        }
+    }
+
     private func checkAudio(_ source: AudioSource) {
-        guard !state.isRunning, !state.isStarting, !state.isStopping, !state.isCheckingAudio else { return }
+        guard state.isEnabled(source), !state.isRunning, !state.isStarting, !state.isStopping, !state.isCheckingAudio else { return }
         state.isCheckingAudio = true
         checkingSource = source
-        audioStatus[source] = source == .microphone ? "请对麦克风说话" : "请播放一段声音"
+        audioStatus[source] = (source == .microphone ? "请对麦克风说话" : "请播放一段声音", nil)
         audioTask = Task { @MainActor in
             defer {
                 state.isCheckingAudio = false
                 checkingSource = nil
                 audioTask = nil
             }
-            if source == .microphone, !(await Permissions.requestMicrophone()) {
-                audioStatus[source] = "请在系统设置中允许麦克风访问"
-                return
-            }
             do {
+                try Task.checkCancellation()
+                if source == .microphone {
+                    let granted = await Permissions.requestMicrophone()
+                    try Task.checkCancellation()
+                    micStatus = Permissions.microphoneStatus
+                    guard granted else { throw AudioSourceIssue.microphoneAccess(micStatus) }
+                }
+                guard state.isEnabled(source) else { return }
                 let signal = try await ReadinessAudioProbe.seesSignal(from: source, deviceUID: state.micDeviceUID,
                                                                      bundleID: state.systemAudioAppBundleID)
-                audioStatus[source] = signal ? "检测到音频" : "未检测到声音，请检查音源后重试"
+                try Task.checkCancellation()
+                if source == .microphone {
+                    micStatus = Permissions.microphoneStatus
+                    guard micStatus == .authorized else { throw AudioSourceIssue.microphoneAccess(micStatus) }
+                }
+                if signal {
+                    audioStatus[source] = ("检测到音频", nil)
+                } else if source == .system {
+                    audioStatus[source] = ("未检测到声音，请检查播放和系统录音权限", .systemAudio)
+                } else {
+                    audioStatus[source] = ("未检测到声音，请检查麦克风后重试", nil)
+                }
             } catch is CancellationError {
                 audioStatus[source] = nil
             } catch {
-                audioStatus[source] = error.localizedDescription
+                guard !Task.isCancelled else { return }
+                audioStatus[source] = (error.localizedDescription, (error as? AudioSourceIssue)?.privacyPane)
             }
         }
     }
@@ -366,6 +411,7 @@ private struct ReadinessAudioSourceRow: View {
 
     let source: AudioSource
     let statusText: String?
+    let privacyPane: Permissions.PrivacyPane?
     let isCheckingThisSource: Bool
     let onOpenAudioSettings: () -> Void
     let onCheckAudio: () -> Void
@@ -426,7 +472,12 @@ private struct ReadinessAudioSourceRow: View {
                 }
                 .buttonStyle(EchoButtonStyle())
             }
-            Button("音频设置", action: onOpenAudioSettings).buttonStyle(EchoButtonStyle(.quiet))
+            if enabled, !running, let privacyPane {
+                Button("检查权限") { Permissions.openPrivacySettings(privacyPane) }
+                    .buttonStyle(EchoButtonStyle(.quiet))
+            } else {
+                Button("音频设置", action: onOpenAudioSettings).buttonStyle(EchoButtonStyle(.quiet))
+            }
             Button(isCheckingThisSource ? "检测中…" : "检测音频", action: onCheckAudio)
                 .help(source == .microphone ? "请对麦克风说话" : "请在目标 App 中播放声音")
                 .disabled(!enabled || running || state.isCheckingAudio)

@@ -5,12 +5,31 @@ import Security
 /// Minimal Keychain wrapper for API keys (generic passwords, service = bundle id).
 enum KeychainStore {
     private static let service = "com.echolens.app"
-    private static let cache = OSAllocatedUnfairLock<[String: Optional<String>]>(initialState: [:])
+    private static let cache = OSAllocatedUnfairLock<[String: (value: String?, failed: Bool)]>(initialState: [:])
 
-    static func get(_ account: String) -> String? {
-        if let cached = cache.withLock({ $0[account] }) {
-            return cached
+    static func readFailed(_ account: String) -> Bool {
+        cache.withLock { $0[account]?.failed == true }
+    }
+
+    static func get(
+        _ account: String, retryIfFailed: Bool = false,
+        lookup: (String) -> (OSStatus, Data?) = readItem
+    ) -> String? {
+        // Only retry a denied read on explicit user action, never on a view redraw.
+        if let cached = cache.withLock({ $0[account] }), !cached.failed || !retryIfFailed {
+            return cached.value
         }
+        let (status, data) = lookup(account)
+        let value = status == errSecSuccess ? data.flatMap { String(data: $0, encoding: .utf8) } : nil
+        let failed = status != errSecItemNotFound && value == nil
+        return cache.withLock {
+            if let existing = $0[account], !existing.failed { return existing.value }
+            $0[account] = (value, failed)
+            return value
+        }
+    }
+
+    private static func readItem(_ account: String) -> (OSStatus, Data?) {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -20,20 +39,7 @@ enum KeychainStore {
         ]
         var out: AnyObject?
         let status = SecItemCopyMatching(q as CFDictionary, &out)
-        let value: String?
-        if status == errSecSuccess, let data = out as? Data {
-            value = String(data: data, encoding: .utf8)
-        } else {
-            value = nil
-        }
-        if status != errSecInteractionNotAllowed {
-            cache.withLock {
-                if $0.index(forKey: account) == nil {
-                    $0.updateValue(value, forKey: account)
-                }
-            }
-        }
-        return value
+        return (status, out as? Data)
     }
 
     static func set(_ value: String?, for account: String) throws {
@@ -47,7 +53,7 @@ enum KeychainStore {
             guard status == errSecSuccess || status == errSecItemNotFound else {
                 throw WriteError(status: status)
             }
-            cache.withLock { _ = $0.updateValue(nil, forKey: account) }
+            cache.withLock { $0[account] = (nil, false) }
             return
         }
 
@@ -62,7 +68,7 @@ enum KeychainStore {
             }
         }
         guard status == errSecSuccess else { throw WriteError(status: status) }
-        cache.withLock { _ = $0.updateValue(value, forKey: account) }
+        cache.withLock { $0[account] = (value, false) }
     }
 
     private struct WriteError: LocalizedError {

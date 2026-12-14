@@ -16,8 +16,8 @@ struct GeneralSettingsTab: View {
     @AppStorage(TranscriptRetentionPolicy.preferenceKey) private var transcriptRetention = TranscriptRetentionPolicy.forever
     @AppStorage(EchoLensUpdates.autoCheckKey) private var automaticallyCheckUpdates = false
 
-    @State private var launchAtLogin = false
-    @State private var loginStatusNote: String?
+    @State private var loginStatus: SMAppService.Status = .notRegistered
+    @State private var loginError: String?
     @State private var retentionPreviewTask: Task<Void, Never>?
     @State private var retentionChange: RetentionChange?
     @State private var retentionError: String?
@@ -26,13 +26,28 @@ struct GeneralSettingsTab: View {
         @Bindable var bindableState = state
         SettingsPane {
             SettingsGroup("启动") {
-                Toggle("登录时启动", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, newValue in
-                        updateLaunchAtLogin(enabled: newValue)
+                if loginStatus == .requiresApproval {
+                    LabeledContent("登录时启动") {
+                        HStack(spacing: 8) {
+                            Text("待允许").foregroundStyle(.secondary)
+                            Button("打开登录项…") { SMAppService.openSystemSettingsLoginItems() }
+                            Button("移除登录项") { updateLaunchAtLogin(enabled: false) }
+                        }
                     }
+                } else {
+                    Toggle("登录时启动", isOn: Binding(
+                        get: { loginStatus == .enabled },
+                        set: { updateLaunchAtLogin(enabled: $0) }
+                    ))
+                    .disabled(loginStatus == .notFound)
+                }
 
-                if let loginStatusNote {
-                    Text(loginStatusNote)
+                if let loginError {
+                    Text(loginError)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if loginStatus == .notFound {
+                    Text("请从 EchoLens.app 运行以启用登录时启动。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -104,6 +119,9 @@ struct GeneralSettingsTab: View {
             }
         }
         .onAppear(perform: refreshLoginStatus)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginStatus()
+        }
         .onDisappear { retentionPreviewTask?.cancel() }
         .alert("更改会话保留期限？", isPresented: Binding(
             get: { retentionChange != nil },
@@ -176,22 +194,14 @@ struct GeneralSettingsTab: View {
     }
 
     private func refreshLoginStatus() {
-        let status = SMAppService.mainApp.status
-        launchAtLogin = (status == .enabled || status == .requiresApproval)
-        switch status {
-        case .requiresApproval:
-            loginStatusNote = "请在「系统设置 → 通用 → 登录项」中允许 EchoLens。"
-        case .notFound:
-            loginStatusNote = "请从 EchoLens.app 运行以启用登录时启动。"
-        default:
-            loginStatusNote = nil
-        }
+        loginStatus = SMAppService.mainApp.status
+        loginError = nil
     }
 
     private func updateLaunchAtLogin(enabled: Bool) {
-        let currentStatus = SMAppService.mainApp.status
-        let currentlyEnabled = (currentStatus == .enabled || currentStatus == .requiresApproval)
-        guard enabled != currentlyEnabled else { return }
+        refreshLoginStatus()
+        let registered = loginStatus == .enabled || loginStatus == .requiresApproval
+        guard enabled != registered else { return }
 
         do {
             if enabled {
@@ -201,8 +211,10 @@ struct GeneralSettingsTab: View {
             }
             refreshLoginStatus()
         } catch {
-            loginStatusNote = "无法设置登录时启动：\(error.localizedDescription)"
-            launchAtLogin = currentlyEnabled
+            refreshLoginStatus()
+            if !enabled || loginStatus != .requiresApproval {
+                loginError = "无法设置登录时启动：\(error.localizedDescription)"
+            }
         }
     }
 }
