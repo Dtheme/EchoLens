@@ -6,7 +6,7 @@
 
 <p>
   在 Mac 上为会议和视频显示实时双语字幕。<br />
-  随手翻译文字和屏幕选区，也能批量翻译文档与字幕文件。
+  用本机 OCR 截图翻译，左右对照阅读 PDF、Word 文档和字幕文件。
 </p>
 
 <p>
@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>下载 macOS 版 v0.1.0</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg"><b>下载 v0.1.0（构建 2）</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#安装与构建">安装与构建</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -42,7 +42,7 @@
   </picture>
 </p>
 
-截图使用 `main` 分支和示例数据。[常用译法和译文核对](#译文核对与常用译法)需要[从源码构建](#从源码构建)，正式版 v0.1.0 尚未包含这两项功能。
+**v0.1.0 构建 2** 新增[双语文档阅读器](#文档与字幕翻译)、[常用译法和译文核对](#译文核对与常用译法)。截图使用示例数据。
 
 ## 安装与构建
 
@@ -50,9 +50,11 @@
 
 ### 安装正式版
 
-下载 [EchoLens v0.1.0](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
+下载 [EchoLens v0.1.0（构建 2）](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
 
 ### 从源码构建
+
+[下载构建 2 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.2.zip)可获得与正式安装包对应的版本。
 
 安装 Xcode 后，在终端运行以下命令，构建并打开当前主分支版本。
 
@@ -74,6 +76,35 @@ open build/EchoLens.app
 - **快译与截屏**　输入文字、粘贴图片，或在任一显示器上选择窗口和区域。截屏识别在本机完成，结果卡片可固定，可校订原文，不会自动覆盖剪贴板。快译单独记忆所选引擎。
 - **文档与字幕**　批量翻译 PDF、DOCX、DOC、RTF、Markdown 和 TXT，扫描版 PDF 可自动识别文字。支持导出为 PDF、Word、Markdown 或纯文本。翻译 SRT、VTT、ASS 和 SSA 字幕时保留时间轴。
 
+## 文档与字幕翻译
+
+按 **⌃⇧F** 打开文档窗口，拖入文件后按 **⌘↩** 开始翻译。单个文件会直接展开阅读，多文件可从左侧队列切换。翻译期间可以继续拖入文件，新增文件留到下一轮处理。中途停止后，保留文件和翻译设置即可继续补译。
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-compact-dark.webp" />
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-compact-light.webp" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="EchoLens 双语文档阅读器，英文原文与中文译文按段落对齐，底部可预览和跳转到其他章节" />
+  </picture>
+</p>
+
+- **对照阅读**　宽窗左右并排，窄窗自动改为上下对照。只读译文时，按住 **⌥** 并将指针移到段落上可临时查看原文。点段号可以固定对照。
+- **查找与校订**　点文件名打开章节、页码或字幕时间目录。按 **⌘F** 同时查找原文和译文。点「核对译文」可在上下文中检查数字差异、缺译或字幕标记，点铅笔修改后按 **⌘↩** 确认。
+- **导出**　按 **⌘S** 选择当前文件或全部可导出文件，再选择输出格式和单语或双语排版。阅读视图不会改变导出顺序。PDF 会重新排版，未翻译的段落保留原文。
+
+<details>
+<summary>查看文档与字幕导入界面</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-import-dark.webp" />
+    <img src="docs/assets/screenshots/document-import-light.webp" width="720" alt="EchoLens 文件导入窗口，支持拖入 PDF、DOC、DOCX、RTF、Markdown、TXT、SRT、VTT、ASS 和 SSA 文件" />
+  </picture>
+</p>
+
+</details>
+
 ## 译文核对与常用译法
 
 <p align="center">
@@ -88,15 +119,6 @@ open build/EchoLens.app
 下次遇到相同原文和语言方向时，快译与截屏翻译直接显示本机译法，跳过翻译请求。匹配会去除首尾空白，保留大小写和标点差异。想看看引擎的新译文，可在快译按 **⌘↩**。使用云端引擎时，这个操作会把原文发给所选服务。
 
 **核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出[数字差异](docs/assets/screenshots/quick-review-light.png)。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
-
-**校订文档和字幕。** 在译文上方点「核对译文」，集中查看上述差异、缺译和字幕格式标记问题。点一条记录即可校订，完成后会重新检查这一条。点「全部段落」返回全文。核对筛选不改变导出范围。
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
-    <img src="docs/assets/screenshots/document-detail-light.webp" width="620" alt="「博物馆之夜」中英对照译文，右上角可核对译文和选择导出格式" />
-  </picture>
-</p>
 
 - 快译会先从语言判断样本中排除网址、邮箱和代码片段，原文仍完整保留。纯数字、链接等缺少语言线索的内容可手动指定语言。
 - 云端快译和截屏翻译可逐步显示结果，完成后才启用复制译文。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
@@ -170,7 +192,7 @@ open build/EchoLens.app
     <tr>
       <td>文档与字幕翻译</td>
       <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>F</kbd></td>
-      <td>打开文件队列，按 ⌘O 批量添加文件，按 ⌘↩ 开始翻译</td>
+      <td>打开文档窗口，按 ⌘O 添加文件，⌘↩ 开始翻译，⌘S 导出</td>
     </tr>
     <tr>
       <td>翻译记录</td>
@@ -191,7 +213,7 @@ open build/EchoLens.app
 
 ## 开发与打包
 
-主分支已在 Xcode 27.2 和 Swift 6.4.2 下完成构建与测试，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
+主分支已在 Xcode 27.1 和 Swift 6.4 下完成构建与测试，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
 
 打开 `EchoLens.xcodeproj`，选择 `EchoLens` scheme 和 **My Mac**，按 **⌘R** 启动应用，按 **⌘U** 运行测试。在仓库根目录执行 `swift test` 可通过 Swift Package Manager 运行测试。也可以在命令行使用 Xcode 的共享 scheme 运行同一套测试。
 
@@ -221,11 +243,11 @@ v0.1.0 的 DMG 已使用 Developer ID 签名并通过 Apple 公证。此版本�
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=1 \
+ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=2 \
 ./Scripts/package_release.sh
 ```
 
-脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-1.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
+脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-2.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
 
 </details>
 

@@ -6,7 +6,7 @@
 
 <p>
   Live bilingual captions for meetings and videos on your Mac.<br />
-  Translate text, screen selections, documents, and subtitle files from the menu bar.
+  Translate screenshots with on-device OCR and read PDFs, Word documents, and subtitles side by side.
 </p>
 
 <p>
@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg"><b>Download v0.1.0 for macOS</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg"><b>Download v0.1.0 (build 2)</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#installation">Installation</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -42,7 +42,7 @@
   </picture>
 </p>
 
-Screenshots show `main` with sample data. To try [saved phrases and translation review](#translation-review-and-saved-phrases), [build from source](#build-from-source). These features are not in v0.1.0.
+**v0.1.0 build 2** adds [side-by-side document reading](#document-and-subtitle-translation), [saved phrases and translation checks](#translation-review-and-saved-phrases). Screenshots use sample data.
 
 ## Installation
 
@@ -50,9 +50,11 @@ EchoLens requires **macOS 26** or later. The Release build includes both Apple s
 
 ### Install the signed release
 
-Download [EchoLens v0.1.0](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-1.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
+Download [EchoLens v0.1.0 (build 2)](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
 
 ### Build from source
+
+[Download the build 2 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.2.zip) for the code used in the DMG.
 
 With Xcode installed, run these commands to build and open the current version on `main`.
 
@@ -74,6 +76,35 @@ For development, use `./Scripts/run.sh debug` from the repository root instead. 
 - **Quick Translate and screen capture.** Type, paste an image, or select a window or region on any display. OCR runs locally and leaves the clipboard intact. Pin the result or correct the recognized text. Quick Translate remembers its own engine.
 - **Documents and subtitles.** Batch translate PDF, DOCX, DOC, RTF, Markdown, and TXT files, with automatic OCR for scanned PDFs. Export to PDF, Word, Markdown, or plain text. SRT, VTT, ASS, and SSA subtitles keep their timing.
 
+## Document and subtitle translation
+
+Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file opens in the reader. Drop more files into the sidebar to queue them for the next run. If you stop midway, keep the file in the queue and use the same settings to resume from the untranslated passages.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-compact-dark.webp" />
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-compact-light.webp" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="EchoLens bilingual document reader with English and Chinese paragraphs aligned and a chapter scrubber below" />
+  </picture>
+</p>
+
+- **Read side by side.** Narrow windows stack each translation below its source. In translation-only mode, hold **⌥** and hover over a paragraph to see the original. Click a paragraph number to pin the pair and jump back to it later.
+- **Find and review.** Click the filename to jump to a heading, PDF page, or subtitle timestamp. **⌘F** searches both languages. Review Translation (核对译文) shows number differences, missing translations, and subtitle tag changes in context. Click the pencil to edit and press **⌘↩** to confirm.
+- **Export.** Press **⌘S** to choose the current file or all ready files, the format, and the order of the languages. Reading preferences stay separate from export settings. PDF output reflows the text. Untranslated passages keep their original text.
+
+<details>
+<summary>Preview the document and subtitle import window</summary>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-import-dark.webp" />
+    <img src="docs/assets/screenshots/document-import-light.webp" width="720" alt="EchoLens file import window showing PDF, DOC, DOCX, RTF, Markdown, TXT, SRT, VTT, ASS and SSA support" />
+  </picture>
+</p>
+
+</details>
+
 ## Translation review and saved phrases
 
 <p align="center">
@@ -88,15 +119,6 @@ For development, use `./Scripts/run.sh debug` from the repository root instead. 
 An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
 
 **Check details before copying.** If a discount changes from 18% to 80%, EchoLens [flags the difference](docs/assets/screenshots/quick-review-light.png) below the result. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
-
-**Review documents and subtitles.** Click Review Translation (核对译文) to focus on flagged segments, including missing translations and subtitle tag changes. Edit a row to recheck it. Choose All Segments (全部段落) to return to the full document. Export always covers the whole file.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
-    <img src="docs/assets/screenshots/document-detail-light.webp" width="620" alt="Bilingual museum guide with the Review Translation control and export format picker" />
-  </picture>
-</p>
 
 - Automatic detection ignores URLs, email addresses and code fragments when identifying the language and keeps the original input intact. Pick a direction manually for inputs such as a URL or a number.
 - Cloud previews in Quick Translate and screen selections update as text arrives. Copy Translation becomes available once the result is complete. Document translation keeps validated segments and requests repairs for missing or malformed ones.
@@ -170,7 +192,7 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
     <tr>
       <td>Document and subtitle translation</td>
       <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>F</kbd></td>
-      <td>Opens the file queue. Press ⌘O to add files and ⌘↩ to translate.</td>
+      <td>Open the document window. Press ⌘O to add files, ⌘↩ to translate, and ⌘S to export.</td>
     </tr>
     <tr>
       <td>Translation history</td>
@@ -191,7 +213,7 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
 
 ## Development
 
-The current source has been built and tested with Xcode 27.2 and Swift 6.4.2. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
+The current source has been built and tested with Xcode 27.1 and Swift 6.4. The app runs on macOS 26 or later. The package requires Swift tools 6.2 or later. On the first build, Swift Package Manager downloads FluidAudio and the ONNX Runtime binary.
 
 Open `EchoLens.xcodeproj`, select the `EchoLens` scheme and **My Mac**, then press **⌘R** to run the app or **⌘U** to run its tests. From the repository root, `swift test` runs the tests through Swift Package Manager. To run them through Xcode, use the shared scheme.
 
@@ -221,11 +243,11 @@ To package your own release, set up a `Developer ID Application` certificate and
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=1 \
+ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=2 \
 ./Scripts/package_release.sh
 ```
 
-The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-1.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
+The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-2.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
 
 </details>
 
