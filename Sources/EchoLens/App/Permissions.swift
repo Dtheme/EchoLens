@@ -22,6 +22,11 @@ enum Permissions {
         CGPreflightScreenCaptureAccess()
     }
 
+    static var applicationURL: URL? {
+        let url = Bundle.main.bundleURL
+        return url.pathExtension == "app" ? url : nil
+    }
+
     static func requestScreenCapture(
         preflight: () -> Bool = CGPreflightScreenCaptureAccess,
         request: () -> Bool = CGRequestScreenCaptureAccess

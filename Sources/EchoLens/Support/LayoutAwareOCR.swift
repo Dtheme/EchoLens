@@ -18,17 +18,18 @@ enum LayoutAwareOCR {
         }
     }
 
+    struct Paragraph: Equatable, Sendable {
+        var text: String
+        var lines: [RecognizedLine]
+        let startsSection: Bool
+    }
+
     struct RecognitionOutput: Equatable, Sendable {
         let text: String
         let lines: [RecognizedLine]
+        let paragraphs: [Paragraph]
 
-        var lineCount: Int {
-            guard !text.isEmpty else { return 0 }
-            return text
-                .components(separatedBy: .newlines)
-                .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                .count
-        }
+        var lineCount: Int { paragraphs.count }
     }
 
     enum RecognitionError: LocalizedError, Equatable, Sendable {
@@ -76,8 +77,7 @@ enum LayoutAwareOCR {
             return RecognizedLine(text: trimmed, boundingBox: box, confidence: confidence)
         }
 
-        let reconstructed = reconstructParagraphs(from: blocks)
-        return RecognitionOutput(text: reconstructed, lines: blocks)
+        return layout(from: blocks, aspectRatio: CGFloat(cgImage.width) / CGFloat(cgImage.height))
     }
 
     private static func configureLanguages(
@@ -147,6 +147,7 @@ enum LayoutAwareOCR {
 
     private struct TopDownBlock: Sendable {
         let text: String
+        let lines: [RecognizedLine]
         let left: CGFloat
         let right: CGFloat
         let top: CGFloat
@@ -159,6 +160,10 @@ enum LayoutAwareOCR {
 
     /// Reconstructs clean, human-readable paragraphs from Vision bottom-left normalized text lines.
     static func reconstructParagraphs(from blocks: [RecognizedLine]) -> String {
+        layout(from: blocks).text
+    }
+
+    static func layout(from blocks: [RecognizedLine], aspectRatio: CGFloat = 1) -> RecognitionOutput {
         let normalized: [TopDownBlock] = blocks.compactMap { line in
             let cleaned = line.text
                 .replacingOccurrences(of: "\r\n", with: " ")
@@ -170,22 +175,24 @@ enum LayoutAwareOCR {
             let bottom = 1.0 - box.minY
             return TopDownBlock(
                 text: cleaned,
+                lines: [line],
                 left: box.minX,
                 right: box.maxX,
                 top: min(top, bottom),
                 bottom: max(top, bottom)
             )
         }
-        guard !normalized.isEmpty else { return "" }
-
         let medianHeight = estimateMedianHeight(of: normalized)
         let sections = segmentSectionsAndColumns(normalized, medianHeight: medianHeight)
-
-        let renderedSections = sections.compactMap { columnBlocks -> String? in
-            let text = reconstructSingleColumn(columnBlocks, medianHeight: medianHeight)
-            return text.isEmpty ? nil : text
+        let paragraphs = sections.flatMap {
+            reconstructSingleColumn($0, medianHeight: medianHeight, aspectRatio: aspectRatio)
         }
-        return renderedSections.joined(separator: "\n\n")
+        var text = ""
+        for paragraph in paragraphs {
+            if !text.isEmpty { text += paragraph.startsSection ? "\n\n" : "\n" }
+            text += paragraph.text
+        }
+        return RecognitionOutput(text: text, lines: blocks, paragraphs: paragraphs)
     }
 
     private static func estimateMedianHeight(of blocks: [TopDownBlock]) -> CGFloat {
@@ -321,46 +328,56 @@ enum LayoutAwareOCR {
 
     private static func reconstructSingleColumn(
         _ blocks: [TopDownBlock],
-        medianHeight: CGFloat
-    ) -> String {
-        let visualLines = mergeSameRowFragments(blocks, medianHeight: medianHeight)
-        guard let first = visualLines.first else { return "" }
+        medianHeight: CGFloat, aspectRatio: CGFloat
+    ) -> [Paragraph] {
+        let visualLines = mergeSameRowFragments(blocks, medianHeight: medianHeight, aspectRatio: aspectRatio)
+        guard let first = visualLines.first else { return [] }
 
-        var output = first.text
+        var paragraphs: [Paragraph] = []
+        var paragraph = Paragraph(text: first.text, lines: first.lines, startsSection: true)
         var previous = first
 
-        for current in visualLines.dropFirst() {
+        var startsCaption = false
+        for i in visualLines.indices.dropFirst() {
+            let current = visualLines[i]
+            // A logo between an aligned name and caption can repeat the start of the name.
+            if current.right < previous.left, i + 1 < visualLines.count,
+               current.bottom > visualLines[i + 1].top, current.top < previous.bottom,
+               abs(previous.left - visualLines[i + 1].left) * aspectRatio < current.height * 0.5,
+               current.lines.count == 1, current.lines[0].confidence < 0.7,
+               current.text.count >= 2, current.text.allSatisfy(\.isLetter),
+               previous.text.hasPrefix(current.text) {
+                startsCaption = true
+                continue
+            }
             let verticalGap = current.top - previous.bottom
             let previousIsHeading = isHeadingLine(previous, medianHeight: medianHeight)
             let currentIsHeading = isHeadingLine(current, medianHeight: medianHeight)
             let currentIsBullet = isBulletOrListLine(current.text)
             let previousIsBullet = isBulletOrListLine(previous.text)
 
-            if verticalGap > medianHeight * 0.75 {
-                // Keep consecutive list items with single newline unless gap is markedly large.
-                if currentIsBullet && previousIsBullet && verticalGap <= medianHeight * 1.25 {
-                    output += "\n" + current.text
-                } else {
-                    output += "\n\n" + current.text
-                }
-            } else if currentIsBullet
-                        || previousIsHeading
-                        || currentIsHeading
-                        || endsWithLeadInColon(previous.text)
-                        || verticalGap > medianHeight * 0.48 {
-                output += "\n" + current.text
+            let separateControls = current.midY - previous.midY < min(previous.height, current.height) * 0.5
+            if startsCaption || separateControls || currentIsBullet || previousIsHeading || currentIsHeading
+                || endsWithLeadInColon(previous.text) || verticalGap > medianHeight * 0.48 {
+                paragraphs.append(paragraph)
+                let list = currentIsBullet && previousIsBullet && verticalGap <= medianHeight * 1.25
+                paragraph = Paragraph(text: current.text, lines: current.lines,
+                                      startsSection: !list && verticalGap > medianHeight * 0.75)
             } else {
-                output = joinWrappedLines(output, current.text)
+                paragraph.text = joinWrappedLines(paragraph.text, current.text)
+                paragraph.lines.append(contentsOf: current.lines)
             }
             previous = current
+            startsCaption = false
         }
 
-        return output
+        paragraphs.append(paragraph)
+        return paragraphs
     }
 
     private static func mergeSameRowFragments(
         _ blocks: [TopDownBlock],
-        medianHeight: CGFloat
+        medianHeight: CGFloat, aspectRatio: CGFloat
     ) -> [TopDownBlock] {
         let sorted = blocks.sorted {
             if abs($0.midY - $1.midY) <= min($0.height, $1.height) * 0.35 {
@@ -390,8 +407,20 @@ enum LayoutAwareOCR {
             rows.append([block])
         }
 
-        return rows.map { row in
-            let ordered = row.sorted { $0.left < $1.left }
+        // A spanning heading can hide the gutter between two buttons. Compare distances in pixels.
+        var groups: [[TopDownBlock]] = []
+        for row in rows {
+            var group: [TopDownBlock] = []
+            for block in row.sorted(by: { $0.left < $1.left }) {
+                if let last = group.last, (block.left - last.right) * aspectRatio > max(block.height, last.height) {
+                    groups.append(group)
+                    group = []
+                }
+                group.append(block)
+            }
+            if !group.isEmpty { groups.append(group) }
+        }
+        return groups.map { ordered in
             var combinedText = ordered[0].text
             for index in 1..<ordered.count {
                 let prev = ordered[index - 1]
@@ -406,12 +435,13 @@ enum LayoutAwareOCR {
             }
             return TopDownBlock(
                 text: combinedText,
+                lines: ordered.flatMap(\.lines),
                 left: ordered.map(\.left).min() ?? 0,
                 right: ordered.map(\.right).max() ?? 0,
                 top: ordered.map(\.top).min() ?? 0,
                 bottom: ordered.map(\.bottom).max() ?? 0
             )
-        }.sorted { $0.midY < $1.midY }
+        }
     }
 
     private static func isHeadingLine(_ line: TopDownBlock, medianHeight: CGFloat) -> Bool {
@@ -637,6 +667,16 @@ enum RegionScreenGeometry {
 // MARK: - Deterministic Four-Quadrant Edge Placement
 
 enum RegionPopoverPlacement {
+    static func permissionGuide(size: CGSize, beside settings: CGRect, in visible: CGRect) -> CGRect {
+        let safe = visible.insetBy(dx: 12, dy: 12)
+        let right = settings.maxX + 12
+        // On narrow screens overlap the sidebar, keeping the permission switches unobstructed.
+        let left = max(safe.minX, min(settings.minX - size.width - 12, safe.maxX - size.width))
+        let x = right + size.width <= safe.maxX ? max(safe.minX, right) : left
+        let y = max(safe.minY, min(settings.midY - size.height / 2, safe.maxY - size.height))
+        return CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: size)
+    }
+
     /// Places a floating translation card around `selectionRect` within `visibleFrame` (AppKit bottom-left coordinates):
     /// 1. Below `selectionRect` aligned to `selectionRect.minX` (clamped horizontally);
     /// 2. Above `selectionRect` if below lacks vertical room;

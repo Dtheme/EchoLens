@@ -27,6 +27,9 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
     private var activeSelectionRect: CGRect?
     private var activeVisibleFrame: CGRect?
     private var userDidMoveCard = false
+    private var frameBeforePreview: CGRect?
+    private var restoringCard = false
+    private var permissionTask: Task<Void, Never>?
 
     private lazy var cardPanel: AnchoredRegionTranslationPanel = {
         let panel = AnchoredRegionTranslationPanel(
@@ -46,22 +49,49 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             onOpenSettings: { [weak self] in
                 self?.openRelevantSettings()
             },
+            onOpenScreenSettings: { [weak self] in self?.openScreenCaptureSettings() },
+            onCheckScreenAccess: { [weak self] in self?.checkScreenAccess() },
             onHeightChange: { [weak self] height in
                 self?.resizeCard(to: height)
             },
             onWindowMoved: { [weak self] _ in
                 self?.userDidMoveCard = true
-            }
+            },
+            onTogglePreview: { [weak self] in self?.togglePreview() },
+            onSelectRow: { [weak self] row in self?.focusResult(row) }
         )
         let hosting = OverlayHostingView(rootView: rootView)
         hosting.sizingOptions = []
         panel.contentView = hosting
         panel.delegate = self
-        panel.onEscape = { [weak self] in self?.dismissCard() }
+        panel.onEscape = { [weak self] in
+            guard let self else { return }
+            self.model.cancelPendingCopy()
+            if self.model.previewSize != nil { self.togglePreview() }
+            else if self.model.isEditingTranslation { self.model.translationDraft = nil }
+            else if self.model.isSourceDrawerExpanded { self.model.toggleSourceDrawer() }
+            else { self.dismissCard() }
+        }
         panel.onConfirm = { [weak self] in self?.confirmCopyAndDismiss() }
-        panel.onTranslateNow = { [weak self] in self?.model.translateEditedTextNow() }
-        panel.onToggleSourceDrawer = { [weak self] in self?.model.toggleSourceDrawer() }
+        panel.onTranslateNow = { [weak self] in
+            guard let self, self.model.previewSize == nil else { return }
+            if self.model.isEditingTranslation { self.model.finishTranslationEdit() }
+            else { self.model.translateEditedTextNow() }
+        }
+        panel.onToggleSourceDrawer = { [weak self] in
+            guard let self else { return }
+            if self.model.previewSize != nil { self.togglePreview() }
+            self.model.toggleSourceDrawer()
+        }
         panel.onCopyTranslation = { [weak self] in _ = self?.model.copyTranslation() }
+        panel.onCopySelection = { [weak self] in self?.model.copySelection() }
+        panel.onSelect = { [weak self] row in
+            guard self?.model.isEditingTranslation != true else { return }
+            self?.model.select(row)
+            self?.focusResult(row)
+        }
+        panel.onCompare = { [weak self] pressed in self?.model.comparingOriginal = pressed }
+        panel.onTogglePreview = { [weak self] in self?.togglePreview() }
         return panel
     }()
 
@@ -90,7 +120,13 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         if isViewfinderActive {
             cancelViewfinder()
         }
-        dismissCard()
+        if cardPanel.isVisible, model.result != nil {
+            model.cancelPendingCopy()
+            restoringCard = true
+            cardPanel.orderOut(nil)
+        } else {
+            dismissCard()
+        }
 
         guard Permissions.requestScreenCapture() else {
             presentCaptureIssue(.permissionRequired)
@@ -177,8 +213,11 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
                 }
                 self.presentViewfinder(snapshots: snapshots, windowCandidates: windowCandidates)
             } catch {
-                guard !Task.isCancelled, self.captureGeneration == generation,
-                      let mode = Self.captureFailureMode(for: error) else { return }
+                guard !Task.isCancelled, self.captureGeneration == generation else { return }
+                guard let mode = Self.captureFailureMode(for: error) else {
+                    self.cancelViewfinder()
+                    return
+                }
                 EchoLog.translation.error("Region snapshot failed: \(error.localizedDescription, privacy: .public)")
                 self.presentCaptureIssue(mode)
             }
@@ -291,24 +330,31 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             }
         }
         NSCursor.arrow.set()
+        if restoringCard {
+            restoringCard = false
+            cardPanel.orderFrontRegardless()
+            cardPanel.makeKey()
+        }
     }
 
     private func completeCapture(selectionRect: CGRect, snapshots: [RegionDisplaySnapshot]) {
-        cancelViewfinder()
-
         guard let (croppedImage, scale, visibleFrame) = Self.cropSelection(
             selectionRect,
             from: snapshots
         ) else {
+            cancelViewfinder()
             return
         }
 
+        restoringCard = false
+        cancelViewfinder()
+        frameBeforePreview = nil
         activeSelectionRect = selectionRect
         activeVisibleFrame = visibleFrame
         userDidMoveCard = false
-        measuredCardHeight = Self.initialCardHeight
-
+        model.cardLimit = Self.limit(in: visibleFrame)
         model.beginCaptureSession(croppedImage: croppedImage, scale: scale)
+        measuredCardHeight = AnchoredRegionTranslationView.Layout(model: model).height
         showAnchoredCard(around: selectionRect, in: visibleFrame)
     }
 
@@ -386,26 +432,98 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
     // MARK: - Anchored Floating Card Lifecycle
 
+    private static func limit(in visible: CGRect) -> CGSize {
+        CGSize(width: min(cardWidth, max(320, visible.width - 24)),
+               height: min(maximumCardHeight, max(240, visible.height - 24)))
+    }
+
     private func presentCaptureIssue(_ mode: AnchoredRegionTranslationModel.Mode) {
+        permissionTask?.cancel()
         let pointer = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let syntheticAnchor = CGRect(x: pointer.x - 16, y: pointer.y - 16, width: 32, height: 32)
 
+        restoringCard = false
+        frameBeforePreview = nil
+        model.cardLimit = Self.limit(in: visible)
+        if mode == .permissionRequired {
+            model.cardLimit.width = min(model.cardLimit.width, AnchoredRegionTranslationView.permissionWidth)
+        }
         activeSelectionRect = syntheticAnchor
         activeVisibleFrame = visible
         userDidMoveCard = false
         if model.mode != mode {
-            measuredCardHeight = mode == .permissionRequired ? 210 : 172
+            measuredCardHeight = mode == .permissionRequired ? 188 : 154
         }
 
         model.presentCaptureIssue(mode)
         showAnchoredCard(around: syntheticAnchor, in: visible)
+        if mode == .permissionRequired { watchScreenAccess() }
+    }
+
+    func showScreenCaptureGuide() {
+        guard !isViewfinderActive, !cardPanel.isVisible else { return }
+        presentCaptureIssue(.permissionRequired)
+    }
+
+    func openScreenCaptureSettings() {
+        let granted = Permissions.screenCaptureGranted
+        if !granted { showScreenCaptureGuide() }
+        if cardPanel.isVisible, model.mode == .permissionRequired {
+            model.screenAccess = granted ? .granted : .waiting
+            if !granted { watchScreenAccess() }
+        }
+        Permissions.openPrivacySettings(.screenCapture)
+    }
+
+    private func checkScreenAccess() {
+        if model.screenAccess == .granted {
+            startCapture()
+        } else {
+            model.updateScreenAccess(granted: Permissions.screenCaptureGranted, explicit: true)
+        }
+    }
+
+    // Keep the guide live only while the user is granting access. Never prompt or capture on a timer.
+    private func watchScreenAccess() {
+        permissionTask?.cancel()
+        permissionTask = Task { [weak self] in
+            var placed = false
+            for attempt in 0 ..< 90 {
+                try? await Task.sleep(for: .milliseconds(attempt < 3 ? 350 : 1400))
+                guard !Task.isCancelled, let self, self.cardPanel.isVisible,
+                      self.model.mode == .permissionRequired, self.model.screenAccess != .granted else { return }
+                let front = NSWorkspace.shared.frontmostApplication
+                if let front, front.bundleIdentifier == "com.apple.systempreferences" {
+                    if self.model.screenAccess == .needed { self.model.screenAccess = .waiting }
+                    if !placed, !self.userDidMoveCard {
+                        placed = self.placeGuide(beside: front.processIdentifier)
+                    }
+                } else if !self.cardPanel.isKeyWindow { continue }
+                self.model.updateScreenAccess(granted: Permissions.screenCaptureGranted)
+            }
+        }
+    }
+
+    private func placeGuide(beside pid: pid_t) -> Bool {
+        for window in Self.snapshotOnScreenWindows(ownedBy: pid) where window.frame.width > 400 {
+            let settings = window.frame
+            guard let visible = NSScreen.screens.first(where: {
+                $0.frame.contains(CGPoint(x: settings.midX, y: settings.midY))
+            })?.visibleFrame else { continue }
+            let frame = RegionPopoverPlacement.permissionGuide(size: cardPanel.frame.size, beside: settings, in: visible)
+            activeSelectionRect = nil
+            activeVisibleFrame = visible
+            cardPanel.setFrame(frame, display: true)
+            return true
+        }
+        return false
     }
 
     private func showAnchoredCard(around selectionRect: CGRect, in visibleFrame: CGRect) {
         let size = CGSize(
-            width: min(Self.cardWidth, max(320, visibleFrame.width - 24)),
+            width: model.cardLimit.width,
             height: min(measuredCardHeight, max(100, visibleFrame.height - 24))
         )
         let placed = RegionPopoverPlacement.place(
@@ -422,30 +540,17 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         guard contentHeight.isFinite, contentHeight > 0 else { return }
         let clampedHeight = min(ceil(contentHeight), Self.maximumCardHeight)
         measuredCardHeight = clampedHeight
-        guard cardPanel.isVisible else { return }
+        guard cardPanel.isVisible, model.previewSize == nil else { return }
 
         let visible = cardPanel.screen?.visibleFrame ?? activeVisibleFrame
         let availableHeight = visible.map { max(96, $0.height - 24) } ?? Self.maximumCardHeight
         let targetHeight = min(clampedHeight, availableHeight)
 
-        if !userDidMoveCard, let selection = activeSelectionRect, let visible {
-            let targetSize = CGSize(width: cardPanel.frame.width, height: targetHeight)
-            let placed = RegionPopoverPlacement.place(
-                cardSize: targetSize,
-                around: selection,
-                in: visible
-            )
-            guard abs(cardPanel.frame.minX - placed.minX) >= 0.5
-                    || abs(cardPanel.frame.minY - placed.minY) >= 0.5
-                    || abs(cardPanel.frame.height - placed.height) >= 0.5 else {
-                return
-            }
-            cardPanel.setFrame(placed, display: true)
-            return
-        }
-
         var frame = cardPanel.frame
         var top = frame.maxY
+        if !userDidMoveCard, let selection = activeSelectionRect, frame.minY >= selection.maxY {
+            top = frame.minY + targetHeight
+        }
         if let visible {
             top = min(max(top, visible.minY + targetHeight + 12), visible.maxY - 12)
         }
@@ -456,14 +561,45 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
     }
 
     private func confirmCopyAndDismiss() {
+        if model.mode == .permissionRequired {
+            if model.screenAccess == .needed { openScreenCaptureSettings() } else { checkScreenAccess() }
+            return
+        }
         guard !model.isTranslating, !model.isRecognizingOCR else { return }
         if model.result != nil {
-            if model.copyTranslation() {
-                dismissCard()
-            }
-        } else if !model.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            model.copySelection { [weak self] in self?.dismissCard() }
+        } else if model.selectedRow == .text, !model.sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             model.translateEditedTextNow()
         }
+    }
+
+    private func focusResult(_ row: AnchoredRegionTranslationModel.Row) {
+        guard let text = cardPanel.firstResponder as? NSTextView else { return }
+        let isResult = (text as? AnchoredRegionTextView.SourceTextView)?.onSelect != nil
+        if row == .image || !isResult {
+            if isResult { text.setSelectedRange(NSRange(location: 0, length: 0)) }
+            cardPanel.makeFirstResponder(nil)
+        }
+    }
+
+    private func togglePreview() {
+        model.cancelPendingCopy()
+        if let frame = frameBeforePreview {
+            frameBeforePreview = nil
+            model.previewSize = nil
+            model.updateZoom()
+            cardPanel.setFrame(frame, display: true)
+            resizeCard(to: measuredCardHeight)
+            return
+        }
+        guard let visible = cardPanel.screen?.visibleFrame ?? activeVisibleFrame,
+              model.thumbnail != nil, !model.isEditingTranslation else { return }
+        cardPanel.makeFirstResponder(nil)
+        frameBeforePreview = cardPanel.frame
+        let expanded = visible.insetBy(dx: visible.width * 0.10, dy: visible.height * 0.10).integral
+        model.previewSize = expanded.size
+        model.updateZoom()
+        cardPanel.setFrame(expanded, display: true)
     }
 
     private func openRelevantSettings() {
@@ -478,16 +614,22 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
     func dismissCard() {
         guard cardPanel.isVisible else { return }
+        permissionTask?.cancel()
+        permissionTask = nil
+        frameBeforePreview = nil
         model.didDismiss()
         cardPanel.orderOut(nil)
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        model.cancelPendingCopy()
+        model.comparingOriginal = false
         Task { @MainActor [weak self] in
             guard let self,
                   self.cardPanel.isVisible,
                   !self.cardPanel.isKeyWindow,
                   self.model.mode != .permissionRequired,
+                  !self.model.isEditingTranslation,
                   !self.model.isPinned else {
                 return
             }
@@ -516,7 +658,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         }
     }
 
-    private static func snapshotOnScreenWindows() -> [RegionWindowCandidate] {
+    private static func snapshotOnScreenWindows(ownedBy pid: pid_t? = nil) -> [RegionWindowCandidate] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let rawList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return []
@@ -531,6 +673,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             guard let rawPID = (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int64Value,
                   let ownerPID = pid_t(exactly: rawPID),
                   ownerPID != ownPID else { continue }
+            if let pid, pid != ownerPID { continue }
             if let alpha = (entry[kCGWindowAlpha as String] as? NSNumber)?.doubleValue, alpha <= 0.02 { continue }
             guard let rawWindowNumber = (entry[kCGWindowNumber as String] as? NSNumber)?.int64Value,
                   rawWindowNumber > 0,
@@ -567,12 +710,16 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
 // MARK: - Borderless Floating Anchored Translation Panel
 
-private final class AnchoredRegionTranslationPanel: NSPanel {
+final class AnchoredRegionTranslationPanel: NSPanel {
     var onEscape: (() -> Void)?
     var onConfirm: (() -> Void)?
     var onTranslateNow: (() -> Void)?
     var onToggleSourceDrawer: (() -> Void)?
     var onCopyTranslation: (() -> Void)?
+    var onCopySelection: (() -> Void)?
+    var onSelect: ((AnchoredRegionTranslationModel.Row) -> Void)?
+    var onCompare: ((Bool) -> Void)?
+    var onTogglePreview: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -597,34 +744,50 @@ private final class AnchoredRegionTranslationPanel: NSPanel {
         animationBehavior = .none
     }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command), handleShortcut(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, (firstResponder as? NSTextInputClient)?.hasMarkedText() != true {
-            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            switch (Int(event.keyCode), modifiers) {
-            case (kVK_Escape, []):
-                onEscape?()
-                return
-            case (kVK_ANSI_E, .command):
-                if !event.isARepeat { onToggleSourceDrawer?() }
-                return
-            case (kVK_Return, []), (kVK_ANSI_KeypadEnter, []):
-                if !event.isARepeat { onConfirm?() }
-                return
-            case (kVK_Return, .shift), (kVK_ANSI_KeypadEnter, .shift):
-                if let editor = firstResponder as? NSTextView, editor.isEditable {
-                    editor.insertNewline(nil)
-                    return
-                }
-            case (kVK_Return, .command), (kVK_ANSI_KeypadEnter, .command):
-                onTranslateNow?()
-                return
-            case (kVK_ANSI_C, [.command, .shift]):
-                onCopyTranslation?()
-                return
-            default:
-                break
-            }
-        }
+        if event.type == .flagsChanged { onCompare?(event.modifierFlags.contains(.option)) }
+        if handleShortcut(event) { return }
         super.sendEvent(event)
+    }
+
+    func handleShortcut(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, (firstResponder as? NSTextInputClient)?.hasMarkedText() != true else {
+            return false
+        }
+        let editor = firstResponder as? NSTextView
+        let editing = editor?.isEditable == true &&
+            (editor as? AnchoredRegionTextView.SourceTextView)?.usesResultShortcuts != true
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let action: (() -> Void)?
+        switch (Int(event.keyCode), modifiers) {
+        case (kVK_Escape, []): action = onEscape
+        case (kVK_ANSI_E, .command): action = onToggleSourceDrawer
+        case (kVK_Return, .command), (kVK_ANSI_KeypadEnter, .command): action = onTranslateNow
+        case (kVK_ANSI_C, [.command, .shift]): action = onCopyTranslation
+        case (kVK_Return, .shift), (kVK_ANSI_KeypadEnter, .shift):
+            guard editor?.isEditable == true else { return false }
+            action = { editor?.insertNewline(nil) }
+        case (kVK_ANSI_C, .command):
+            guard !editing, (editor?.selectedRange().length ?? 0) == 0 else { return false }
+            action = onCopySelection
+        case (kVK_Return, []), (kVK_ANSI_KeypadEnter, []):
+            guard !editing else { return false }
+            action = onConfirm
+        case (kVK_UpArrow, []), (kVK_DownArrow, []):
+            guard !editing, let onSelect else { return false }
+            action = { onSelect(Int(event.keyCode) == kVK_UpArrow ? .image : .text) }
+        case (kVK_Space, []):
+            guard editor?.isEditable != true else { return false }
+            action = onTogglePreview
+        default: return false
+        }
+        guard let action else { return false }
+        if !event.isARepeat { action() }
+        return true
     }
 }

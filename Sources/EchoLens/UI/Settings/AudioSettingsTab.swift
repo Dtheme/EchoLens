@@ -16,7 +16,6 @@ struct AudioSettingsTab: View {
     @State private var micStatus = Permissions.microphoneStatus
     @State private var requestingMicrophone = false
     @State private var screenCaptureGranted = Permissions.screenCaptureGranted
-    @State private var requestedScreenCapture = false
     @State private var showDiagnostics = false
     @State private var copiedDiagnostics = false
     @State private var resetCopyTask: Task<Void, Never>?
@@ -223,7 +222,8 @@ struct AudioSettingsTab: View {
 
     private var permissionsSection: some View {
         SettingsGroup("权限") {
-            LabeledContent("麦克风") {
+            SettingsValueRowLayout {
+                Text("麦克风")
                 HStack(spacing: 10) {
                     switch micStatus {
                     case .authorized:
@@ -238,6 +238,7 @@ struct AudioSettingsTab: View {
                                 requestingMicrophone = false
                             }
                         }
+                        .accessibilityLabel("请求麦克风权限")
                         .disabled(requestingMicrophone || state.isStarting || state.isCheckingAudio)
                     case .restricted:
                         Text("受系统限制").foregroundStyle(.orange)
@@ -248,8 +249,10 @@ struct AudioSettingsTab: View {
                         .accessibilityLabel("打开麦克风权限设置")
                 }
             }
+            .accessibilityElement(children: .contain)
 
-            LabeledContent("系统音频录制") {
+            SettingsValueRowLayout {
+                Text("系统音频录制")
                 HStack(spacing: 10) {
                     Text("首次采集时请求").foregroundStyle(.secondary)
                     Button("会前检查…") { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
@@ -257,28 +260,28 @@ struct AudioSettingsTab: View {
                         .accessibilityLabel("打开系统音频权限设置")
                 }
             }
+            .accessibilityElement(children: .contain)
 
-            LabeledContent("屏幕录制") {
+            SettingsValueRowLayout {
+                Text("屏幕录制")
                 HStack(spacing: 10) {
                     if screenCaptureGranted {
                         Label("已授权", systemImage: "checkmark")
                     } else {
                         Text("未授权").foregroundStyle(.orange)
                         Button("请求授权") {
-                            requestedScreenCapture = true
                             screenCaptureGranted = Permissions.requestScreenCapture()
+                            if !screenCaptureGranted {
+                                RegionCaptureController.shared.showScreenCaptureGuide()
+                            }
                         }
+                        .accessibilityLabel("请求屏幕录制权限")
                     }
-                    Button("系统设置…") { Permissions.openPrivacySettings(.screenCapture) }
+                    Button("系统设置…") { RegionCaptureController.shared.openScreenCaptureSettings() }
                         .accessibilityLabel("打开屏幕录制权限设置")
                 }
             }
-            if requestedScreenCapture && !screenCaptureGranted {
-                Text("请在「录屏与系统录音」中允许 EchoLens 录屏。若已开启仍未生效，请退出并重新打开 EchoLens。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .accessibilityElement(children: .contain)
         }
     }
 

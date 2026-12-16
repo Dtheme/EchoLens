@@ -160,7 +160,8 @@ enum QuickTextTranslation {
     @MainActor
     static func translate(
         _ request: Request, state: AppState, engine: TranslationEngine, useGlossary: Bool = true,
-        useSavedPhrases: Bool, onPartial: (@Sendable (String) -> Void)? = nil
+        useSavedPhrases: Bool, preserveParagraphs: Bool = false,
+        onPartial: (@Sendable (String) -> Void)? = nil
     ) async throws -> Result {
         try Task.checkCancellation()
         // Never substitute saved phrases during a connection test or archive retranslation.
@@ -180,7 +181,8 @@ enum QuickTextTranslation {
             translator = CloudTranslator(engine: engine, config: config, apiKey: key)
         }
 
-        let options = TranslationOptions(glossary: useGlossary ? state.translationGlossary : "", isWrittenText: true)
+        let options = TranslationOptions(glossary: useGlossary ? state.translationGlossary : "",
+                                         isWrittenText: true, preserveParagraphs: preserveParagraphs)
         let translation: String
         do {
             if engine.isCloud, let onPartial {

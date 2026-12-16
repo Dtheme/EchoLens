@@ -1,11 +1,96 @@
 import AVFoundation
+import AppKit
 import CoreAudio
 import ScreenCaptureKit
 import Security
+import SwiftUI
 import Testing
 @testable import EchoLens
 
 struct PermissionsTests {
+    @MainActor
+    @Test func draggingApplicationPublishesFileURLWithoutOpeningSettings() throws {
+        let url = URL(fileURLWithPath: "/Applications/Test Folder/回声 EchoLens.app", isDirectory: true)
+        var clicks = 0
+        let source = ApplicationDragSource(url: url, icon: NSImage(size: NSSize(width: 48, height: 48))) {
+            clicks += 1
+        }
+        let item = source.draggingItem(at: CGPoint(x: 100, y: 80))
+        #expect(item.draggingFrame == CGRect(x: 76, y: 56, width: 48, height: 48))
+        let writer = try #require(item.item as? NSPasteboardWriting)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        #expect(board.writeObjects([writer]))
+        let value = try #require(board.string(forType: .fileURL))
+        #expect(URL(string: value)?.path == url.path)
+        #expect(clicks == 0)
+    }
+
+    @MainActor
+    @Test func permissionGuideAcceptsDragsAcrossTheEntireRow() async throws {
+        _ = NSApplication.shared
+        let model = AnchoredRegionTranslationModel()
+        model.presentCaptureIssue(.permissionRequired)
+        model.cardLimit.width = AnchoredRegionTranslationView.permissionWidth
+        let card = AnchoredRegionTranslationView(
+            model: model, onClose: {}, onRecapture: {}, onConfirmCopyAndClose: {},
+            applicationURL: URL(fileURLWithPath: "/Applications/EchoLens.app", isDirectory: true)
+        )
+        let host = OverlayHostingView(rootView: card)
+        host.sizingOptions = []
+        let panel = AnchoredRegionTranslationPanel(size: CGSize(width: model.cardLimit.width, height: 192))
+        panel.contentView = host
+        defer { panel.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        await Task.yield()
+        host.layoutSubtreeIfNeeded()
+        func findRow(_ view: NSView) -> ApplicationDragSource.DragView? {
+            if let row = view as? ApplicationDragSource.DragView { return row }
+            return view.subviews.lazy.compactMap { findRow($0) }.first
+        }
+        let row = try #require(findRow(host))
+        #expect(row.acceptsFirstMouse(for: nil))
+        #expect(!row.mouseDownCanMoveWindow)
+        #expect(row.bounds.width >= 320 && row.bounds.height >= 60)
+        for x in [CGFloat(24), row.bounds.midX, row.bounds.maxX - 20] {
+            let point = row.convert(CGPoint(x: x, y: row.bounds.midY), to: host.superview)
+            #expect(host.hitTest(point) === row)
+        }
+    }
+
+    @MainActor
+    @Test func permissionGuideChecksAccessWithoutStartingCapture() {
+        let model = AnchoredRegionTranslationModel()
+        model.presentCaptureIssue(.permissionRequired)
+        #expect(model.screenAccess == .needed)
+        model.screenAccess = .waiting
+        model.updateScreenAccess(granted: false)
+        #expect(model.screenAccess == .waiting)
+        model.updateScreenAccess(granted: false, explicit: true)
+        #expect(model.screenAccess == .checkFailed)
+        model.updateScreenAccess(granted: true)
+        #expect(model.screenAccess == .granted)
+        #expect(model.mode == .permissionRequired)
+        #expect(model.thumbnail == nil)
+        model.presentCaptureIssue(.captureFailed)
+        model.updateScreenAccess(granted: true)
+        #expect(model.screenAccess == .needed)
+        #expect(model.mode == .captureFailed)
+    }
+
+    @Test func permissionGuideLeavesSwitchesVisibleAcrossScreens() {
+        let size = CGSize(width: 352, height: 192)
+        for (x, width, origin) in [(0.0, 1440.0, 10.0), (-1440, 1440, 680), (0, 1024, 150), (1280, 800, 32)] {
+            let screen = CGRect(x: x, y: 40, width: width, height: 670)
+            let settings = CGRect(x: x + origin, y: 90, width: 725, height: 605)
+            let guide = RegionPopoverPlacement.permissionGuide(size: size, beside: settings, in: screen)
+            #expect(screen.contains(guide))
+            #expect(!guide.intersects(CGRect(x: settings.maxX - 80, y: settings.minY, width: 80, height: settings.height)))
+            if width >= 1440 { #expect(!guide.intersects(settings)) }
+            #expect(guide.size == size)
+        }
+    }
+
     @Test func screenCaptureChecksAccessBeforePromptingAndRechecksOnRetry() {
         var granted = false
         var requests = 0

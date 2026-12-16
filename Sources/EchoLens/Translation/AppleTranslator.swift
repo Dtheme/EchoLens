@@ -27,15 +27,15 @@ final class AppleTranslator: Translator {
             self.to = to
         }
 
-        func translate(_ text: String, isPreview: Bool) async throws -> String {
+        func translate(_ text: String, isPreview: Bool, preserveParagraphs: Bool) async throws -> String {
             let id = UUID()
             return try await withTaskCancellationHandler {
                 try await acquire(id, isPreview: isPreview)
                 defer { finishRequest() }
                 try Task.checkCancellation()
-                if let lastPreview, lastPreview.source == text { return lastPreview.target }
+                if !preserveParagraphs, let lastPreview, lastPreview.source == text { return lastPreview.target }
                 lastPreview = nil
-                let result = try await performTranslation(text)
+                let result = try await performTranslation(text, preserveParagraphs: preserveParagraphs)
                 // A preview may be canceled by the matching final while the model is finishing.
                 if isPreview, !result.isEmpty, text.utf8.count <= 2_048 {
                     lastPreview = (text, result)
@@ -75,12 +75,15 @@ final class AppleTranslator: Translator {
             }
         }
 
-        private func performTranslation(_ text: String) async throws -> String {
+        private func performTranslation(_ text: String, preserveParagraphs: Bool) async throws -> String {
             for _ in 0..<2 {
                 try Task.checkCancellation()
                 let activeSession = try await preparedSession()
                 try Task.checkCancellation()
                 do {
+                    if preserveParagraphs, text.contains(where: \.isNewline) {
+                        return try await translateParagraphs(text, using: activeSession)
+                    }
                     // The Apple session can stall if canceled while a preview is in flight.
                     let response = try await activeSession.translate(text)
                     return response.targetText
@@ -100,6 +103,8 @@ final class AppleTranslator: Translator {
                     session = nil
                     try Task.checkCancellation()
                     throw TranslatorError.badResponse("Apple 翻译不支持 \(pairLabel)")
+                } catch let error as TranslatorError {
+                    throw error
                 } catch {
                     try Task.checkCancellation()
                     session = nil
@@ -109,6 +114,37 @@ final class AppleTranslator: Translator {
                 }
             }
             throw TranslatorError.badResponse("Apple 翻译会话已结束，请重试")
+        }
+
+        private func translateParagraphs(_ text: String, using session: TranslationSession) async throws -> String {
+            let blocks = text.split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            var ids: [String: String] = [:]
+            var requests: [TranslationSession.Request] = []
+            for block in blocks where ids[block] == nil {
+                // Keep standalone Latin names in CJK screenshots intact, including their capitalization.
+                if to.isEnglish, from.isChinese || from.isJapanese,
+                   block.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { continue }
+                let id = String(requests.count)
+                ids[block] = id
+                requests.append(.init(sourceText: block, clientIdentifier: id))
+            }
+            guard !requests.isEmpty else { return text }
+            let responses = try await session.translations(from: requests)
+            try Task.checkCancellation()
+            var results: [String: String] = [:]
+            for response in responses {
+                let source = response.sourceText
+                guard let id = response.clientIdentifier, id == ids[source], results[source] == nil else {
+                    throw TranslatorError.badResponse("Apple 翻译返回的段落不匹配")
+                }
+                let target = response.targetText.split(whereSeparator: \.isNewline).joined(separator: " ")
+                if !target.trimmingCharacters(in: .whitespaces).isEmpty { results[source] = target }
+            }
+            guard results.count == requests.count else {
+                throw TranslatorError.badResponse("Apple 翻译返回的段落不完整")
+            }
+            return blocks.map { results[$0] ?? $0 }.joined(separator: "\n\n")
         }
 
         private func preparedSession() async throws -> TranslationSession {
@@ -178,7 +214,7 @@ final class AppleTranslator: Translator {
         guard !from.matchesTranslationLanguage(to) else { return trimmed }
 
         let worker = await registry.worker(for: PairKey(from: from, to: to))
-        return try await worker.translate(trimmed, isPreview: options.isPreview)
+        return try await worker.translate(trimmed, isPreview: options.isPreview, preserveParagraphs: options.preserveParagraphs)
     }
 
     enum PairStatus: Sendable { case installed, downloadable, unsupported }
