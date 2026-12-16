@@ -43,15 +43,24 @@ struct MenuBarPanelSnapshotTests {
         let output = URL(fileURLWithPath: dir, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let model = AnchoredRegionTranslationModel()
-        for mode in [AnchoredRegionTranslationModel.Mode.permissionRequired, .captureFailed] {
-            model.presentCaptureIssue(mode)
+        let fixture = ProcessInfo.processInfo.environment["ECHOLENS_PERMISSION_FIXTURE"].map {
+            URL(fileURLWithPath: $0, isDirectory: true)
+        }
+        for state in [AnchoredRegionTranslationModel.ScreenAccess.needed, .waiting, .checkFailed, .granted, nil] {
+            model.presentCaptureIssue(state == nil ? .captureFailed : .permissionRequired)
+            model.cardLimit.width = state == nil ? AnchoredRegionTranslationView.cardWidth : AnchoredRegionTranslationView.permissionWidth
+            if let state { model.screenAccess = state }
             let card = AnchoredRegionTranslationView(
-                model: model, onClose: {}, onRecapture: {}, onConfirmCopyAndClose: {}
+                model: model, onClose: {}, onRecapture: {}, onConfirmCopyAndClose: {},
+                applicationURL: fixture ?? Permissions.applicationURL
             )
-            try await renderSnapshot(
-                card, width: AnchoredRegionTranslationView.cardWidth, appearanceName: .aqua,
-                to: output.appendingPathComponent("\(mode).png")
-            )
+            let name = state == .needed ? "permissionRequired" : state.map { "permission-\($0)" } ?? "captureFailed"
+            for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
+                try await renderSnapshot(
+                    card, width: model.cardLimit.width, appearanceName: appearance,
+                    to: output.appendingPathComponent("\(name)\(suffix).png")
+                )
+            }
         }
     }
 
@@ -345,7 +354,7 @@ struct MenuBarPanelSnapshotTests {
         }
     }
 
-    private func renderSnapshot(_ view: some View, width: CGFloat, appearanceName: NSAppearance.Name, to url: URL) async throws {
+    func renderSnapshot(_ view: some View, width: CGFloat, appearanceName: NSAppearance.Name, to url: URL) async throws {
         let colorScheme: ColorScheme = appearanceName == .darkAqua ? .dark : .light
         let hosting = NSHostingView(
             rootView: view

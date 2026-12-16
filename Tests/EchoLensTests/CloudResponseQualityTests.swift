@@ -41,6 +41,16 @@ struct CloudResponseQualityTests {
         }
     }
 
+    @Test func screenSelectionKeepsLogicalLinesAndSendsOnlyText() throws {
+        let content = "Choose a plan\n\nBasic $18\nPro $80"
+        let options = TranslationOptions(isWrittenText: true, preserveParagraphs: true)
+        let messages = try prompts(text: content, options: options)
+        #expect(messages.system.contains("one output line per input line in the same order"))
+        #expect(messages.user == content)
+        let ordinary = try prompts(text: content, options: .init(isWrittenText: true))
+        #expect(ordinary.system.contains("paragraph breaks"))
+    }
+
     @Test func batchPromptTreatsSegmentEnvelopeAsStructureAndAvoidsDuplicateGlossary() throws {
         var options = batch
         options.glossary = "Orion → 猎户座"

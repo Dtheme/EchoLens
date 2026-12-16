@@ -73,7 +73,7 @@ For development, use `./Scripts/run.sh debug` from the repository root instead. 
 - **Two-way translation.** Choose a language pair including Chinese, English, Japanese, Korean, French, German, or Spanish, or select a specific speech locale. On-device models can distinguish speakers and attempt to separate two overlapping voices.
 - **Floating captions.** Display a subtitle bar or scrolling captions across desktops and full-screen apps. Adjust the position, size, text color, and background opacity. Pin the bar to let clicks pass through. It hides when empty.
 - **Local and cloud engines.** The default engines work offline without an API key once speech and translation packs are installed. Optional services offer live audio interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
-- **Quick Translate and screen capture.** Type, paste an image, or select a window or region on any display. OCR runs locally and leaves the clipboard intact. Pin the result or correct the recognized text. Quick Translate remembers its own engine.
+- **Quick Translate and screen capture.** Type, paste an image, or select a window or region on any display. Copy translated text or a full-resolution image with the translation in place. OCR and image rendering run locally. Quick Translate remembers its own engine.
 - **Documents and subtitles.** Batch translate PDF, DOCX, DOC, RTF, Markdown, and TXT files, with automatic OCR for scanned PDFs. Export to PDF, Word, Markdown, or plain text. SRT, VTT, ASS, and SSA subtitles keep their timing.
 
 ## Document and subtitle translation
@@ -114,7 +114,7 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
   </picture>
 </p>
 
-**Save a preferred translation.** Click the bookmark beside a result in Quick Translate or a screen selection. In Settings → General → Saved Phrases (常用译法), search, edit or delete entries, or turn off reuse. EchoLens stores up to 200 pairs on this Mac, with a limit of 1,000 characters per side. Closing a window or clearing a draft keeps your bookmarks.
+**Save a preferred translation.** Click the bookmark beside a result in Quick Translate, or choose Save as Preferred Translation (保存为常用译法) from the lower-left menu on a screen selection. In Settings → General → Saved Phrases (常用译法), search, edit or delete entries, or turn off reuse. EchoLens stores up to 200 pairs on this Mac, with a limit of 1,000 characters per side. Closing a window or clearing a draft keeps your bookmarks.
 
 An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
 
@@ -209,7 +209,12 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
 
 **Quick Translate**  Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, **Shift–Return** inserts a line break, and **⌘Z** undoes Clear. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
 
-**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel. On the result card, **⌘E** toggles the source editor, **⌘Return** translates edits immediately, and **⇧⌘C** copies the translation without closing the card.
+**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel.
+
+- **Screen recording access.** Open System Settings from the permission card. Drag EchoLens from the card into the Screen & System Audio Recording list or use the **+** button. If EchoLens is already listed, switch it on. Once access is confirmed, click **Start Capture**.
+- **Copy.** The lower row is selected by default. Press **Return** as soon as the text is ready to copy it and close the card. Press **↑** to select the translated image, then **Return** when ready to copy a full-resolution PNG. **↓** returns to text. **⌘C** copies highlighted text or the selected row and keeps the card open. **⇧⌘C** copies the translation as text and keeps the card open.
+- **Compare.** Double-click the image or press **Space** in the results to enlarge it. Hold **Option** to see the original and press **Esc** to return. EchoLens tries to preserve icons, type size and backgrounds even in screenshots within screenshots. Longer translations wrap into nearby blank space. A partial image shows how many blocks kept their original text because of uncertain recognition, limited space or a complex background. You can still copy the text even if no translation fits safely.
+- **Edit.** Click 原文 or press **⌘E** to reveal the recognized text. Click the text to edit it. Translation starts after a short pause or immediately with **⌘Return**. You can also click the translation itself to make a one-time correction. Press **⌘Return** to apply it and redraw the image or **Esc** to discard the edit. Use the lower-left menu to capture again or copy the source.
 
 ## Development
 

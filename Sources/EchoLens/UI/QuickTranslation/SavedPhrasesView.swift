@@ -5,6 +5,7 @@ struct SavedPhraseButton: View {
     let original: String
     let result: QuickTextTranslation.Result
     let onFailure: (String) -> Void
+    var asMenuItem = false
 
     var body: some View {
         let request = result.request(for: original)
@@ -26,10 +27,14 @@ struct SavedPhraseButton: View {
                 onFailure(error.localizedDescription)
             }
         } label: {
-            Image(systemName: identical ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(identical ? EchoPanelPalette.liveDot : EchoPanelPalette.iconInk)
-                .frame(width: 18, height: 18)
+            if asMenuItem {
+                Label(title, systemImage: identical ? "bookmark.fill" : "bookmark")
+            } else {
+                Image(systemName: identical ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(identical ? EchoPanelPalette.liveDot : EchoPanelPalette.iconInk)
+                    .frame(width: 18, height: 18)
+            }
         }
         .buttonStyle(QuickTranslationCommand())
         .accessibilityLabel(title)

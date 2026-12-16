@@ -213,7 +213,7 @@ private struct SettingsValueRowStyle: LabeledContentStyle {
     }
 }
 
-private struct SettingsValueRowLayout: Layout {
+struct SettingsValueRowLayout: Layout {
     private let horizontalSpacing: CGFloat = 14
     private let verticalSpacing: CGFloat = 7
 
