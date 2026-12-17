@@ -44,15 +44,7 @@ struct QuickTranslationView: View {
     private var inputRow: some View {
         let toolbarHeight = QuickTranslationInput.minimumHeight + 16
         return HStack(alignment: .top, spacing: 8) {
-            Image(nsImage: EchoBubbleIcon.outlined)
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(EchoPanelPalette.iconInk)
-                .frame(width: 32, height: 16)
-                .frame(width: 34, height: toolbarHeight)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            QuickTranslationGrip(height: toolbarHeight)
 
             if let image = model.image {
                 Image(image.previewCGImage, scale: 1, label: Text("剪贴板图片"))
@@ -407,12 +399,10 @@ struct QuickTranslationGrip: View {
     let height: CGFloat
 
     var body: some View {
-        QuickTranslationMark()
-            .stroke(style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
-            .foregroundStyle(EchoPanelPalette.iconInk)
-            .frame(width: 16, height: 16)
-            .frame(width: 30, height: 30)
-            .background(EchoPanelPalette.controlFill, in: RoundedRectangle(cornerRadius: 8))
+        Image(nsImage: EchoBubbleIcon.popoverHeader)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 36, height: 18)
             .frame(width: 34, height: height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -500,21 +490,6 @@ struct QuickTranslationCommand: ButtonStyle {
                 ))
                 .onHover { isHovered = $0 }
                 .animation(reduceMotion ? nil : PanelMotion.feedback, value: hovered)
-        }
-    }
-}
-
-private struct QuickTranslationMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX + 1, y: rect.midY - 1))
-            path.addLine(to: CGPoint(x: rect.minX + 1, y: rect.minY + 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 5, y: rect.minY + 2))
-            path.move(to: CGPoint(x: rect.minX + 5, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.maxX - 5, y: rect.midY))
-            path.move(to: CGPoint(x: rect.minX + 5, y: rect.maxY - 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.maxY - 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.midY + 1))
         }
     }
 }
