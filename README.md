@@ -1,33 +1,22 @@
 <div align="center">
 
-<img src="Assets/EchoAppIcon.png" width="84" height="84" alt="EchoLens" />
-
 # EchoLens
 
-<p>
-  Live bilingual captions for meetings and videos on your Mac.<br />
-  Translate screenshots with on-device OCR and read PDFs, Word documents, and subtitles side by side.
-</p>
+<p>Live bilingual captions for Mac. Translate text, screenshots and documents.</p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="Release v0.1.0" /></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="EchoLens 0.1.0 build 3" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/macOS-26%2B-18181B?style=flat-square&labelColor=27272A" alt="macOS 26+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181B?style=flat-square&labelColor=27272A" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>Download v0.1.0 (build 3)</b></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="#installation">Installation</a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="#capabilities">Capabilities</a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="#translation-review-and-saved-phrases">Review</a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>Download</b></a>
+  ·
+  <a href="#installation">Install</a>
+  ·
   <a href="#shortcuts-and-gestures">Shortcuts</a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="#development">Development</a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
+  ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -38,11 +27,9 @@
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
-    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="EchoLens menu bar, live bilingual captions, Quick Translate, and screen translation with a sample museum visit" />
+    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="EchoLens 0.1.0 showing a museum visit. Live captions give the last entry time, a screenshot shows translated visitor information, and Quick Translate explains a timed entry ticket." />
   </picture>
 </p>
-
-**v0.1.0 build 3** lets you translate screenshots in place, double-click to edit [document translations](#document-and-subtitle-translation), and [find shortcuts](#shortcuts-and-gestures) by action or key combination. Screenshots use sample data.
 
 ## Installation
 
@@ -69,12 +56,34 @@ For development, use `./Scripts/run.sh debug` from the repository root instead. 
 
 ## Capabilities
 
-- **Meetings and videos.** Transcribe the microphone and system audio together, or limit system audio to one app. No virtual audio driver is required. EchoGuard can reduce speaker bleed into the microphone.
-- **Two-way translation.** Choose a language pair including Chinese, English, Japanese, Korean, French, German, or Spanish, or select a specific speech locale. On-device models can distinguish speakers and attempt to separate two overlapping voices.
-- **Floating captions.** Display a subtitle bar or scrolling captions across desktops and full-screen apps. Adjust the position, size, text color, and background opacity. Pin the bar to let clicks pass through. It hides when empty.
-- **Local and cloud engines.** The default engines work offline without an API key once speech and translation packs are installed. Optional services offer live audio interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
-- **Quick Translate and screen capture.** Type, paste an image, or select a window or region on any display. Copy translated text or a full-resolution image with the translation in place. OCR and image rendering run locally. Quick Translate remembers its own engine.
-- **Documents and subtitles.** Batch translate PDF, DOCX, DOC, RTF, Markdown, and TXT files, with automatic OCR for scanned PDFs. Export to PDF, Word, Markdown, or plain text. SRT, VTT, ASS, and SSA subtitles keep their timing.
+- **Live captions.** Press **⌥⌘T** to start or stop. Transcribe your microphone and system audio together, or capture audio from a single app. EchoGuard helps keep speaker audio out of the microphone transcript.
+- **Two-way translation.** Choose a language pair or specify a speech locale. Supported languages include Chinese, English, Japanese, Korean, French, German and Spanish. On-device models can identify speakers and attempt to separate two overlapping voices.
+- **Floating captions.** Press **⌃⇧D** to cycle between a subtitle bar, scrolling captions and hidden captions. Adjust the position, type size, text color and background opacity. Pin the bar to let clicks pass through.
+- **Local and cloud engines.** The default engines work offline once you install speech and translation packs. They require no API key. Optional cloud services offer live interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
+- **[Quick Translate and screenshots](#quick-translate-and-screenshots).** Press **⌥ Space** to type or extract text from an image. Press **⇧⌘A** to capture a window or region and copy a translated image or its text.
+- **[Documents and subtitles](#document-and-subtitle-translation).** Press **⌃⇧F** to open PDF, DOCX, DOC, RTF, Markdown or TXT files. EchoLens recognizes text in scanned PDFs and preserves timing in SRT, VTT, ASS and SSA subtitles.
+
+## Quick Translate and screenshots
+
+### Quick Translate
+
+Press **⌥ Space** to open Quick Translate. Click the source to edit, double-click a word to select it or hold **Shift** while dragging to select text. Drag anywhere to move the window. It reopens where you left it.
+
+- Press **Return** to translate immediately. When the translation is ready, press **Return** to copy it and close the window.
+- Press **↑** or **↓** to highlight the result. In multiline text, use **↑** at the start or **↓** at the end.
+- Press **⇧⌘C** to copy without closing or **Shift–Return** to insert a line break. Use **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo.
+- Quick Translate remembers its own engine. An empty window imports clipboard content by default. Turn this off in **Settings → General → Echo快译**. If you choose a cloud engine, it receives clipboard text or locally recognized image text when no saved phrase matches.
+
+### Screenshot translation
+
+Press **⇧⌘A**, then click a window or drag to select a region. Hold **Option** to disable window snapping, hold **Space** to move the selection or press **Esc** to cancel.
+
+EchoLens recognizes text and renders the translated image on your Mac. **Copy the text as soon as it appears.** The image renders separately.
+
+- **Copy.** The text row starts selected. Press **↑** for the image or **↓** for the text. **Return** copies the selected result and closes the card. Images keep their original dimensions as PNGs. **⌘C** copies highlighted text or the selected row without closing. **⇧⌘C** always copies the translation as text.
+- **Compare.** Double-click the translated image or press **Space** to zoom. Hold **Option** to see the original and press **Esc** to return. EchoLens tries to preserve icons, type size and backgrounds, even in nested screenshots. Uncertain recognition, limited space or complex backgrounds can leave some blocks untranslated. The card shows their count.
+- **Edit.** Click the source image or press **⌘E** to correct recognized text. Translation restarts after a short pause. Click the translation to revise it, then press **⌘Return** to redraw the image or **Esc** to cancel.
+- **Screen recording access.** Drag EchoLens from the permission guide into **Screen & System Audio Recording** in System Settings. If EchoLens is already listed, turn on its switch.
 
 ## Document and subtitle translation
 
@@ -85,13 +94,14 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-compact-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-compact-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
-    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="EchoLens bilingual document reader with English and Chinese paragraphs aligned and a chapter scrubber below" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="The Sea in Gallery Three in English and Chinese, aligned paragraph by paragraph with the reading position at 5 of 5" />
   </picture>
 </p>
 
-- **Read side by side.** Narrow windows stack each translation below its source. In translation-only mode, hold **⌥** and hover over a paragraph to see the original. Click a paragraph number to pin the pair and jump back to it later.
-- **Find and review.** Click the filename to jump to a heading, PDF page, or subtitle timestamp. Click the Finder icon in the toolbar to reveal the original file. **⌘F** searches both languages. Review Translation (核对译文) shows number differences, missing translations, and subtitle tag changes in context. Double-click where you want to edit a translation. Click away or press **⌘↩** to keep your changes, or press **Esc** to cancel. Right-click to restore the machine translation.
-- **Export.** Press **⌘S** to choose the current file or all ready files, the format, and the order of the languages. Reading preferences stay separate from export settings. PDF output reflows the text. Untranslated passages keep their original text.
+- **Read.** Choose side-by-side, interleaved, translation-only or source-only view. Narrow windows stack each pair. Hold **Option** over a paragraph to reveal the other language or highlight a bilingual pair. Click a paragraph number to pin it.
+- **Find.** Click the filename to jump to a heading, PDF page or subtitle timestamp. Press **⌘F** to search both languages. Click the Finder icon to reveal the source file.
+- **Review.** Check number differences, missing translations and subtitle tags in **Review Translation** (核对译文). Double-click where you want to edit. Click away or press **⌘Return** to save, or press **Esc** to cancel. Right-click to restore the machine translation.
+- **Export.** Press **⌘S** to select the current file or all ready files. Export documents as PDF, Word, Markdown or plain text. Choose the languages and their order independently of the reading view. PDFs reflow and untranslated passages keep their source text.
 
 <details>
 <summary>Preview the document and subtitle import window</summary>
@@ -138,7 +148,9 @@ See the [quality checks and performance measurements](docs/optimization-report.z
 
 ## Session Journaling and Full-Text Search
 
-Live sessions append events to a newline-delimited `.jsonl` write-ahead journal for deterministic crash recovery before compacting into canonical local `.json` and `.md` archives. A zero-dependency SQLite FTS5 index (combining `trigram` and CJK `unicode61` tokenizers) provides sub-word and CJK full-text search across saved transcripts with matched context snippets.
+Automatic session saving is off by default. To keep transcripts, enable **Save Sessions Automatically** (自动保存会话) under **Settings → General → Session History**. Press **⌃⇧H** to search saved captions across sessions and read matches in context.
+
+With saving enabled, EchoLens writes a local `.jsonl` journal for crash recovery. It archives completed sessions as `.json` and `.md` files and indexes them locally with SQLite FTS5.
 
 Open **Translation History** (翻译记录) from the EchoLens menu and click the source text of a saved caption to edit it in place. Click a nearby blank area to close an unchanged edit. Unsaved drafts stay open. **Save** updates the source and marks any outdated translation for retranslation. **Retranslate and Save** updates the source and translation together once translation succeeds.
 
@@ -148,7 +160,7 @@ You can also star individual captions, add notes, edit translations from the cap
 
 ## Shortcuts and Gestures
 
-In **Settings → Shortcuts**, search by action name or key combination. Click a key combination on the right to change a global shortcut. Window-specific shortcuts are grouped by feature for reference. Global shortcuts use Carbon and require no Accessibility or Input Monitoring permissions.
+In **Settings → Shortcuts**, search by action or key combination. Click a shortcut on the right to customize one of the eight global actions below. Window-specific shortcuts appear in groups for reference. Global shortcuts need no Accessibility or Input Monitoring permission.
 
 <table width="100%">
   <thead>
@@ -185,9 +197,9 @@ In **Settings → Shortcuts**, search by action name or key combination. Click a
       <td>Opens the quick translation window for text, clipboard content, or <kbd>⌘</kbd><kbd>V</kbd> images</td>
     </tr>
     <tr>
-      <td>Screen-region OCR translate</td>
+      <td>Translate a screenshot</td>
       <td><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>A</kbd></td>
-      <td>Clicks a window or drags a region (hold <kbd>⌥</kbd> to bypass window snap, <kbd>Space</kbd> to pan) for anchored OCR translation</td>
+      <td>Click a window or drag to select a region. Hold <kbd>⌥</kbd> to disable snapping or <kbd>Space</kbd> to move the selection.</td>
     </tr>
     <tr>
       <td>Document and subtitle translation</td>
@@ -200,21 +212,17 @@ In **Settings → Shortcuts**, search by action name or key combination. Click a
       <td>Opens session history to search, edit, or export captions.</td>
     </tr>
     <tr>
-      <td>Temporary overlay interaction</td>
-      <td>Hold <kbd>⌥ Option</kbd> while hovering</td>
-      <td>Scrolls recent caption history, pauses or pins a danmaku line, or copies text</td>
+      <td>Review an unpinned subtitle bar</td>
+      <td>Hold <kbd>⌥ Option</kbd> and hover</td>
+      <td>Scroll through recent captions</td>
+    </tr>
+    <tr>
+      <td>Pause a scrolling caption</td>
+      <td>Hover over the caption</td>
+      <td>Pin the paused line or copy its text</td>
     </tr>
   </tbody>
 </table>
-
-**Quick Translate**  Drag anywhere in the window to move it. It reopens at the last position. Click the source text to edit, double-click a word to select it, or hold **Shift** while dragging to select text. Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, and **Shift–Return** inserts a line break. Use **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
-
-**Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel.
-
-- **Screen recording access.** Open System Settings from the permission card. Drag EchoLens from the card into the Screen & System Audio Recording list or use the **+** button. If EchoLens is already listed, switch it on. Once access is confirmed, click **Start Capture**.
-- **Copy.** The lower row is selected by default. Press **Return** as soon as the text is ready to copy it and close the card. Press **↑** to select the translated image, then **Return** when ready to copy a full-resolution PNG. **↓** returns to text. **⌘C** copies highlighted text or the selected row and keeps the card open. **⇧⌘C** copies the translation as text and keeps the card open.
-- **Compare.** Double-click the translated image or press **Space** in the results to enlarge it. Hold **Option** to see the original and press **Esc** to return. EchoLens tries to preserve icons, type size and backgrounds even in screenshots within screenshots. Longer translations wrap into nearby blank space. A partial image shows how many blocks kept their original text because of uncertain recognition, limited space or a complex background. You can still copy the text even if no translation fits safely.
-- **Edit.** Click the original screenshot at the top of the card or press **⌘E** to edit the recognized text. Translation starts after a short pause or immediately with **⌘Return**. You can also click the translation itself to make a one-time correction. Press **⌘Return** to apply it and redraw the image or **Esc** to discard the edit. Use the lower-left menu to capture again or copy the source.
 
 ## Development
 
