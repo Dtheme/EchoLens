@@ -162,29 +162,26 @@ struct SessionReadinessView: View {
                 .padding(10)
                 .background(EchoPanelPalette.console, in: .rect(cornerRadius: PanelMetrics.groupRadius))
 
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("翻译引擎").font(.headline)
-                            Text(state.translationEngine.displayName)
-                                .font(.subheadline)
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(state.translationEngine.displayName)
+                            .font(.headline)
+                            .accessibilityLabel("翻译引擎，\(state.translationEngine.displayName)")
+                        if let engineStatus {
+                            Text(engineStatus)
+                                .font(.caption)
                                 .foregroundStyle(EchoPanelPalette.detailInk)
-                            if let engineStatus {
-                                Text(engineStatus)
-                                    .font(.caption)
-                                    .foregroundStyle(EchoPanelPalette.detailInk)
-                            }
                         }
-                        Spacer()
-                        if hasDoubaoIncompatibleDirection {
-                            Button("切换引擎") {
-                                switchToMultilingualEngine()
-                            }
-                            .buttonStyle(EchoButtonStyle())
-                        }
-                        Button("语言设置") { showSettings(.language) }.buttonStyle(EchoButtonStyle(.quiet))
-                        Button("翻译设置") { showSettings(.translation) }.buttonStyle(EchoButtonStyle(.quiet))
                     }
+                    Spacer()
+                    if hasDoubaoIncompatibleDirection {
+                        Button("切换引擎") {
+                            switchToMultilingualEngine()
+                        }
+                        .buttonStyle(EchoButtonStyle())
+                    }
+                    Button("语言设置") { showSettings(.language) }.buttonStyle(EchoButtonStyle(.quiet))
+                    Button("翻译设置") { showSettings(.translation) }.buttonStyle(EchoButtonStyle(.quiet))
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -479,7 +476,6 @@ private struct ReadinessAudioSourceRow: View {
                 Button("音频设置", action: onOpenAudioSettings).buttonStyle(EchoButtonStyle(.quiet))
             }
             Button(isCheckingThisSource ? "检测中…" : "检测音频", action: onCheckAudio)
-                .help(source == .microphone ? "请对麦克风说话" : "请在目标 App 中播放声音")
                 .disabled(!enabled || running || state.isCheckingAudio)
                 .buttonStyle(EchoButtonStyle())
         }

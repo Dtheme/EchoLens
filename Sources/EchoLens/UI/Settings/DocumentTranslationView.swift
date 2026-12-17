@@ -112,7 +112,7 @@ struct DocumentTranslationView: View {
     @State private var statusMessage: String?
     @State private var needsSettingsShortcut = false
 
-    @State private var editingID: Int?
+    @State private var edit: DocumentReader.Edit?
     @State private var rememberedPositions: [URL: Int] = [:]
     @State private var showsExport = false
     @State private var exportAll = false
@@ -125,8 +125,8 @@ struct DocumentTranslationView: View {
         documents.indices.filter { !documents[$0].isTranslated && (documents[$0].isParsing || documents[$0].totalSegments > 0) }
     }
 
-    private var canChangeFiles: Bool { operation == nil && editingID == nil }
-    private var hasPendingEdits: Bool { editingID != nil || documents.contains(where: \.hasUnexportedEdits) }
+    private var canChangeFiles: Bool { operation == nil }
+    private var hasPendingEdits: Bool { edit != nil || documents.contains(where: \.hasUnexportedEdits) }
 
     private var finishedDocuments: [QueuedDocument] {
         documents.filter(\.canExport)
@@ -208,6 +208,13 @@ struct DocumentTranslationView: View {
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
+                if let url = selectedDocument?.url, url.isFileURL {
+                    Button { revealInFinder(url) } label: {
+                        Label("在访达中显示原文件", systemImage: "finder")
+                            .labelStyle(.iconOnly)
+                    }
+                    .help("在访达中显示「\(url.lastPathComponent)」")
+                }
                 engineMenu.disabled(!canChangeFiles)
                 directionMenu.disabled(!canChangeFiles)
                 if !documents.isEmpty {
@@ -223,7 +230,6 @@ struct DocumentTranslationView: View {
                                 Label("重新翻译当前文件", systemImage: "arrow.clockwise")
                             }
                             .help("用所选引擎和语言重新翻译当前文件")
-                            .disabled(editingID != nil)
                         }
                         if !finishedDocuments.isEmpty {
                             Button {
@@ -234,7 +240,6 @@ struct DocumentTranslationView: View {
                                     .labelStyle(.titleAndIcon)
                             }
                             .keyboardShortcut("s", modifiers: .command)
-                            .disabled(editingID != nil)
                             .help("选择导出范围与排版 (⌘S)")
                             .popover(isPresented: $showsExport, arrowEdge: .bottom) { exportOptions }
                         }
@@ -242,7 +247,7 @@ struct DocumentTranslationView: View {
                             Button(translationButtonTitle) { translateFiles(indices: pendingIndices) }
                                 .buttonStyle(EchoButtonStyle(.prominent))
                                 .keyboardShortcut(.return, modifiers: .command)
-                                .disabled(editingID != nil)
+                                .disabled(edit != nil)
                                 .help(engineChoice == .apple ? "在本机翻译 (⌘↩)" : "将待译文本发送至所选云端引擎 (⌘↩)")
                         }
                     }
@@ -292,7 +297,7 @@ struct DocumentTranslationView: View {
             state.hasUnexportedDocumentEdits = hasPendingEdits
         }
         .dismissalConfirmationDialog("关闭文档翻译？", shouldPresent: hasPendingEdits) {
-            Button("放弃修改并关闭", role: .destructive) { editingID = nil }
+            Button("放弃修改并关闭", role: .destructive) { edit = nil }
             Button("返回校订", role: .cancel) {}
         } message: {
             Text("尚未导出的校订将丢失。")
@@ -436,8 +441,8 @@ struct DocumentTranslationView: View {
                             .tag(format)
                     }
                 }.disabled(file.format.supportedExportFormats.count == 1)
-            } else {
-                Text("按各文件选定的格式分别导出，共 \(scope.count) 个文件。").foregroundStyle(.secondary)
+            } else if selectedDocument?.canExport != true {
+                Text("全部可导出文件 (\(scope.count))").foregroundStyle(.secondary)
             }
             Picker("排版", selection: $outputLayout) {
                 ForEach(DocumentOutputLayout.allCases) { layout in
@@ -476,7 +481,7 @@ struct DocumentTranslationView: View {
             .frame(height: 52)
             List(selection: Binding(
                 get: { selectedFile },
-                set: { if let url = $0, editingID == nil { selectedFile = url } }
+                set: { if let url = $0, edit == nil { selectedFile = url } }
             )) {
                 ForEach(documents) { doc in
                     SidebarFileRow(
@@ -496,7 +501,6 @@ struct DocumentTranslationView: View {
                     }
                 }
             }
-            .disabled(editingID != nil)
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
             .onDeleteCommand {
@@ -528,7 +532,7 @@ struct DocumentTranslationView: View {
                 .controlSize(.small)
         } else if let ast = doc.ast, !ast.segments.isEmpty {
             DocumentReader(
-                document: doc, segments: ast.segments, readingMode: $readingMode, editingID: $editingID,
+                document: doc, segments: ast.segments, readingMode: $readingMode, edit: $edit,
                 isBusy: operation != nil, isTranslating: activeFile == doc.url,
                 startingID: rememberedPositions[doc.url],
                 remember: { id in
@@ -658,7 +662,7 @@ struct DocumentTranslationView: View {
     }
 
     private func removeDocument(_ url: URL) {
-        guard operation == nil, editingID == nil else { return }
+        guard operation == nil, edit == nil else { return }
         parseTasks[url]?.cancel()
         parseTasks.removeValue(forKey: url)
         rememberedPositions[url] = nil
@@ -680,7 +684,7 @@ struct DocumentTranslationView: View {
     }
 
     private func clearQueue() {
-        guard operation == nil, editingID == nil else { return }
+        guard operation == nil, edit == nil else { return }
         for task in parseTasks.values { task.cancel() }
         parseTasks.removeAll()
         rememberedPositions.removeAll()
@@ -701,7 +705,7 @@ struct DocumentTranslationView: View {
     }
 
     private func translateFiles(indices: [Int], restart: Bool = false) {
-        guard operation == nil, editingID == nil else { return }
+        guard operation == nil, edit == nil else { return }
         let setup = translationSetup
         if !restart && indices.contains(where: { documents[$0].canExport && documents[$0].setup != setup }) {
             confirmsBatchRestart = true

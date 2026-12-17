@@ -1011,7 +1011,7 @@ private struct TranscriptReviewEntry: View {
                         .font(.system(size: 12))
                         .foregroundStyle(HistoryPalette.muted)
                 } else if readingMode == .translation {
-                    Text("暂无译文，显示原文")
+                    Text("暂无译文")
                         .font(.system(size: 12))
                         .foregroundStyle(HistoryPalette.muted)
                 }
@@ -1032,13 +1032,6 @@ private struct TranscriptReviewEntry: View {
         let fontSize: CGFloat = companion ? 15 : 18
 
         return HStack(alignment: .top, spacing: companion ? 10 : 8) {
-            if companion {
-                Text("原文")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(HistoryPalette.muted)
-                    .padding(.top, isEditingOriginal ? 9 : 2)
-                    .accessibilityHidden(true)
-            }
             if isEditingOriginal {
                 inlineEditor(fontSize: fontSize)
             } else {
@@ -1089,7 +1082,6 @@ private struct TranscriptReviewEntry: View {
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
             .accessibilityHint("编辑原文")
-            .help("点按编辑原文")
         } else {
             text
                 .textSelection(.enabled)

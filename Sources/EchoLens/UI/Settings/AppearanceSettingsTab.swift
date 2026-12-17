@@ -12,8 +12,10 @@ struct AppearanceSettingsTab: View {
         @Bindable var bindableState = state
 
         SettingsPane {
-            SettingsGroup("字幕条预览") {
+            SettingsGroup {
                 SubtitleAppearancePreview(fontSizeDraft: fontSizeDraft)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("字幕条预览")
             }
 
             SettingsGroup("字幕样式") {
@@ -55,7 +57,7 @@ struct AppearanceSettingsTab: View {
                                    options: SubtitleTextOrder.allCases, optionTitle: \.displayName)
                 }
 
-                LabeledContent("字幕文字颜色") {
+                LabeledContent("文字颜色") {
                     HStack(spacing: 10) {
                         Button("恢复主题默认") {
                             state.subtitleTextColorRGB = nil
@@ -67,7 +69,7 @@ struct AppearanceSettingsTab: View {
                             .labelsHidden()
                     }
                 }
-                .help("应用于字幕条和弹幕的原文与译文。")
+                .help("同时应用于字幕条与弹幕")
 
                 Toggle("显示原文", isOn: $bindableState.showOriginalText)
             }
@@ -89,7 +91,7 @@ struct AppearanceSettingsTab: View {
                     get: { state.subtitlePinned },
                     set: { OverlayController.shared.setSubtitlePinned($0) }
                 ))
-                .help("有字幕时在固定位置显示，点击会传递给下方应用。")
+                .help("固定后点击可穿透字幕条")
 
                 LabeledContent("字幕条数") {
                     HStack(spacing: 10) {

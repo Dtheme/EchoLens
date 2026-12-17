@@ -12,9 +12,9 @@ struct ScreenCapturePermissionGuide: View {
 
     private var instruction: String {
         switch access {
-        case .needed: "若列表中已有 EchoLens，打开旁边的开关即可。"
-        case .waiting: "若列表中已有 EchoLens，打开旁边的开关即可。\n无法拖入时，点列表下方的「＋」添加。"
-        case .checkFailed: "未检测到权限。若开关已打开，请确认授权的是当前这份 EchoLens，然后退出并重新打开。"
+        case .needed: "已在列表中？打开 EchoLens 旁的开关。"
+        case .waiting: "打开 EchoLens 旁的开关。无法拖入时，用「＋」添加。"
+        case .checkFailed: "未检测到权限。若已开启，请确认授权的是当前版本，再重启 EchoLens。"
         case .granted: ""
         }
     }
@@ -86,7 +86,7 @@ struct ScreenCapturePermissionGuide: View {
             ApplicationDragSource(url: url, icon: icon, onClick: openSettings)
         }
         .onHover { hovering = $0 }
-        .help("拖动当前应用到系统设置的录屏列表\n\(url.path)")
+        .help(url.path)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("EchoLens，可拖到录屏与系统录音列表")
         .accessibilityAddTraits(.isButton)

@@ -190,9 +190,6 @@ struct LanguageSettingsTab: View {
         guard option == .auto else {
             return option.concrete?.menuDisplayName ?? option.displayName
         }
-        if let pair = source.bilingualPair {
-            return "自动互译（\(pair.compactPairTitle)）"
-        }
         if let concrete = source.concrete {
             return "自动（\(concrete.counterpart.displayName)）"
         }
@@ -227,26 +224,17 @@ struct LanguageSettingsTab: View {
         let permittedTargets = permittedTargetLanguages(for: source, engine: engine)
         let supportedSources = LanguageCapabilities.sources(for: engine, catalog: catalog)
 
-        let sourceField = VStack(alignment: .leading, spacing: 5) {
-            Text("原语言").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            sourcePickerMenu(
-                label: title.map { "\($0)原语言" } ?? "实时原语言",
-                reading: reading,
-                writing: writing
-            )
-            .help(sourceSelectionTitle(source))
-        }
-
-        let targetField = VStack(alignment: .leading, spacing: 5) {
-            Text("译文语言").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            EchoMenuPicker(
-                title.map { "\($0)译文语言" } ?? "实时译文语言",
-                selection: applyingLanguageChanges(writing),
-                options: [.auto] + permittedTargets.map(LanguageSelection.init(language:))
-            ) { option in
-                targetSelectionTitle(option, for: source)
-            }
-            .help(targetSelectionTitle(target, for: source))
+        let sourceField = sourcePickerMenu(
+            label: title.map { "\($0)原语言" } ?? "实时原语言",
+            reading: reading,
+            writing: writing
+        )
+        let targetField = EchoMenuPicker(
+            title.map { "\($0)译文语言" } ?? "实时译文语言",
+            selection: applyingLanguageChanges(writing),
+            options: [.auto] + permittedTargets.map(LanguageSelection.init(language:))
+        ) { option in
+            targetSelectionTitle(option, for: source)
         }
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -255,7 +243,7 @@ struct LanguageSettingsTab: View {
                     .font(.system(size: 13, weight: .semibold))
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .bottom, spacing: 12) {
+                HStack(spacing: 12) {
                     sourceField
                         .fixedSize(horizontal: true, vertical: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -263,17 +251,16 @@ struct LanguageSettingsTab: View {
                     Image(systemName: "arrow.right")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .frame(height: 27)
                         .accessibilityHidden(true)
 
                     targetField
                         .fixedSize(horizontal: true, vertical: false)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    sourceField
-                    targetField
+                    LabeledContent("原语言") { sourceField.help(sourceSelectionTitle(source)) }
+                    LabeledContent("译文语言") { targetField.help(targetSelectionTitle(target, for: source)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -410,19 +397,19 @@ struct LanguageSettingsTab: View {
             !supportedSources.contains(where: { $0.matchesTranslationLanguage(asset) || $0 == asset })
         }
         if !missingSpeechAssets.isEmpty, source.concrete != nil {
-            return "当前设备暂不支持此原语言的端侧识别，请重新选择。"
+            return "本机不支持识别该语言，请更换原语言"
         }
         if let translation = target.concrete,
            !supportedTargets.contains(where: { $0.matchesTranslationLanguage(translation) }) {
-            return "当前引擎不支持此翻译方向，请重新选择译文语言。"
+            return "引擎不支持此方向，请更换译文语言"
         }
         if let original = source.concrete {
             if supportedTargets.isEmpty {
-                return "当前引擎没有此原语言的翻译方向。请更换原语言或切换至 AI 翻译引擎。"
+                return "当前语言无法翻译，请更换原语言或引擎"
             }
             if target == .auto,
                !supportedTargets.contains(where: { $0.matchesTranslationLanguage(original.counterpart) }) {
-                return "此原语言没有可用的自动目标，请手动选择译文语言。"
+                return "无法自动匹配，请选择译文语言"
             }
         }
         return nil

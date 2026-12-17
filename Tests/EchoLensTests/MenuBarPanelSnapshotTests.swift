@@ -260,6 +260,8 @@ struct MenuBarPanelSnapshotTests {
         while model.isTranslating && ContinuousClock.now < deadline { await Task.yield() }
         try #require(model.result != nil)
         try await captureQuick("result")
+        try #require(model.selectResult())
+        try await captureQuick("selected")
         model.clear()
         try await captureQuick("undo")
         model.input = String(repeating: "word ", count: 650)
@@ -320,6 +322,11 @@ struct MenuBarPanelSnapshotTests {
                 SettingsView(selection: .constant(.appearance)).environment(workspace).frame(width: 812, height: 664),
                 width: 812, appearanceName: appearance,
                 to: outDir.appendingPathComponent("appearance_\(suffix).png")
+            )
+            try await renderSnapshot(
+                SettingsView(selection: .constant(.shortcuts)).environment(workspace).frame(width: 812, height: 664),
+                width: 812, appearanceName: appearance,
+                to: outDir.appendingPathComponent("shortcuts_\(suffix).png")
             )
         }
     }

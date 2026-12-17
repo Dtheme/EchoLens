@@ -28,7 +28,7 @@ struct AudioSettingsTab: View {
         @Bindable var bindableState = state
 
         SettingsPane {
-            SettingsGroup("麦克风") {
+            SettingsGroup {
                 audioSourceToggle(.microphone, selection: $bindableState.micEnabled)
 
                 LabeledContent("输入设备") {
@@ -82,7 +82,7 @@ struct AudioSettingsTab: View {
                 audioSourceStatus(.microphone)
             }
 
-            SettingsGroup("系统音频") {
+            SettingsGroup {
                 audioSourceToggle(.system, selection: $bindableState.systemEnabled)
 
                 LabeledContent("采集范围") {
@@ -121,7 +121,6 @@ struct AudioSettingsTab: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Label(state.currentRoute.deviceName, systemImage: state.effectiveRoute.symbolName)
                             .fixedSize(horizontal: false, vertical: true)
-                            .help(state.currentRoute.deviceName)
                         if state.outputIsMuted {
                             Text("已静音")
                                 .font(.subheadline)
@@ -131,7 +130,7 @@ struct AudioSettingsTab: View {
 
                 Toggle("翻译时静音播放", isOn: $bindableState.muteSystemOutputWhileRunning)
                     .toggleStyle(EchoSwitchStyle())
-                    .help("系统声音保持识别，只关闭播放。")
+                    .help("静音时仍识别系统声音")
                     .onChange(of: state.muteSystemOutputWhileRunning) { _, _ in
                         SessionController.shared.applyCaptureSettingsChange()
                     }
@@ -157,7 +156,7 @@ struct AudioSettingsTab: View {
 
                 Toggle("语音增强", isOn: $bindableState.autoGainControl)
                     .toggleStyle(EchoSwitchStyle())
-                    .help("减少低频底噪，放大过轻的声音。")
+                    .help("降低底噪，增强轻声")
                     .onChange(of: state.autoGainControl) { _, _ in
                         SessionController.shared.applyLiveTuning()
                     }
@@ -169,7 +168,7 @@ struct AudioSettingsTab: View {
                         .toggleStyle(EchoSwitchStyle())
                         .help("区分同一音源内的多位发言者")
 
-                    if let note = state.speakerDiarizationNote ?? (state.isRunning || state.isStarting ? "下次会话生效" : nil) {
+                    if let note = state.speakerDiarizationNote {
                         Text(note)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -179,13 +178,18 @@ struct AudioSettingsTab: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle("双人重叠补译", isOn: $bindableState.overlapTranslationEnabled)
                         .toggleStyle(EchoSwitchStyle())
-                        .help("检测到两人同时说话时在后台分离并补译")
 
-                    if let note = state.overlapTranslationNote ?? (state.isRunning || state.isStarting ? "下次会话生效" : nil) {
+                    if let note = state.overlapTranslationNote {
                         Text(note)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+
+                if state.isRunning || state.isStarting {
+                    Text("更改将在下次会话生效")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 DisclosureGroup("来源标签") {
@@ -291,7 +295,7 @@ struct AudioSettingsTab: View {
     }
 
     private func audioSourceToggle(_ source: AudioSource, selection: Binding<Bool>) -> some View {
-        Toggle("启用\(source.displayName)", isOn: Binding(
+        Toggle(source.displayName, isOn: Binding(
             get: { selection.wrappedValue },
             set: { isEnabled in
                 guard selection.wrappedValue != isEnabled else { return }
@@ -299,7 +303,9 @@ struct AudioSettingsTab: View {
                 SessionController.shared.applySettingsChange()
             }
         ))
+        .font(.system(size: 15, weight: .semibold))
         .toggleStyle(EchoSwitchStyle())
+        .accessibilityLabel("启用\(source.displayName)")
     }
 
     private func sourceLabelField(_ source: AudioSource, text: Binding<String>) -> some View {
@@ -490,8 +496,8 @@ struct AudioSettingsTab: View {
     }
 
     private var diagnosticsSection: some View {
-        SettingsGroup("诊断") {
-            DisclosureGroup("实时采集与翻译", isExpanded: $showDiagnostics) {
+        SettingsGroup {
+            DisclosureGroup("实时采集与翻译诊断", isExpanded: $showDiagnostics) {
                 if showDiagnostics {
                     AudioDiagnosticsContentView(
                         copiedDiagnostics: $copiedDiagnostics,

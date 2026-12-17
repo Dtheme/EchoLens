@@ -10,13 +10,13 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="Release v0.1.0" /></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="Release v0.1.0" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/macOS-26%2B-18181B?style=flat-square&labelColor=27272A" alt="macOS 26+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181B?style=flat-square&labelColor=27272A" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg"><b>Download v0.1.0 (build 2)</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>Download v0.1.0 (build 3)</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#installation">Installation</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -42,7 +42,7 @@
   </picture>
 </p>
 
-**v0.1.0 build 2** adds [side-by-side document reading](#document-and-subtitle-translation), [saved phrases and translation checks](#translation-review-and-saved-phrases). Screenshots use sample data.
+**v0.1.0 build 3** lets you translate screenshots in place, double-click to edit [document translations](#document-and-subtitle-translation), and [find shortcuts](#shortcuts-and-gestures) by action or key combination. Screenshots use sample data.
 
 ## Installation
 
@@ -50,11 +50,11 @@ EchoLens requires **macOS 26** or later. The Release build includes both Apple s
 
 ### Install the signed release
 
-Download [EchoLens v0.1.0 (build 2)](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
+Download [EchoLens v0.1.0 (build 3)](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
 
 ### Build from source
 
-[Download the build 2 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.2.zip) for the code used in the DMG.
+[Download the build 3 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.3.zip) for the code used in the DMG.
 
 With Xcode installed, run these commands to build and open the current version on `main`.
 
@@ -90,7 +90,7 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
 </p>
 
 - **Read side by side.** Narrow windows stack each translation below its source. In translation-only mode, hold **⌥** and hover over a paragraph to see the original. Click a paragraph number to pin the pair and jump back to it later.
-- **Find and review.** Click the filename to jump to a heading, PDF page, or subtitle timestamp. **⌘F** searches both languages. Review Translation (核对译文) shows number differences, missing translations, and subtitle tag changes in context. Click the pencil to edit and press **⌘↩** to confirm.
+- **Find and review.** Click the filename to jump to a heading, PDF page, or subtitle timestamp. Click the Finder icon in the toolbar to reveal the original file. **⌘F** searches both languages. Review Translation (核对译文) shows number differences, missing translations, and subtitle tag changes in context. Double-click where you want to edit a translation. Click away or press **⌘↩** to keep your changes, or press **Esc** to cancel. Right-click to restore the machine translation.
 - **Export.** Press **⌘S** to choose the current file or all ready files, the format, and the order of the languages. Reading preferences stay separate from export settings. PDF output reflows the text. Untranslated passages keep their original text.
 
 <details>
@@ -121,7 +121,7 @@ An exact match on the source and language direction returns the saved translatio
 **Check details before copying.** If a discount changes from 18% to 80%, EchoLens [flags the difference](docs/assets/screenshots/quick-review-light.png) below the result. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
 
 - Automatic detection ignores URLs, email addresses and code fragments when identifying the language and keeps the original input intact. Pick a direction manually for inputs such as a URL or a number.
-- Cloud previews in Quick Translate and screen selections update as text arrives. Copy Translation becomes available once the result is complete. Document translation keeps validated segments and requests repairs for missing or malformed ones.
+- Cloud previews in Quick Translate and screen selections update as text arrives. Press Return to copy the completed translation. Document translation keeps validated segments and requests repairs for missing or malformed ones.
 - On-device document translation reuses repeated source segments within a single job, up to 4,096 entries. EchoLens parses up to two files at once and limits each DOCX archive to 256 MiB of uncompressed content.
 
 See the [quality checks and performance measurements](docs/optimization-report.zh-CN.md) (Chinese).
@@ -148,7 +148,7 @@ You can also star individual captions, add notes, edit translations from the cap
 
 ## Shortcuts and Gestures
 
-Global hotkeys register via Carbon without requiring macOS Accessibility or Input Monitoring permissions, and every binding can be customized in Settings.
+In **Settings → Shortcuts**, search by action name or key combination. Click a key combination on the right to change a global shortcut. Window-specific shortcuts are grouped by feature for reference. Global shortcuts use Carbon and require no Accessibility or Input Monitoring permissions.
 
 <table width="100%">
   <thead>
@@ -207,14 +207,14 @@ Global hotkeys register via Carbon without requiring macOS Accessibility or Inpu
   </tbody>
 </table>
 
-**Quick Translate**  Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, **Shift–Return** inserts a line break, and **⌘Z** undoes Clear. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
+**Quick Translate**  Drag anywhere in the window to move it. It reopens at the last position. Click the source text to edit, double-click a word to select it, or hold **Shift** while dragging to select text. Press **Return** to translate immediately. Once the result is complete, Return copies it and closes the window. **⇧⌘C** copies without closing, and **Shift–Return** inserts a line break. Use **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo. With clipboard auto-import and a cloud engine enabled, opening an empty window sends unmatched clipboard text or locally recognized image text to the selected service.
 
 **Screen selection**  Click a window or drag to select a region. Hold **Option** to suppress window snapping, hold **Space** while dragging to reposition the selection, or press **Esc** to cancel.
 
 - **Screen recording access.** Open System Settings from the permission card. Drag EchoLens from the card into the Screen & System Audio Recording list or use the **+** button. If EchoLens is already listed, switch it on. Once access is confirmed, click **Start Capture**.
 - **Copy.** The lower row is selected by default. Press **Return** as soon as the text is ready to copy it and close the card. Press **↑** to select the translated image, then **Return** when ready to copy a full-resolution PNG. **↓** returns to text. **⌘C** copies highlighted text or the selected row and keeps the card open. **⇧⌘C** copies the translation as text and keeps the card open.
-- **Compare.** Double-click the image or press **Space** in the results to enlarge it. Hold **Option** to see the original and press **Esc** to return. EchoLens tries to preserve icons, type size and backgrounds even in screenshots within screenshots. Longer translations wrap into nearby blank space. A partial image shows how many blocks kept their original text because of uncertain recognition, limited space or a complex background. You can still copy the text even if no translation fits safely.
-- **Edit.** Click 原文 or press **⌘E** to reveal the recognized text. Click the text to edit it. Translation starts after a short pause or immediately with **⌘Return**. You can also click the translation itself to make a one-time correction. Press **⌘Return** to apply it and redraw the image or **Esc** to discard the edit. Use the lower-left menu to capture again or copy the source.
+- **Compare.** Double-click the translated image or press **Space** in the results to enlarge it. Hold **Option** to see the original and press **Esc** to return. EchoLens tries to preserve icons, type size and backgrounds even in screenshots within screenshots. Longer translations wrap into nearby blank space. A partial image shows how many blocks kept their original text because of uncertain recognition, limited space or a complex background. You can still copy the text even if no translation fits safely.
+- **Edit.** Click the original screenshot at the top of the card or press **⌘E** to edit the recognized text. Translation starts after a short pause or immediately with **⌘Return**. You can also click the translation itself to make a one-time correction. Press **⌘Return** to apply it and redraw the image or **Esc** to discard the edit. Use the lower-left menu to capture again or copy the source.
 
 ## Development
 
@@ -248,11 +248,11 @@ To package your own release, set up a `Developer ID Application` certificate and
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=2 \
+ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=3 \
 ./Scripts/package_release.sh
 ```
 
-The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-2.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
+The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-3.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
 
 </details>
 

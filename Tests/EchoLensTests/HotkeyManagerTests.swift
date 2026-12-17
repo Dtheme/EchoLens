@@ -5,6 +5,70 @@ import Testing
 
 @MainActor
 struct HotkeyManagerTests {
+    @Test func searchesActionsByNameAndKeyCombinationInListOrder() throws {
+        try withDefaults { defaults in
+            let hotkeys = HotkeyManager(defaults: defaults, activatesHotKeys: false)
+            @MainActor func actions(_ query: String) -> [HotkeyManager.Action] {
+                ShortcutSection.results(for: query, hotkeys: hotkeys).flatMap(\.actions)
+            }
+            #expect(actions("  ") == HotkeyManager.Action.allCases)
+            #expect(actions("截屏") == [.regionQuickTranslation])
+            #expect(actions("echo 快译") == [.quickTranslation])
+            #expect(actions("⌥") == [
+                .startStopTranslation, .adjustSubtitleLayout, .toggleSubtitleHistory, .quickTranslation
+            ])
+            #expect(actions("⌘⇧A") == [.regionQuickTranslation])
+            #expect(actions("Shift + CMD + a") == [.regionQuickTranslation])
+            #expect(actions("Ctrl Shift F") == [.documentTranslation])
+            #expect(actions("option-space") == [.quickTranslation])
+            #expect(actions("⌘A").isEmpty)
+            #expect(actions("没有此项").isEmpty)
+            for action in HotkeyManager.Action.allCases {
+                #expect(actions(hotkeys.shortcut(for: action).display) == [action])
+            }
+        }
+    }
+
+    @Test func searchTracksEditsAndDisabledBindings() throws {
+        try withDefaults { defaults in
+            defaults.set(false, forKey: "quickTranslationShortcutEnabled")
+            let hotkeys = HotkeyManager(defaults: defaults, activatesHotKeys: false)
+            @MainActor func actions(_ query: String) -> [HotkeyManager.Action] {
+                ShortcutSection.results(for: query, hotkeys: hotkeys).flatMap(\.actions)
+            }
+            let shortcut = QuickTranslationShortcut(keyCode: UInt32(kVK_F18), modifiers: UInt32(controlKey | shiftKey))
+            #expect(hotkeys.changeShortcut(for: .quickTranslation, to: shortcut) == nil)
+            #expect(actions("⌃⇧F18") == [.quickTranslation])
+            #expect(actions("⌥空格").isEmpty)
+            #expect(actions("⌃⇧F1").isEmpty)
+        }
+    }
+
+    @Test func searchesWindowShortcutsWithoutLosingTheirContext() throws {
+        try withDefaults { defaults in
+            let hotkeys = HotkeyManager(defaults: defaults, activatesHotKeys: false)
+            @MainActor func sections(_ query: String) -> [ShortcutSection] {
+                ShortcutSection.results(for: query, hotkeys: hotkeys)
+            }
+            #expect(sections("cmd+f").map(\.title) == ["文档翻译 · 阅读与编辑", "翻译记录"])
+            #expect(sections("⌘↩").flatMap(\.commands).count == 5)
+            #expect(sections("cmd+return").map(\.title) == sections("⌘回车").map(\.title))
+            #expect(sections("⌘-").flatMap(\.commands).map(\.title) == ["缩小文字"])
+            #expect(sections("对照原图").first?.title == "截屏翻译 · 结果")
+            #expect(sections("截屏翻译").count == 3)
+            #expect(sections("不存在的功能").isEmpty)
+            for section in ShortcutSection.all {
+                #expect(Set(section.commands.map(\.id)).count == section.commands.count)
+                for command in section.commands {
+                    for keys in command.keys {
+                        let group = sections(keys).first { $0.id == section.id }
+                        #expect(group?.commands.contains(where: { $0.id == command.id }) == true)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func keepsExistingQuickTranslationPreferencesAndOtherDefaultCombinations() throws {
         try withDefaults { defaults in
             let legacy = QuickTranslationShortcut(keyCode: UInt32(kVK_ANSI_X), modifiers: UInt32(optionKey | cmdKey))

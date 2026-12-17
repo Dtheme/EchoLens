@@ -16,13 +16,13 @@ struct DocumentImportView: View {
             .padding(.bottom, 36)
             Text("拖入文档或字幕").font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(EchoPanelPalette.consoleTitle)
-            Text("逐段对照原文与译文，校订后导出单语或双语文件。")
-                .font(.system(size: 14)).foregroundStyle(EchoPanelPalette.detailInk)
-                .padding(.top, 10).padding(.bottom, 24)
+                .padding(.bottom, 24)
             Button(action: chooseFiles) {
                 Label("选择文件…", systemImage: "folder").padding(.horizontal, 14).padding(.vertical, 3)
             }
             .buttonStyle(EchoButtonStyle(.prominent)).controlSize(.large)
+            .help("最多添加 30 个文件")
+            .accessibilityHint("最多添加 30 个文件")
             ViewThatFits(in: .horizontal) {
                 formatTags(documents + subtitles)
                 VStack(spacing: 7) {
@@ -32,7 +32,6 @@ struct DocumentImportView: View {
             }
             .padding(.horizontal, 32)
             .padding(.top, 28)
-            Text("支持批量添加，最多 30 个文件").padding(.top, 12)
         }
         .font(.callout)
         .foregroundStyle(EchoPanelPalette.detailInk)

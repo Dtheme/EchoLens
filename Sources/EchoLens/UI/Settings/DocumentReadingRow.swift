@@ -27,6 +27,18 @@ struct DocumentTypography: Equatable {
     let serif: Bool
     let translationFirst: Bool
     let spacious: Bool
+
+    func fontSize(level: Int, secondary: Bool = false) -> Double {
+        let base = size - (secondary ? 1.5 : 0)
+        switch level {
+        case 1: return base * 1.65
+        case 2: return base * 1.34
+        case 3...6: return base * 1.16
+        default: return base
+        }
+    }
+
+    func lineSpacing(for size: Double) -> Double { size * (spacious ? 0.43 : 0.29) }
 }
 
 struct DocumentReadingRow: View {
@@ -39,20 +51,23 @@ struct DocumentReadingRow: View {
     let marked: Bool
     let pinned: Bool
     let canEdit: Bool
-    let isEditing: Bool
+    let insertionOffset: Int?
     @Binding var draft: String
     @Binding var hoveringID: Int?
     let onPin: () -> Void
-    let onEdit: () -> Void
+    let onEdit: (Int) -> Void
     let onSave: () -> Void
     let onRestore: () -> Void
     let onCancel: () -> Void
     @State private var hovered = false
-    @FocusState private var editing: Bool
+    @Environment(\.appearsActive) private var windowActive
 
     private var paired: Bool { segment.translatedText != nil }
+    private var isEditing: Bool { insertionOffset != nil }
     private var focused: Bool { marked || pinned || isEditing }
-    private var showsBoth: Bool { mode == .interleaved || focused || warning != nil }
+    private var showsBoth: Bool {
+        mode == .interleaved || marked || pinned || warning != nil || (isEditing && (mode == .original || !paired))
+    }
     private var inset: CGFloat { mode == .parallel ? 34 : 42 }
 
     var body: some View {
@@ -73,8 +88,8 @@ struct DocumentReadingRow: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
-                    if showsBoth && (paired || isEditing) {
-                        if style.translationFirst && !isEditing {
+                    if showsBoth && (paired || isEditing || canEdit) {
+                        if style.translationFirst && paired {
                             translation
                             prose(segment.sourceText, original: true, secondary: true)
                         } else {
@@ -101,20 +116,6 @@ struct DocumentReadingRow: View {
                     .fill(focused ? EchoPanelPalette.selectionFill.opacity(0.65) : EchoPanelPalette.rowHover.opacity(0.56))
             }
         }
-        .overlay(alignment: .topTrailing) {
-            if !isEditing && (segment.isUserEdited || (canEdit && (hovered || focused || warning != nil))) {
-                Button(action: onEdit) {
-                    Image(systemName: segment.isUserEdited ? "pencil.circle.fill" : "pencil")
-                        .font(.system(size: 14))
-                        .foregroundStyle(EchoPanelPalette.liveDot)
-                        .frame(width: inset, height: 40)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canEdit)
-                .accessibilityLabel("编辑第 \(segment.ordinal) 段译文")
-                .help(segment.isUserEdited ? "编辑已校订的译文" : "编辑译文")
-            }
-        }
         .padding(.top, segment.kind.isHeading && segment.ordinal != 1 ? 16 : 0)
         .contentShape(Rectangle())
         .onHover { inside in
@@ -125,7 +126,12 @@ struct DocumentReadingRow: View {
         .onDisappear { if hoveringID == segment.id { hoveringID = nil } }
         .contextMenu {
             Button(pinned ? "取消定位" : "定位并对照此段", action: onPin)
-            if canEdit { Button("编辑译文…", action: onEdit) }
+            if canEdit {
+                Button("编辑译文…", action: editAtEnd)
+                if segment.isUserEdited, segment.engineTranslatedText != nil {
+                    Button("还原机器译文", action: onRestore)
+                }
+            }
             Divider()
             Button("复制原文") { copy(segment.sourceText) }
             if let translated = segment.translatedText {
@@ -133,7 +139,7 @@ struct DocumentReadingRow: View {
                 Button("复制双语") { copy(segment.sourceText + "\n" + translated) }
             }
         }
-        .accessibilityAction(named: "编辑译文") { if canEdit { onEdit() } }
+        .accessibilityAction(named: "编辑译文") { if canEdit { editAtEnd() } }
     }
 
     private func copy(_ value: String) {
@@ -182,34 +188,176 @@ struct DocumentReadingRow: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
+    private func editAtEnd() {
+        onEdit(segment.translatedText?.utf16.count ?? 0)
+    }
+
     @ViewBuilder private var translation: some View {
-        if isEditing {
-            VStack(alignment: .leading, spacing: 10) {
-                TextField("输入译文", text: $draft, axis: .vertical)
-                    .font(.system(size: style.size))
-                    .lineLimit(2...10)
-                    .textFieldStyle(.plain)
-                    .focused($editing)
-                    .padding(10)
-                    .background(EchoPanelPalette.surface, in: .rect(cornerRadius: 7))
-                    .onAppear { editing = true }
-                    .onExitCommand(perform: onCancel)
-                HStack {
-                    Button("完成", action: onSave)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("取消", action: onCancel)
-                    if let original = segment.engineTranslatedText, original != draft || segment.isUserEdited {
-                        Button("还原机器译文", action: onRestore)
-                    }
-                }.controlSize(.small)
-            }
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        } else if let text = segment.translatedText {
-            prose(text, original: false)
-        } else {
-            Text("待译").font(.callout).foregroundStyle(.secondary)
+        if let insertionOffset {
+            TranslationEditor(text: $draft, caret: insertionOffset, style: style, level: segment.kind.headingLevel,
+                              onCommit: onSave, onCancel: onCancel)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .onChange(of: windowActive) { if !windowActive { onSave() } }
+                .onDisappear(perform: onSave)
+        } else {
+            Group {
+                if let text = segment.translatedText {
+                    prose(text, original: false)
+                } else {
+                    Text("待译").font(.callout).foregroundStyle(.secondary)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .background {
+                if canEdit {
+                    TranslationDoubleClick { text, offset in
+                        let raw = segment.translatedText ?? ""
+                        onEdit(DocumentProse.sourceOffset(offset, displayed: text, source: raw))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Selectable Text consumes the second click before SwiftUI tap gestures see it.
+private struct TranslationDoubleClick: NSViewRepresentable {
+    let onDoubleClick: (String, Int) -> Void
+
+    func makeNSView(context: Context) -> Target { Target() }
+    func updateNSView(_ view: Target, context: Context) { view.onDoubleClick = onDoubleClick }
+    static func dismantleNSView(_ view: Target, coordinator: Void) { view.detach() }
+
+    final class Target: NSView {
+        var onDoubleClick: ((String, Int) -> Void)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard event.clickCount == 2, event.modifierFlags.intersection([.control, .option, .shift]).isEmpty,
+                      let self, let window = self.window, event.window === window,
+                      self.bounds.intersection(self.visibleRect).contains(self.convert(event.locationInWindow, from: nil)),
+                      !self.isHiddenOrHasHiddenAncestor, let onDoubleClick = self.onDoubleClick else { return event }
+                if let text = window.firstResponder as? NSTextView, text.window === window {
+                    let point = text.convert(event.locationInWindow, from: nil)
+                    onDoubleClick(text.string, text.characterIndexForInsertion(at: point))
+                } else {
+                    onDoubleClick("", 0)
+                }
+                return nil
+            }
+        }
+
+        func detach() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}
+
+private struct TranslationEditor: NSViewRepresentable {
+    @Binding var text: String
+    let caret: Int
+    let style: DocumentTypography
+    let level: Int
+    let onCommit: () -> Void
+    let onCancel: () -> Void
+
+    func makeNSView(context: Context) -> Editor {
+        let view = Editor()
+        view.isRichText = false
+        view.drawsBackground = false
+        view.allowsUndo = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = false
+        view.layoutManager?.usesFontLeading = false
+        let size = style.fontSize(level: level)
+        var font = NSFont.systemFont(ofSize: size, weight: level == 0 ? .regular : .semibold)
+        if style.serif, let descriptor = font.fontDescriptor.withDesign(.serif) {
+            font = NSFont(descriptor: descriptor, size: size) ?? font
+        }
+        let paragraph = NSMutableParagraphStyle()
+        // Match the reading line height even when AppKit substitutes a CJK font.
+        paragraph.minimumLineHeight = ceil(font.ascender - font.descender + font.leading)
+        paragraph.maximumLineHeight = paragraph.minimumLineHeight
+        paragraph.lineSpacing = style.lineSpacing(for: size)
+        view.defaultParagraphStyle = paragraph
+        view.string = text
+        view.font = font
+        view.textStorage?.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.utf16.count))
+        view.textColor = NSColor(EchoPanelPalette.consoleTitle)
+        view.insertionPointColor = NSColor(EchoPanelPalette.liveDot)
+        view.setAccessibilityLabel("输入译文")
+        view.setSelectedRange(NSRange(location: min(caret, text.utf16.count), length: 0))
+        return view
+    }
+
+    func updateNSView(_ view: Editor, context: Context) { view.actions = self }
+    static func dismantleNSView(_ view: Editor, coordinator: Void) { view.detach() }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Editor, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0,
+              let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
+        if container.containerSize.width != width {
+            container.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)
+        }
+        layout.ensureLayout(for: container)
+        let height = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
+        return CGSize(width: width, height: ceil(max(height, style.fontSize(level: level))))
+    }
+
+    final class Editor: NSTextView {
+        var actions: TranslationEditor?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { detach(); return }
+            window.makeFirstResponder(self)
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+                guard let self, let window = self.window, event.window === window else { return event }
+                if event.type == .keyDown {
+                    guard event.modifierFlags.contains(.command), !self.hasMarkedText(),
+                          let key = event.charactersIgnoringModifiers?.lowercased(),
+                          ["\r", "s", "f", "g"].contains(key) else { return event }
+                    window.makeFirstResponder(nil)
+                    return key == "\r" ? nil : event
+                }
+                if !self.bounds.contains(self.convert(event.locationInWindow, from: nil)) {
+                    window.makeFirstResponder(nil)
+                }
+                return event
+            }
+        }
+
+        override func didChangeText() {
+            super.didChangeText()
+            actions?.text = string
+            invalidateIntrinsicContentSize()
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            actions?.onCommit()
+            return true
+        }
+
+        override func cancelOperation(_ sender: Any?) { actions?.onCancel() }
+
+        func detach() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            actions = nil
         }
     }
 }
@@ -223,25 +371,35 @@ struct DocumentProse: View, Equatable {
     let secondary: Bool
     let original: Bool
 
-    private var size: Double {
-        let base = style.size - (secondary ? 1.5 : 0)
-        switch level {
-        case 1: return base * 1.65
-        case 2: return base * 1.34
-        case 3...6: return base * 1.16
-        default: return base
-        }
-    }
+    private var size: Double { style.fontSize(level: level, secondary: secondary) }
 
     var body: some View {
         Text(Self.render(text, markdown: isMarkdown, query: query))
             .font(.system(size: size, weight: level == 0 ? .regular : .semibold,
                           design: style.serif ? .serif : .default))
             .foregroundStyle(original ? EchoPanelPalette.consoleInk : EchoPanelPalette.consoleTitle)
-            .lineSpacing(size * (style.spacious ? 0.43 : 0.29))
+            .lineSpacing(style.lineSpacing(for: size))
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .accessibilityAddTraits(level > 0 ? .isHeader : [])
+    }
+
+    static func sourceOffset(_ offset: Int, displayed: String, source: String) -> Int {
+        let end = source.utf16.count
+        guard !displayed.isEmpty, offset >= 0, offset <= displayed.utf16.count else { return end }
+        if displayed == source { return offset }
+        guard source.utf8.count <= 16_384,
+              let parsed = try? AttributedString(markdown: source, options: .init(
+                interpretedSyntax: .inlineOnlyPreservingWhitespace, appliesSourcePositionAttributes: true)),
+              String(parsed.characters) == displayed else { return end }
+        for run in parsed.runs {
+            let range = NSRange(run.range, in: parsed)
+            if range.contains(offset) || (offset == displayed.utf16.count && range.upperBound == offset),
+               let position = run.markdownSourcePosition, let raw = NSRange(position, in: source) {
+                return min(end, raw.location + (offset - range.location))
+            }
+        }
+        return end
     }
 
     static func render(_ text: String, markdown: Bool, query: String) -> AttributedString {

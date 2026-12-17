@@ -40,7 +40,7 @@ struct EchoLensApp: App {
         .defaultSize(width: 1100, height: 720)
         .defaultPosition(.center)
 
-        Window("会前检查", id: WindowID.readiness) {
+        Window(WindowID.readinessTitle, id: WindowID.readiness) {
             SessionReadinessView(settingsSection: $settingsSection)
                 .environment(state)
         }
@@ -79,19 +79,92 @@ enum WindowID {
     static let documentTranslation = "document-translation"
     static let settingsTitle = "EchoLens 设置"
     static let historyTitle = "会话记录"
+    static let readinessTitle = "会前检查"
     static let documentTranslationTitle = "文档与字幕翻译"
 
     @MainActor
     static func isSettingsWindow(_ window: NSWindow) -> Bool {
-        window.title == settingsTitle || window.title.hasPrefix("\(settingsTitle) — ")
+        workspaceID(of: window) == settings
     }
 
     @MainActor
     static func isWorkspaceWindow(_ window: NSWindow) -> Bool {
-        guard !(window is NSPanel), window.styleMask.contains(.titled) else { return false }
-        return isSettingsWindow(window)
-            || [historyTitle, "会前检查", documentTranslationTitle, "批量翻译文件"].contains(window.title)
+        workspaceID(of: window) != nil
     }
+
+    @MainActor
+    static func workspaceID(of window: NSWindow) -> String? {
+        guard !(window is NSPanel), window.sheetParent == nil else { return nil }
+        if let id = window.identifier?.rawValue, [settings, history, readiness, documentTranslation].contains(id) {
+            return id
+        }
+        guard window.styleMask.contains(.titled) else { return nil }
+        switch window.title {
+        case historyTitle: return history
+        case readinessTitle: return readiness
+        case documentTranslationTitle, "批量翻译文件": return documentTranslation
+        case settingsTitle: return settings
+        default: return window.title.hasPrefix("\(settingsTitle) — ") ? settings : nil
+        }
+    }
+}
+
+extension NSScreen {
+    static var invocationScreen: NSScreen? {
+        let pointer = NSEvent.mouseLocation
+        return screens.first { $0.frame.contains(pointer) } ?? main ?? screens.first
+    }
+}
+
+@MainActor private var pendingWorkspaceWindow: String?
+
+@MainActor
+func showWorkspaceWindow(_ id: String, with openWindow: OpenWindowAction) {
+    dismissMenuBarPopover()
+    pendingWorkspaceWindow = id
+    let screen = NSScreen.invocationScreen
+    if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+    if let window = NSApp.windows.first(where: { WindowID.workspaceID(of: $0) == id }),
+       !window.styleMask.contains(.fullScreen), !window.collectionBehavior.contains(.canJoinAllSpaces) {
+        window.collectionBehavior.insert(.moveToActiveSpace)
+    }
+    openWindow(id: id)
+    NSApp.activate()
+
+    // SwiftUI can restore the scene after the menu has returned focus to the previous app.
+    DispatchQueue.main.async {
+        guard pendingWorkspaceWindow == id else { return }
+        pendingWorkspaceWindow = nil
+        guard let window = NSApp.windows.first(where: {
+            ($0.isVisible || $0.isMiniaturized) && WindowID.workspaceID(of: $0) == id
+        }) else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        if !window.styleMask.contains(.fullScreen), let visible = screen?.visibleFrame {
+            let frame = workspaceWindowFrame(window.frame, minimumSize: window.minSize, in: visible)
+            if window.frame != frame { window.setFrame(frame, display: true) }
+        }
+        if !NSApp.isActive {
+            NSApp.activate()
+            window.orderFrontRegardless()
+        }
+        window.makeKeyAndOrderFront(nil)
+        window.attachedSheet?.makeKeyAndOrderFront(nil)
+    }
+}
+
+func workspaceWindowFrame(_ frame: CGRect, minimumSize: CGSize, in visible: CGRect) -> CGRect {
+    guard !visible.isEmpty, !frame.isEmpty, !visible.contains(frame) else { return frame }
+    let width = max(minimumSize.width, min(frame.width, visible.width))
+    let height = max(minimumSize.height, min(frame.height, visible.height))
+    let recenter = !visible.contains(CGPoint(x: frame.midX, y: frame.midY))
+    let left = recenter ? visible.midX - width / 2 : frame.minX
+    let top = recenter ? visible.midY + height / 2 : frame.maxY
+    return CGRect(
+        x: max(visible.minX, min(left, visible.maxX - width)),
+        y: min(visible.maxY, max(top, visible.minY + height)) - height,
+        width: width, height: height
+    )
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -175,11 +248,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             guard let closing = notification.object as? NSWindow,
-                  WindowID.isWorkspaceWindow(closing) else { return }
+                  let id = WindowID.workspaceID(of: closing) else { return }
+            if pendingWorkspaceWindow == id { pendingWorkspaceWindow = nil }
             Task { @MainActor in
-                guard !NSApp.windows.contains(where: { window in
-                    window !== closing && WindowID.isWorkspaceWindow(window)
-                        && (window.isVisible || window.isMiniaturized)
+                guard pendingWorkspaceWindow == nil, !NSApp.windows.contains(where: { window in
+                    WindowID.isWorkspaceWindow(window) && (window.isVisible || window.isMiniaturized)
                 }) else { return }
                 NSApp.setActivationPolicy(.accessory)
             }

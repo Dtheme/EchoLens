@@ -25,7 +25,7 @@ struct GeneralSettingsTab: View {
     var body: some View {
         @Bindable var bindableState = state
         SettingsPane {
-            SettingsGroup("启动") {
+            SettingsGroup {
                 if loginStatus == .requiresApproval {
                     LabeledContent("登录时启动") {
                         HStack(spacing: 8) {
@@ -47,15 +47,15 @@ struct GeneralSettingsTab: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else if loginStatus == .notFound {
-                    Text("请从 EchoLens.app 运行以启用登录时启动。")
+                    Text("需从 EchoLens.app 启动")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            SettingsGroup("Echo 快译") {
+            SettingsGroup("Echo快译") {
                 Toggle("自动读取剪贴板", isOn: $bindableState.quickTranslationAutoImport)
-                    .help("打开空白快译窗口时自动导入剪贴板文本或图片")
+                    .help("仅在快译窗口为空时导入文字或图片")
                 LabeledContent("翻译引擎") {
                     HStack(spacing: 8) {
                         if state.quickTranslationEngineChoice == .customAI {
@@ -87,8 +87,6 @@ struct GeneralSettingsTab: View {
                 }
                 SavedPhrasesSettings(book: state.quickPhrasebook)
             }
-
-            ShortcutSettings()
 
             SettingsGroup("会话记录") {
                 Toggle("自动保存会话", isOn: $bindableState.saveTranscripts)

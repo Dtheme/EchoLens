@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
+    case shortcuts
     case audio
     case language
     case translation
@@ -12,6 +13,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: return "通用"
+        case .shortcuts: return "快捷键"
         case .audio: return "音频"
         case .language: return "语言"
         case .translation: return "翻译"
@@ -22,6 +24,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var systemImage: String? {
         switch self {
         case .general: return "gearshape"
+        case .shortcuts: return "keyboard"
         case .audio: return "waveform"
         case .language: return "character.bubble"
         case .translation: return "globe"
@@ -50,6 +53,7 @@ struct SettingsView: View {
                 Group {
                     switch selection {
                     case .general: GeneralSettingsTab(settingsSection: $selection)
+                    case .shortcuts: ShortcutSettings()
                     case .audio: AudioSettingsTab()
                     case .language: LanguageSettingsTab()
                     case .translation: TranslationSettingsTab()
@@ -171,7 +175,7 @@ struct SettingsDisclosureStyle: DisclosureGroupStyle {
     }
 }
 
-private extension View {
+extension View {
     func settingsColumn() -> some View {
         frame(maxWidth: 900, alignment: .leading)
             .padding(.horizontal, 26)

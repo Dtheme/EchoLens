@@ -1,10 +1,15 @@
 import SwiftUI
 
 struct DocumentReader: View {
+    struct Edit {
+        let segmentID: Int
+        let caret: Int
+    }
+
     let document: DocumentTranslationView.QueuedDocument
     let segments: [TranslationSegment]
     @Binding var readingMode: DocumentReadingMode
-    @Binding var editingID: Int?
+    @Binding var edit: Edit?
     let isBusy: Bool
     let isTranslating: Bool
     let startingID: Int?
@@ -19,6 +24,7 @@ struct DocumentReader: View {
     @AppStorage("documentReader.translationFirst") private var translationFirst = false
     @State private var index = DocumentReadingIndex()
     @State private var topID: Int?
+    @State private var atEnd = false
     @State private var pinned: Int?
     @State private var showsOutline = false
     @State private var showsPDF = false
@@ -62,25 +68,21 @@ struct DocumentReader: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let editingID {
-                editingHeader(editingID)
-            } else {
-                header
-            }
+            header
             Divider()
             if let failure = document.translationFailure {
                 Label(failure, systemImage: "exclamationmark.circle")
                     .foregroundStyle(EchoPanelPalette.warning).padding(10).textSelection(.enabled)
             }
             if let tool {
-                toolBar(tool).disabled(editingID != nil)
+                toolBar(tool)
                 Divider()
             }
             HSplitView {
                 if showsPDF {
                     OriginalPDFPreview(url: document.url, targetPageNumber: page) { target in
                         page = target
-                        if editingID == nil, let id = index.firstSegment(onPage: target) { topID = id }
+                        if edit == nil, let id = index.firstSegment(onPage: target) { topID = id }
                     }
                     .frame(minWidth: 206, idealWidth: 400)
                 }
@@ -99,7 +101,7 @@ struct DocumentReader: View {
                             }
                         }
                         .overlay(alignment: peekAbove ? .top : .bottom) {
-                            if optionHeld, editingID == nil, mode == .original || mode == .translation,
+                            if optionHeld, edit == nil, mode == .original || mode == .translation,
                                let hoveringID, let i = index.position(for: hoveringID),
                                let translated = segments[i].translatedText {
                                 glance(mode == .original ? translated : segments[i].sourceText,
@@ -110,9 +112,7 @@ struct DocumentReader: View {
             }
             .onModifierKeysChanged(mask: .option) { _, keys in optionHeld = keys.contains(.option) }
             Divider()
-            DocumentScrubber(segments: segments, index: index, topID: $topID, pinned: $pinned,
-                             singleLanguage: document.canExport && (readingMode == .translation || readingMode == .original))
-                .disabled(editingID != nil)
+            DocumentScrubber(segments: segments, index: index, topID: $topID, atEnd: atEnd, pinned: pinned)
         }
         .task {
             if let startingID { topID = startingID }
@@ -138,7 +138,7 @@ struct DocumentReader: View {
                 matchedTerm = term
                 cursor = previous.flatMap { hits.firstIndex(of: $0) } ?? min(cursor, max(0, hits.count - 1))
                 searching = false
-                if updatedTerm, editingID == nil, let id = hits.first { topID = id }
+                if updatedTerm, edit == nil, let id = hits.first { topID = id }
             } catch { return }
         }
         .task(id: tool) {
@@ -156,12 +156,9 @@ struct DocumentReader: View {
 
     private func glance(_ text: String, title: String, ordinal: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("\(title)  \(ordinal)").font(.callout.bold())
-                Spacer()
-                Text("松开 ⌥ 收起").font(.caption)
-            }
-            .foregroundStyle(EchoPanelPalette.liveDot)
+            Text("\(title)  \(ordinal)").font(.callout.bold())
+                .foregroundStyle(EchoPanelPalette.liveDot)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(DocumentProse.render(text, markdown: document.format == .md, query: ""))
                 .font(.system(size: min(18, fontSize), design: serif ? .serif : .default))
                 .lineLimit(5).lineSpacing(4)
@@ -171,20 +168,6 @@ struct DocumentReader: View {
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(EchoPanelPalette.liveDot.opacity(0.5)) }
         .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
         .padding(14).allowsHitTesting(false)
-    }
-
-    private func editingHeader(_ id: Int) -> some View {
-        HStack {
-            Button { topID = id } label: {
-                Label("正在校订第 \(id + 1) 段", systemImage: "pencil")
-            }.buttonStyle(.plain).help("回到正在编辑的段落")
-            Spacer()
-            Button("取消") { editingID = nil; draft = "" }.keyboardShortcut(.cancelAction)
-            Button("完成校订") { finishEdit(id, text: draft) }
-                .buttonStyle(EchoButtonStyle(.prominent))
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }.padding(.horizontal, 20).frame(height: 62)
     }
 
     private var header: some View {
@@ -260,7 +243,6 @@ struct DocumentReader: View {
         }
         .padding(.horizontal, 20)
         .frame(height: 62)
-        .disabled(editingID != nil)
     }
 
     private func icon(_ symbol: String, label: String, active: Bool, action: @escaping () -> Void) -> some View {
@@ -428,12 +410,20 @@ struct DocumentReader: View {
         if let resultID { topID = resultID }
     }
 
+    private nonisolated static let bottomPadding: CGFloat = 64
+
+    nonisolated static func isAtEnd(_ geometry: ScrollGeometry) -> Bool {
+        guard geometry.containerSize.height > 0, geometry.contentSize.height > 0 else { return false }
+        let lastRowBottom = geometry.contentSize.height - bottomPadding + geometry.contentInsets.bottom
+        return geometry.visibleRect.maxY >= lastRowBottom - 1
+    }
+
     private func readingSurface(mode: DocumentReadingMode) -> some View {
         let width: CGFloat = mode == .parallel ? 1310 : 810
         let typography = style
         let current = resultID
         let highlight = tool == .search && !searching ? term : ""
-        let spotlight = optionHeld && editingID == nil && (mode == .parallel || mode == .interleaved)
+        let spotlight = optionHeld && edit == nil && (mode == .parallel || mode == .interleaved)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(segments) { segment in
@@ -441,22 +431,26 @@ struct DocumentReader: View {
                         segment: segment, isMarkdown: document.format == .md, mode: mode, style: typography,
                         warning: review?.warnings[segment.id], query: highlight, marked: current == segment.id,
                         pinned: pinned == segment.id,
-                        canEdit: !isBusy && editingID == nil && (segment.translatedText != nil || tool == .review),
-                        isEditing: editingID == segment.id, draft: $draft, hoveringID: $hoveringID,
+                        canEdit: !isBusy && edit == nil && (segment.translatedText != nil || tool == .review),
+                        insertionOffset: edit?.segmentID == segment.id ? edit?.caret : nil,
+                        draft: $draft, hoveringID: $hoveringID,
                         onPin: {
                             pinned = pinned == segment.id ? nil : segment.id
                             if let number = segment.pageNumber { page = number }
                         },
-                        onEdit: { draft = segment.translatedText ?? ""; editingID = segment.id },
-                        onSave: { finishEdit(segment.id, text: draft) },
-                        onRestore: { finishEdit(segment.id, text: nil) },
-                        onCancel: { editingID = nil; draft = "" }
+                        onEdit: { caret in
+                            draft = segment.translatedText ?? ""
+                            edit = Edit(segmentID: segment.id, caret: caret)
+                        },
+                        onSave: { finishEdit(segment, save: true) },
+                        onRestore: { applyEdit(segment.id, text: nil) },
+                        onCancel: { finishEdit(segment, save: false) }
                     )
                     .opacity(spotlight && hoveringID != nil && hoveringID != segment.id ? 0.46 : 1)
                 }
             }
             .scrollTargetLayout()
-            .padding(.bottom, 64)
+            .padding(.bottom, Self.bottomPadding)
             .background {
                 if mode == .parallel {
                     Rectangle().fill(EchoPanelPalette.hairline).frame(width: 1)
@@ -468,6 +462,9 @@ struct DocumentReader: View {
             .frame(maxWidth: .infinity)
         }
         .scrollPosition(id: $topID, anchor: .top)
+        .onScrollGeometryChange(for: Bool.self, of: Self.isAtEnd) { _, reachedEnd in
+            atEnd = reachedEnd
+        }
         .onChange(of: showsPDF ? topID : nil) {
             if showsPDF, let topID, let i = index.position(for: topID), let number = segments[i].pageNumber {
                 page = number
@@ -493,17 +490,24 @@ struct DocumentReader: View {
         }.frame(minWidth: 0, maxWidth: .infinity)
     }
 
-    private func finishEdit(_ id: Int, text: String?) {
+    private func finishEdit(_ segment: TranslationSegment, save: Bool) {
+        guard edit?.segmentID == segment.id else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        edit = nil
+        draft = ""
+        if save, !text.isEmpty, text != segment.translatedText {
+            applyEdit(segment.id, text: text)
+        }
+    }
+
+    private func applyEdit(_ id: Int, text: String?) {
         if let segment = onEdit(id, text) {
             review?.recheck(segment)
             if tool == .review {
                 cursor = min(cursor, max(0, resultCount - 1))
-                if let resultID { topID = resultID }
             }
             revision += 1
         }
-        editingID = nil
-        draft = ""
     }
 }
 
@@ -511,11 +515,14 @@ private struct DocumentScrubber: View {
     let segments: [TranslationSegment]
     let index: DocumentReadingIndex
     @Binding var topID: Int?
-    @Binding var pinned: Int?
-    let singleLanguage: Bool
+    let atEnd: Bool
+    let pinned: Int?
     @State private var preview: Int?
 
-    private var current: Int { index.position(for: topID ?? segments[0].id) ?? 0 }
+    private var current: Int {
+        if atEnd { return segments.count - 1 }
+        return index.position(for: topID ?? segments[0].id) ?? 0
+    }
 
     var body: some View {
         HStack(spacing: 16) {
@@ -527,7 +534,8 @@ private struct DocumentScrubber: View {
             .frame(maxWidth: 205, alignment: .leading)
             GeometryReader { proxy in
                 let width = max(proxy.size.width, 1)
-                let location = CGFloat(preview ?? current) / CGFloat(max(segments.count - 1, 1)) * width
+                let location = segments.count == 1 ? (atEnd ? width : 0) :
+                    CGFloat(preview ?? current) / CGFloat(segments.count - 1) * width
                 ZStack(alignment: .leading) {
                     Capsule().fill(EchoPanelPalette.controlFill).frame(height: 4)
                     Capsule().fill(EchoPanelPalette.liveDot).frame(width: location, height: 4)
@@ -579,12 +587,6 @@ private struct DocumentScrubber: View {
             Text("\(current + 1) / \(segments.count)").monospacedDigit().fixedSize()
             if let pinned {
                 Button("回到第 \(pinned + 1) 段") { topID = pinned }.buttonStyle(.plain).foregroundStyle(EchoPanelPalette.liveDot)
-            } else {
-                ViewThatFits {
-                    Text(singleLanguage ? "按住 ⌥ 看对照" : "按住 ⌥ 聚焦当前段").fixedSize()
-                    Text("点段号定位").fixedSize()
-                    EmptyView()
-                }
             }
         }
         .font(.system(size: 12))

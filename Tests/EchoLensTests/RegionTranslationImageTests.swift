@@ -414,6 +414,10 @@ struct RegionTranslationImageTests {
         #expect(model.translatedImage == nil)
         model.refreshImage()
         try await waitUntil { model.imageFailure != nil }
+        #expect(model.selectedRow == .text)
+        model.select(.image)
+        #expect(model.selectedRow == .text)
+        #expect(AnchoredRegionTranslationView.Layout(model: model).imageHeight == 0)
         #expect(copied == 2)
         let warning = try #require(TranslationReview.warning(source: oldRequest.text, translation: "New result"))
         #expect(model.imageFailure == .review(warning))
@@ -423,6 +427,29 @@ struct RegionTranslationImageTests {
         #expect(model.translatedImage == nil && model.result == nil)
         model.didDismiss()
         #expect(model.enlargedImage == nil && model.thumbnail == nil)
+    }
+
+    @Test func originalPreviewAndBothResultRowsFitCompactAndStandardCards() async throws {
+        let suite = "EchoLensTests.RegionLayout.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = try await capturedModel(image: example(), defaults: defaults)
+        defer { model.didDismiss() }
+        try await waitUntil { model.translatedImage != nil }
+        let original = try #require(model.thumbnail?.previewCGImage)
+        for size in [CGSize(width: 320, height: 240), CGSize(width: 480, height: 496)] {
+            model.cardLimit = size
+            for expanded in [false, true] {
+                if expanded != model.isSourceDrawerExpanded { model.toggleSourceDrawer() }
+                let layout = AnchoredRegionTranslationView.Layout(model: model, sourceHeight: 132, measuredText: 400)
+                #expect(layout.headerHeight >= 44 && layout.headerHeight <= 110)
+                #expect(layout.textHeight >= 44 && layout.imageHeight >= 36)
+                #expect(layout.height <= size.height)
+                #expect((layout.editorHeight > 0) == expanded)
+                #expect(model.thumbnail?.previewCGImage === original)
+                #expect(model.displayedImage?.preview !== original)
+            }
+        }
     }
 
     @Test func inlineEditingPreservesFocusAndDoesNotReplaceTheSavedPhrase() async throws {
@@ -565,6 +592,15 @@ struct RegionTranslationImageTests {
         #expect(try key(kVK_Return))
         #expect(copied == [.text, .image, .text, .image, .text])
 
+        var actions: [String] = []
+        panel.onToggleSourceDrawer = { actions.append("edit") }
+        panel.onTogglePreview = { actions.append("preview") }
+        panel.onEscape = { actions.append("escape") }
+        #expect(try key(kVK_ANSI_E, .command))
+        #expect(try key(kVK_Space))
+        #expect(try key(kVK_Escape))
+        #expect(actions == ["edit", "preview", "escape"])
+
         let editor = NSTextView(frame: panel.contentView!.bounds)
         panel.contentView = editor
         try #require(panel.makeFirstResponder(editor))
@@ -572,6 +608,7 @@ struct RegionTranslationImageTests {
         #expect(try !key(kVK_DownArrow))
         #expect(try !key(kVK_ANSI_C, .command))
         #expect(try !key(kVK_Return))
+        #expect(try !key(kVK_Space))
         editor.string = "selected text"
         editor.isEditable = false
         editor.setSelectedRange(NSRange(location: 0, length: 8))

@@ -6,7 +6,6 @@ struct QuickTranslationInput: NSViewRepresentable {
 
     let text: String
     let focusRequest: Int
-    let pasteRequest: Int
     let foreground: NSColor
     let caret: NSColor
     let onEdit: (String, Bool) -> Void
@@ -83,23 +82,18 @@ struct QuickTranslationInput: NSViewRepresentable {
         if editor.insertionPointColor != caret { editor.insertionPointColor = caret }
         editor.measureHeight()
 
-        let requestFocus = coordinator.lastFocus != focusRequest
-        let requestPaste = coordinator.lastPaste != pasteRequest
-        guard requestFocus || requestPaste else { return }
+        guard coordinator.lastFocus != focusRequest else { return }
         coordinator.lastFocus = focusRequest
-        coordinator.lastPaste = pasteRequest
 
         Task { @MainActor [weak editor] in
             guard let editor, let window = editor.window, window.isKeyWindow else { return }
             if window.firstResponder !== editor { window.makeFirstResponder(editor) }
-            if requestPaste { editor.paste(nil) }
         }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: QuickTranslationInput
         var lastFocus: Int?
-        var lastPaste: Int
         var applyingExternalText = false
         let undo = UndoManager()
         private var lastText = ""
@@ -108,7 +102,6 @@ struct QuickTranslationInput: NSViewRepresentable {
 
         init(_ parent: QuickTranslationInput) {
             self.parent = parent
-            self.lastPaste = parent.pasteRequest
         }
 
         func textDidChange(_ notification: Notification) {
@@ -158,6 +151,8 @@ struct QuickTranslationInput: NSViewRepresentable {
     }
 
     fileprivate final class Editor: NSTextView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
         var onPaste: ((String) -> Void)?
         var onPasteImage: (() -> Void)?
         var onPasteUnavailable: (() -> Void)?

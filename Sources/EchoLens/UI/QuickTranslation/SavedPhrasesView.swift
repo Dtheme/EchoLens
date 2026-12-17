@@ -52,6 +52,7 @@ struct TranslationReviewNote: View, Equatable {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(EchoPanelPalette.warning)
                 .lineLimit(1)
+                .padding(.top, 5)
                 .help(message)
         }
     }
@@ -63,8 +64,11 @@ struct SavedPhrasesSettings: View {
 
     var body: some View {
         LabeledContent("常用译法") {
-            Button("管理（\(book.entries.count)）…") { presented = true }
-            Toggle("优先使用常用译法", isOn: $book.enabled).labelsHidden()
+            HStack(spacing: 8) {
+                Button("管理（\(book.entries.count)）…") { presented = true }
+                Toggle("优先使用常用译法", isOn: $book.enabled)
+                    .toggleStyle(EchoSwitchStyle(showsLabel: false))
+            }
         }
         .sheet(isPresented: $presented) { SavedPhrasesView(book: book) }
     }

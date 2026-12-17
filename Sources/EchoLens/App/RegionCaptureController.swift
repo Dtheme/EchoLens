@@ -64,6 +64,10 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
         panel.contentView = hosting
         panel.delegate = self
+        panel.onOutsideInteraction = { [weak self] in
+            guard let self, model.mode != .permissionRequired, !model.isEditingTranslation, !model.isPinned else { return }
+            dismissCard()
+        }
         panel.onEscape = { [weak self] in
             guard let self else { return }
             self.model.cancelPendingCopy()
@@ -332,8 +336,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
         NSCursor.arrow.set()
         if restoringCard {
             restoringCard = false
-            cardPanel.orderFrontRegardless()
-            cardPanel.makeKey()
+            cardPanel.present()
         }
     }
 
@@ -532,8 +535,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
             in: visibleFrame
         )
         cardPanel.setFrame(placed, display: true)
-        cardPanel.orderFrontRegardless()
-        cardPanel.makeKey()
+        cardPanel.present()
     }
 
     private func resizeCard(to contentHeight: CGFloat) {
@@ -624,17 +626,6 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         model.cancelPendingCopy()
         model.comparingOriginal = false
-        Task { @MainActor [weak self] in
-            guard let self,
-                  self.cardPanel.isVisible,
-                  !self.cardPanel.isKeyWindow,
-                  self.model.mode != .permissionRequired,
-                  !self.model.isEditingTranslation,
-                  !self.model.isPinned else {
-                return
-            }
-            self.dismissCard()
-        }
     }
 
     // MARK: - Screen & Window Metadata Helpers
@@ -710,9 +701,7 @@ final class RegionCaptureController: NSObject, NSWindowDelegate {
 
 // MARK: - Borderless Floating Anchored Translation Panel
 
-final class AnchoredRegionTranslationPanel: NSPanel {
-    var onEscape: (() -> Void)?
-    var onConfirm: (() -> Void)?
+final class AnchoredRegionTranslationPanel: TranslationPanel {
     var onTranslateNow: (() -> Void)?
     var onToggleSourceDrawer: (() -> Void)?
     var onCopyTranslation: (() -> Void)?
@@ -721,27 +710,8 @@ final class AnchoredRegionTranslationPanel: NSPanel {
     var onCompare: ((Bool) -> Void)?
     var onTogglePreview: (() -> Void)?
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-
     init(size: NSSize) {
-        super.init(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        title = "区域截屏快译"
-        setAccessibilityLabel("区域截屏快译")
-        level = .floating
-        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        isMovable = true
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        animationBehavior = .none
+        super.init(size: size, title: "区域截屏快译")
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

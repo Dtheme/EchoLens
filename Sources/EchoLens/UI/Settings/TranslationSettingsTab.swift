@@ -49,38 +49,35 @@ struct TranslationSettingsTab: View {
 
         return SettingsPane {
             SettingsGroup {
-                if configuresQuickTranslation {
-                    LabeledContent("Echo快译引擎", value: TranslationEngineChoice.customAI.displayName)
-                    if state.quickTranslationEngine != selectedEngine {
-                        Text("快译引擎待配置")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    LabeledContent("翻译引擎") {
-                        EchoMenuPicker(
-                            "翻译引擎",
-                            selection: Binding(
-                                get: { selectedEngine.isCloud ? .customAI : .apple },
-                                set: {
-                                    let active = state.translationEngine
-                                    if state.chooseTranslationEngine($0), state.translationEngine != active {
-                                        SessionController.shared.applyTranslationSettingsChange()
+                let pending = configuresQuickTranslation
+                    ? state.quickTranslationEngine != selectedEngine
+                    : state.pendingCloudTranslationEngine != nil
+                LabeledContent(configuresQuickTranslation ? "Echo快译引擎" : "翻译引擎") {
+                    HStack(spacing: 8) {
+                        if pending {
+                            Text("待配置").font(.subheadline).foregroundStyle(.secondary)
+                        } else if !configuresQuickTranslation && state.needsRestartForTranslationEngine {
+                            Text("下次会话生效").font(.subheadline).foregroundStyle(.secondary)
+                        }
+
+                        if configuresQuickTranslation {
+                            Text(TranslationEngineChoice.customAI.displayName)
+                        } else {
+                            EchoMenuPicker(
+                                "翻译引擎",
+                                selection: Binding(
+                                    get: { selectedEngine.isCloud ? .customAI : .apple },
+                                    set: {
+                                        let active = state.translationEngine
+                                        if state.chooseTranslationEngine($0), state.translationEngine != active {
+                                            SessionController.shared.applyTranslationSettingsChange()
+                                        }
                                     }
-                                }
-                            ),
-                            options: TranslationEngineChoice.allCases,
-                            optionTitle: \.displayName
-                        )
-                    }
-                    if state.pendingCloudTranslationEngine != nil {
-                        Text("引擎待配置")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    } else if state.needsRestartForTranslationEngine {
-                        Text("下次会话生效")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                                ),
+                                options: TranslationEngineChoice.allCases,
+                                optionTitle: \.displayName
+                            )
+                        }
                     }
                 }
             }
@@ -109,21 +106,18 @@ struct TranslationSettingsTab: View {
                     DisclosureGroup("高级选项") {
                         VStack(alignment: .leading, spacing: 12) {
                             translationToggle("边说边译", isOn: $bindableState.simultaneousMode)
-                                .help("按意群实时预译并流式刷新译文")
 
                             if selectedEngine.isCloud {
                                 translationToggle("本地预译，云端定稿", isOn: $bindableState.hybridTranslation)
-                                    .help("先显示本地草稿，定稿后替换为云端译文")
 
                                 translationToggle("缺少离线包时云端预览", isOn: $bindableState.cloudLivePreview)
-                                    .help("说话时将未定稿文本发送至云服务以生成实时预览")
+                                    .help("未定稿文本将发送至云端")
 
                                 translationToggle("停顿时提前请求云端定稿", isOn: $bindableState.prefetchCloudFinal)
-                                    .help("句末停顿时提前发起云端翻译以降低延迟")
 
                                 if selectedEngine == .deepseek && model.trimmingCharacters(in: .whitespacesAndNewlines) != "deepseek-flash" {
                                     translationToggle("使用快速模型预览", isOn: $bindableState.fastPreviewModel)
-                                        .help("预览使用快速模型，定稿使用所选主模型")
+                                        .help("定稿仍使用主模型")
                                 }
 
                                 CloudGlossaryField(text: $bindableState.translationGlossary)
@@ -175,22 +169,11 @@ struct TranslationSettingsTab: View {
         }
     }
 
-    private func translationToggle(_ title: String, isOn: Binding<Bool>, note: String? = nil) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                if let note {
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    private func translationToggle(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .onChange(of: isOn.wrappedValue) { _, _ in
+                SessionController.shared.applyTranslationSettingsChange()
             }
-        }
-        .onChange(of: isOn.wrappedValue) { _, _ in
-            SessionController.shared.applyTranslationSettingsChange()
-        }
     }
 
     // MARK: - Cloud Config

@@ -10,13 +10,13 @@
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="Release v0.1.0" /></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="Release v0.1.0" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/macOS-26%2B-18181B?style=flat-square&labelColor=27272A" alt="macOS 26+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181B?style=flat-square&labelColor=27272A" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg"><b>下载 v0.1.0（构建 2）</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>下载 v0.1.0（构建 3）</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#安装与构建">安装与构建</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -42,7 +42,7 @@
   </picture>
 </p>
 
-**v0.1.0 构建 2** 新增[双语文档阅读器](#文档与字幕翻译)、[常用译法和译文核对](#译文核对与常用译法)。截图使用示例数据。
+**v0.1.0 构建 3** 支持在截屏原图上显示译文、双击[文档译文](#文档与字幕翻译)就地修改，也能按功能名或组合键[查找快捷键](#快捷键与手势)。截图使用示例数据。
 
 ## 安装与构建
 
@@ -50,11 +50,11 @@
 
 ### 安装正式版
 
-下载 [EchoLens v0.1.0（构建 2）](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0/EchoLens-0.1.0-2.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
+下载 [EchoLens v0.1.0（构建 3）](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
 
 ### 从源码构建
 
-[下载构建 2 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.2.zip)可获得与正式安装包对应的版本。
+[下载构建 3 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.3.zip)可获得与正式安装包对应的版本。
 
 安装 Xcode 后，在终端运行以下命令，构建并打开当前主分支版本。
 
@@ -90,7 +90,7 @@ open build/EchoLens.app
 </p>
 
 - **对照阅读**　宽窗左右并排，窄窗自动改为上下对照。只读译文时，按住 **⌥** 并将指针移到段落上可临时查看原文。点段号可以固定对照。
-- **查找与校订**　点文件名打开章节、页码或字幕时间目录。按 **⌘F** 同时查找原文和译文。点「核对译文」可在上下文中检查数字差异、缺译或字幕标记，点铅笔修改后按 **⌘↩** 确认。
+- **查找与校订**　点文件名打开章节、页码或字幕时间目录，点工具栏的访达图标可定位原文件。按 **⌘F** 同时查找原文和译文。点「核对译文」检查数字差异、缺译或字幕标记。双击译文的任意位置即可就地修改，移开焦点或按 **⌘↩** 确认，按 **Esc** 取消本次修改。右键可还原机器译文。
 - **导出**　按 **⌘S** 选择当前文件或全部可导出文件，再选择输出格式和单语或双语排版。阅读视图不会改变导出顺序。PDF 会重新排版，未翻译的段落保留原文。
 
 <details>
@@ -121,7 +121,7 @@ open build/EchoLens.app
 **核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出[数字差异](docs/assets/screenshots/quick-review-light.png)。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
 
 - 快译会先从语言判断样本中排除网址、邮箱和代码片段，原文仍完整保留。纯数字、链接等缺少语言线索的内容可手动指定语言。
-- 云端快译和截屏翻译可逐步显示结果，完成后才启用复制译文。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
+- 云端快译和截屏翻译可逐步显示结果，完成后可按回车复制。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
 - Apple 本地文档翻译会复用同一文档内的重复原文。缓存仅用于当前任务，最多 4,096 条。同时解析最多 2 个文件，DOCX 总解压量上限为 256 MiB。
 
 详见[翻译质量验证与性能对照](docs/optimization-report.zh-CN.md)。
@@ -148,7 +148,7 @@ open build/EchoLens.app
 
 ## 快捷键与手势
 
-全局快捷键通过 Carbon 接口注册，无需向系统申请辅助功能（Accessibility）或输入监听权限，所有键位均可在设置中自定义。
+在「设置 → 快捷键」中可按功能名称或组合键搜索。点击右侧键位即可修改全局快捷键。窗口内的固定按键按功能分组列出。全局快捷键通过 Carbon 注册，无需辅助功能或输入监听权限。
 
 <table width="100%">
   <thead>
@@ -207,14 +207,14 @@ open build/EchoLens.app
   </tbody>
 </table>
 
-**Echo 快译**  按 **回车** 立即翻译。译文完成后，回车会复制译文并关闭窗口。按 **⇧⌘C** 可只复制译文，**⇧↩** 换行，**⌘Z** 撤销清空。若启用自动读取剪贴板并选用云端引擎，打开空白快译窗口时，未命中常用译法的剪贴板文字或图片中识别出的文字会发送给所选服务。
+**Echo 快译**  在窗口任意位置拖动即可移动它，下次打开会恢复到上次的位置。单击原文可编辑，双击选词或按住 **⇧** 拖动选字。按 **回车** 立即翻译。译文完成后，回车会复制译文并关闭窗口。按 **⇧⌘C** 可只复制译文，**⇧↩** 换行。**⌘V** 粘贴文字或图片，**Delete** 移除图片，**⌘Z** 撤销。若启用自动读取剪贴板并选用云端引擎，打开空白快译窗口时，未命中常用译法的剪贴板文字或图片中识别出的文字会发送给所选服务。
 
 **截屏翻译**  单击选择窗口，拖动框选区域。按住 **Option** 暂停窗口吸附，框选时按住 **空格** 移动选区，按 **Esc** 取消。
 
 - **录屏权限**　点「打开系统设置」，将浮窗里的 EchoLens 拖到「录屏与系统录音」列表，也可以点列表下方的「＋」添加。已有 EchoLens 时，打开旁边的开关即可。确认授权后，点「开始截屏」。
 - **复制**　默认选中下方译文，文字完成就能按 **↩** 复制并关闭。按 **↑** 选择上方译图，就绪后按 **↩** 复制原尺寸 PNG。**↓** 回到译文。**⌘C** 优先复制选中的文字，否则复制当前行并保留卡片。**⇧⌘C** 直接复制译文并保留卡片。
-- **对照**　双击图片或在结果区按 **空格** 放大，按住 **⌥** 看原图，按 **Esc** 返回。译图会尽量保留嵌套截图里的图标、字号和背景，长译文会利用周围留白换行。识别不稳、空间不足或背景复杂的区域会保留原文。「部分译图」的左下角会显示保留数量。即使整张图都无法安全排版，仍可复制译文。
-- **校订**　点「原文」或按 **⌘E** 展开识别文字，直接点击文字修改，稍停便会重译，按 **⌘↩** 可立即重译。也可直接点击下方译文修改，**⌘↩** 应用到本次结果并重新排图，**Esc** 撤销本次修改。左下角菜单可重新框选或复制原文。
+- **对照**　双击译图或在结果区按 **空格** 放大，按住 **⌥** 看原图，按 **Esc** 返回。译图会尽量保留嵌套截图里的图标、字号和背景，长译文会利用周围留白换行。识别不稳、空间不足或背景复杂的区域会保留原文。卡片左下角会显示保留数量。即使整张图都无法安全排版，仍可复制译文。
+- **校订**　点顶部原图或按 **⌘E** 即可编辑识别文字。停顿后自动重译，按 **⌘↩** 可立即重译。也可直接点击下方译文修改，**⌘↩** 应用到本次结果并重新排图，**Esc** 撤销本次修改。左下角菜单可重新框选或复制原文。
 
 ## 开发与打包
 
@@ -248,11 +248,11 @@ v0.1.0 的 DMG 已使用 Developer ID 签名并通过 Apple 公证。此版本�
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=2 \
+ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=3 \
 ./Scripts/package_release.sh
 ```
 
-脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-2.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
+脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-3.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
 
 </details>
 
