@@ -24,6 +24,7 @@ enum EchoPanelPalette {
     static let rowHover = adaptive(light: (54, 66, 57, 0.08), dark: (228, 233, 223, 0.105))
     static let iconInk = adaptive(light: (71, 80, 71, 1), dark: (192, 201, 189, 1))
     static let detailInk = adaptive(light: (88, 96, 87, 1), dark: (169, 175, 165, 1))
+    static let placeholderInk = adaptive(light: (106, 113, 105, 1), dark: (135, 141, 133, 1))
     static let shortcutInk = adaptive(light: (88, 95, 87, 1), dark: (175, 180, 171, 1))
     static let liveDot = adaptive(light: (54, 107, 79, 1), dark: (168, 200, 174, 1))
     static let warning = adaptive(light: (136, 83, 27, 1), dark: (223, 182, 128, 1))

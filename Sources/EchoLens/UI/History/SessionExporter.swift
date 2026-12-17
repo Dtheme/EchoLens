@@ -63,7 +63,6 @@ enum SessionExporter {
 
         panel.nameFieldStringValue = "EchoLens_\(EchoFormatters.fileTimestampString(from: session.startedAt)).\(format.fileExtension)"
         panel.title = "导出会话记录"
-        panel.message = "选择保存\(format.title)文件的位置"
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let content = format.render(session: session)

@@ -45,7 +45,7 @@ final class AnchoredRegionTranslationModel {
         return rendered
     }
     var displayedImage: RegionTranslationImage? {
-        comparingOriginal || isEditingTranslation ? nil : translatedImage
+        comparingOriginal ? nil : translatedImage
     }
     var imageTitle: String {
         guard let displayedImage else { return "原图" }
@@ -318,7 +318,8 @@ final class AnchoredRegionTranslationModel {
     }
 
     func select(_ row: Row) {
-        guard mode == .capture, thumbnail != nil, row != selectedRow, !isEditingTranslation else { return }
+        guard mode == .capture, thumbnail != nil, row != selectedRow, !isEditingTranslation,
+              row == .text || imageFailure == nil else { return }
         cancelPendingCopy()
         feedbackMessage = nil
         copiedRow = nil
@@ -370,6 +371,7 @@ final class AnchoredRegionTranslationModel {
             } catch {
                 guard let self, self.isCurrent(generation), self.result?.text == result.text else { return }
                 self.imageFailure = error as? RegionTranslationImage.Failure ?? .rendering
+                self.select(.text)
             }
         }
     }
@@ -555,31 +557,38 @@ struct AnchoredRegionTranslationView: View {
 
     struct Layout {
         let width: CGFloat
+        let headerHeight: CGFloat
         let imageHeight: CGFloat
         let textHeight: CGFloat
         let editorHeight: CGFloat
-        var height: CGFloat { 98 + imageHeight + textHeight + (editorHeight > 0 ? editorHeight + 20 : 0) }
+
+        // Two gaps, the command bar and the bottom inset. Optional rows include their own gap.
+        private static let chrome: CGFloat = 6 + 6 + 26 + 8
+        var height: CGFloat {
+            Self.chrome + headerHeight + textHeight + (imageHeight > 0 ? imageHeight + 6 : 0)
+                + (editorHeight > 0 ? editorHeight + 20 : 0)
+        }
 
         @MainActor init(model: AnchoredRegionTranslationModel, sourceHeight: CGFloat = 62, measuredText: CGFloat = 0) {
             width = model.cardLimit.width
-            let height = model.cardLimit.height
             let aspect = model.thumbnail.map { CGFloat($0.cgImage.height) / CGFloat($0.cgImage.width) } ?? 0
-            let natural = min(240, max(54, ceil((width - 54) * aspect) + 12))
-            let lines = max(1, min(5, model.estimatedRows))
-            editorHeight = model.isSourceDrawerExpanded ? min(sourceHeight, max(44, height - 240)) : 0
-            let free = height - 98 - (editorHeight > 0 ? editorHeight + 20 : 0)
-            let estimate = CGFloat(lines * 26 + 17)
+            let hasImage = model.translatedImage != nil
+            let minimumImage: CGFloat = hasImage ? 36 + 6 : 0
+            let available = model.cardLimit.height - Self.chrome
+            editorHeight = model.isSourceDrawerExpanded ? min(sourceHeight, available - 44 - 44 - minimumImage - 20) : 0
+            let free = available - (editorHeight > 0 ? editorHeight + 20 : 0)
+            headerHeight = min(110, max(44, ceil((width - 174) * aspect) + 14), free - 44 - minimumImage)
+            let lines = model.displayTranslationText == nil && model.failure == nil ? 1 : model.estimatedRows
+            let estimate = CGFloat(max(1, min(5, lines)) * 26 + 17)
             let required = measuredText > 0 ? measuredText + 18 : estimate
-            textHeight = min(max(44, required), 156, max(42, free - 50))
-            imageHeight = aspect > 0 ? min(natural, max(36, free - textHeight)) : 0
+            textHeight = min(max(44, required), 156, free - headerHeight - minimumImage)
+            let natural = min(240, max(54, ceil((width - 58) * aspect) + 12))
+            imageHeight = hasImage ? min(natural, free - headerHeight - textHeight - 6) : 0
         }
     }
 
     @State private var sourceEditorHeight: CGFloat = 62
     @State private var measuredText: CGFloat = 0
-    private var layout: Layout {
-        Layout(model: model, sourceHeight: sourceEditorHeight, measuredText: measuredText)
-    }
 
     let model: AnchoredRegionTranslationModel
     let onClose: @MainActor () -> Void
@@ -595,19 +604,24 @@ struct AnchoredRegionTranslationView: View {
     var onSelectRow: @MainActor (AnchoredRegionTranslationModel.Row) -> Void = { _ in }
 
     var body: some View {
+        let layout = Layout(model: model, sourceHeight: sourceEditorHeight, measuredText: measuredText)
         VStack(spacing: 6) {
             if model.mode != .capture {
                 captureIssueView
             } else {
-                headerStrip
-                if let thumbnail = model.thumbnail {
+                headerStrip(height: layout.headerHeight)
+                if model.isSourceDrawerExpanded { editableOCRDrawer(height: layout.editorHeight) }
+                if layout.imageHeight > 0, let thumbnail = model.thumbnail {
                     RegionImageRow(model: model, original: thumbnail, height: layout.imageHeight,
                                    onSelect: { select(.image) }, onTogglePreview: onTogglePreview)
                         .contextMenu { secondaryActions }
-                        .allowsHitTesting(!model.isEditingTranslation)
+                        .accessibilityAction(named: "复制译图") {
+                            select(.image)
+                            onConfirmCopyAndClose()
+                        }
+                        .disabled(model.isEditingTranslation)
                 }
-                if model.isSourceDrawerExpanded { editableOCRDrawer }
-                outputChamber
+                outputChamber(height: layout.textHeight)
                 commandBar
             }
         }
@@ -616,6 +630,7 @@ struct AnchoredRegionTranslationView: View {
         .frame(width: layout.width)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(EchoPanelPalette.consoleTitle)
+        .background { QuickTranslationWindowGrip(onMove: onWindowMoved).pointerStyle(.grabIdle) }
         .background { EchoWorkspaceBackground() }
         .clipShape(.rect(cornerRadius: 15))
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
@@ -627,9 +642,7 @@ struct AnchoredRegionTranslationView: View {
         .frame(width: model.previewSize?.width, height: model.previewSize?.height)
         .overlay {
             if model.previewSize != nil, let original = model.thumbnail {
-                RegionImageViewer(model: model, original: original.cgImage, onClose: onTogglePreview) {
-                    copyButton
-                }
+                RegionImageViewer(model: model, original: original.cgImage, onClose: onTogglePreview)
             }
         }
         .onChange(of: model.configuredEngine) { _, _ in model.invalidateIfEngineChanged() }
@@ -651,9 +664,10 @@ struct AnchoredRegionTranslationView: View {
         let needsPermission = model.mode == .permissionRequired
         return VStack(spacing: 6) {
             HStack(spacing: 4) {
-                windowGrip(height: 36)
+                QuickTranslationGrip(height: 36)
                 Text(needsPermission && model.screenAccess != .granted ? "截屏翻译需要录屏权限" : "截屏翻译")
                     .font(.system(size: 13, weight: .semibold))
+                    .allowsHitTesting(false)
                 Spacer()
                 Button(action: onClose) {
                     Image(systemName: "xmark")
@@ -686,77 +700,57 @@ struct AnchoredRegionTranslationView: View {
 
     // MARK: - Header Strip
 
-    private var headerStrip: some View {
-        HStack(spacing: 0) {
-            windowGrip(height: 40)
-            HStack(spacing: 6) {
-                Text(model.imageTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                if model.isEditingTranslation {
-                    Text("校订译文").font(.system(size: 11)).foregroundStyle(EchoPanelPalette.detailInk)
-                } else if model.result != nil, model.translatedImage == nil, model.imageFailure == nil {
-                    Text("正在排版…").font(.system(size: 11)).foregroundStyle(EchoPanelPalette.detailInk)
-                } else if model.translatedImage != nil, layout.width >= 420 {
-                    Text(model.comparingOriginal ? "松开 ⌥ 返回" : "⌥ 对照　空格放大")
-                        .font(.system(size: 11)).foregroundStyle(EchoPanelPalette.detailInk)
+    private func headerStrip(height: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            QuickTranslationGrip(height: 34)
+            if let thumbnail = model.thumbnail {
+                Button(action: model.toggleSourceDrawer) {
+                    Image(decorative: thumbnail.previewCGImage, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(.rect(cornerRadius: 7))
+                        .frame(height: height - 14)
+                        .contentShape(Rectangle())
                 }
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 3) {
-                    Button {
-                        model.toggleSourceDrawer()
-                    } label: {
-                        Text("原文")
-                    }
-                    .buttonStyle(QuickTranslationCommand(appearance: model.isSourceDrawerExpanded ? .selected : .quiet))
-                    .disabled(model.isRecognizingOCR || model.isEditingTranslation)
-                    .help("编辑识别原文（⌘E）")
-                    .accessibilityLabel(model.isSourceDrawerExpanded ? "收起原文" : "编辑原文")
-
-                    Button {
-                        model.togglePin()
-                    } label: {
-                        Image(systemName: model.isPinned ? "pin.fill" : "pin")
-                            .font(.system(size: 11, weight: .medium))
-                            .frame(width: 14, height: 14)
-                    }
-                    .buttonStyle(QuickTranslationCommand(appearance: model.isPinned ? .selected : .quiet))
-                    .help(model.isPinned ? "已固定卡片（切换窗口时不自动关闭）" : "固定卡片以对照阅读")
-                    .accessibilityLabel(model.isPinned ? "取消固定卡片" : "固定卡片")
-
-                    QuickTranslationDirectionMenu(
-                        source: model.source, target: model.target,
-                        engine: model.configuredEngine, setDirection: model.setDirection
-                    )
-                    .disabled(model.isEditingTranslation)
-                    Button(action: onClose) {
-                        Image(systemName: "xmark").font(.system(size: 10.5, weight: .semibold))
-                    }
-                    .buttonStyle(QuickTranslationCommand())
-                    .help("关闭（Esc）")
-                    .accessibilityLabel("关闭")
-                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("region-source-image")
+                .accessibilityLabel("原截图")
+                .accessibilityHint(model.isSourceDrawerExpanded ? "收起识别文字" : "编辑识别文字")
+                .contextMenu { secondaryActions }
+                .allowsHitTesting(!model.isRecognizingOCR && !model.isEditingTranslation)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+            } else {
+                Spacer(minLength: 0)
             }
-            .lineLimit(1)
-        }
-        .frame(height: 40)
-    }
 
-    private func windowGrip(height: CGFloat) -> some View {
-        AnchoredOpticalMark()
-            .stroke(style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
-            .foregroundStyle(EchoPanelPalette.iconInk)
-            .frame(width: 15, height: 15)
-            .padding(.leading, 10)
-            .frame(width: 30, height: height, alignment: .leading)
-            .overlay { AnchoredWindowGrip(onMove: onWindowMoved) }
-            .accessibilityHidden(true)
+            HStack(spacing: 3) {
+                Button(action: model.togglePin) {
+                    Image(systemName: model.isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(width: 14, height: 14)
+                }
+                .buttonStyle(QuickTranslationCommand(appearance: model.isPinned ? .selected : .quiet))
+                .help(model.isPinned ? "取消固定" : "固定")
+                .accessibilityLabel(model.isPinned ? "取消固定卡片" : "固定卡片")
+
+                QuickTranslationDirectionMenu(
+                    source: model.source, target: model.target,
+                    engine: model.configuredEngine, setDirection: model.setDirection
+                )
+                .disabled(model.isEditingTranslation)
+            }
+            .fixedSize()
+            .frame(height: 34)
+        }
+        .padding(.top, 8)
+        .padding(.trailing, 4)
+        .frame(height: height, alignment: .top)
     }
 
     // MARK: - Collapsible Editable OCR Drawer (⌘E)
 
-    private var editableOCRDrawer: some View {
+    private func editableOCRDrawer(height: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             AnchoredRegionTextView(
                 text: model.sourceText,
@@ -770,10 +764,10 @@ struct AnchoredRegionTranslationView: View {
                     sourceEditorHeight = min(132, max(44, measured))
                 }
             )
-            .frame(height: layout.editorHeight)
+            .frame(height: height)
 
             if model.sourceText.isEmpty {
-                Text("输入或修改原文")
+                Text("输入文字")
                     .font(.system(size: 13.5))
                     .foregroundStyle(EchoPanelPalette.detailInk)
                     .padding(.top, 2)
@@ -789,9 +783,11 @@ struct AnchoredRegionTranslationView: View {
 
     // MARK: - Output Chamber
 
-    private var outputChamber: some View {
-        RegionRowSurface(selected: model.selectedRow == .text, type: .text, onSelect: { select(.text) }) {
-            if let displayText = model.translationDraft ?? model.displayTranslationText {
+    @ViewBuilder
+    private func outputChamber(height: CGFloat) -> some View {
+        if let displayText = model.translationDraft ?? model.displayTranslationText {
+            RegionRowSurface(selected: model.selectedRow == .text && model.result != nil, type: .text,
+                             onSelect: { select(.text) }) {
                 AnchoredRegionTextView(
                     text: displayText, focusRequest: 0,
                     foreground: NSColor(EchoPanelPalette.consoleTitle), caret: NSColor(EchoPanelPalette.liveDot),
@@ -801,16 +797,24 @@ struct AnchoredRegionTranslationView: View {
                     onSelect: { select(.text) }
                 )
                 .accessibilityHint("点按修改，拖动选择文字")
+                .accessibilityAction(named: "复制译文") {
+                    guard model.result != nil, !model.isEditingTranslation else { return }
+                    select(.text)
+                    onConfirmCopyAndClose()
+                }
                 .padding(.vertical, 9)
                 .padding(.trailing, 12)
-            } else {
-                statusRow
             }
+            .frame(height: height)
+        } else {
+            statusRow(height: height)
+                .padding(.horizontal, 12)
+                .frame(height: height)
+                .background(EchoPanelPalette.module, in: .rect(cornerRadius: 11))
         }
-        .frame(height: layout.textHeight)
     }
 
-    private var statusRow: some View {
+    private func statusRow(height: CGFloat) -> some View {
         let working = model.isRecognizingOCR || model.isTranslating
         let message = model.isRecognizingOCR ? "正在识别文字…" : model.isTranslating ? "正在翻译…" :
             model.isEmptyOCR ? "未识别到文字" : model.failure ?? (model.sourceText.isEmpty ? "暂无原文" : "等待翻译")
@@ -819,25 +823,24 @@ struct AnchoredRegionTranslationView: View {
             Text(message)
                 .font(.system(size: 13))
                 .foregroundStyle(model.failure == nil ? EchoPanelPalette.detailInk : EchoPanelPalette.warning)
-                .lineLimit(layout.textHeight < 60 ? 2 : 3)
+                .lineLimit(height < 60 ? 2 : 3)
                 .help(message)
             Spacer(minLength: 0)
         }
-        .padding(.trailing, 10)
     }
 
     @ViewBuilder
     private var commandBar: some View {
         if model.isEditingTranslation {
             HStack(spacing: 6) {
-                Text("仅修改本次译文　·　Esc 取消").font(.system(size: 12)).foregroundStyle(EchoPanelPalette.detailInk)
+                Text("校订译文").font(.system(size: 12)).foregroundStyle(EchoPanelPalette.detailInk)
                 Spacer()
-                Button("完成 ⌘↩", action: model.finishTranslationEdit)
+                Button("完成", action: model.finishTranslationEdit)
                     .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                     .disabled(model.translationDraft?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
             }
             .padding(.leading, 8)
-            .frame(height: 32)
+            .frame(height: 26)
         } else {
             resultCommands
         }
@@ -856,19 +859,16 @@ struct AnchoredRegionTranslationView: View {
                 .menuIndicator(.hidden)
                 .buttonStyle(.plain)
                 .foregroundStyle(EchoPanelPalette.detailInk)
-                .help("重截、复制原文与常用译法")
-                if layout.width >= 420, model.feedbackMessage == nil, model.imageNotice == nil {
-                    Text(measuredText + 18 > layout.textHeight ? "↑↓ 选择　滚动阅读" : "↑↓ 选择")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(EchoPanelPalette.shortcutInk)
-                        .padding(.leading, 8)
-                }
+                .accessibilityHint("更多操作")
             } else {
                 resultMetadata
             }
             Spacer(minLength: 0)
             if model.result != nil {
-                copyButton
+                if model.isCopyingImage || (model.selectedRow == .image && model.translatedImage == nil) {
+                    ProgressView().controlSize(.small).padding(.trailing, 8)
+                        .accessibilityLabel(model.isCopyingImage ? "正在复制" : "正在排版")
+                }
             } else if model.isTranslating || model.isRecognizingOCR {
                 Button("停止", action: model.cancelAllWork)
                     .buttonStyle(QuickTranslationCommand(appearance: .selected))
@@ -885,11 +885,15 @@ struct AnchoredRegionTranslationView: View {
         }
         .lineLimit(1)
         .padding(.leading, 8)
-        .frame(height: 32)
+        .frame(height: 26)
     }
 
     @ViewBuilder private var secondaryActions: some View {
         Button("重新框选", systemImage: "viewfinder", action: onRecapture)
+        if !model.isRecognizingOCR, !model.isEditingTranslation {
+            Button(model.isSourceDrawerExpanded ? "收起识别文字" : "编辑识别文字",
+                   systemImage: "text.viewfinder", action: model.toggleSourceDrawer)
+        }
         if !model.sourceText.isEmpty {
             Button("复制原文", systemImage: "doc.on.doc") { model.copySource() }
         }
@@ -899,28 +903,11 @@ struct AnchoredRegionTranslationView: View {
         }
     }
 
-    private var copyButton: some View {
-        let image = model.selectedRow == .image
-        let copied = model.copiedRow == model.selectedRow
-        let ready = image ? model.translatedImage != nil : model.result != nil
-        let title = model.isCopyingImage ? "正在复制" : copied ? "已复制" :
-            !ready && image ? (model.imageFailure == nil ? "排版中" : "仅供对照") : image ? "复制译图" : "复制译文"
-        return Button(action: onConfirmCopyAndClose) {
-            HStack(spacing: 5) {
-                Text(title)
-                Image(systemName: copied ? "checkmark" : "return").font(.system(size: 10, weight: .semibold))
-            }
-            .frame(minWidth: 66)
-        }
-        .buttonStyle(QuickTranslationCommand(appearance: ready ? .prominent : .quiet))
-        .disabled(!ready || model.isCopyingImage)
-        .help(ready ? "回车\(image ? "复制译图" : "复制译文")并关闭，⌘C 复制并保留" : model.imageFailure?.message ?? "正在排版")
-        .accessibilityLabel(title)
-    }
-
     private var resultMetadata: some View {
         HStack(spacing: 6) {
-            if model.didCopySource {
+            if model.copiedRow == model.selectedRow {
+                Text("已复制").foregroundStyle(EchoPanelPalette.liveDot)
+            } else if model.didCopySource {
                 Text("已复制原文").foregroundStyle(EchoPanelPalette.liveDot)
             } else if let message = model.feedbackMessage ?? model.imageNotice {
                 Label(message, systemImage: "exclamationmark.circle")
@@ -1138,90 +1125,6 @@ struct AnchoredRegionTextView: NSViewRepresentable {
             let hadMark = hasMarkedText()
             super.insertText(string, replacementRange: replacementRange)
             if hadMark { onCompositionChange?() }
-        }
-    }
-}
-
-// MARK: - Shared Optical Styling & Grip
-
-private struct AnchoredWindowGrip: NSViewRepresentable {
-    let onMove: @MainActor (NSWindow) -> Void
-
-    func makeNSView(context: Context) -> GripView {
-        let view = GripView()
-        view.toolTip = "拖动以移动翻译卡片"
-        return view
-    }
-
-    func updateNSView(_ view: GripView, context: Context) {
-        view.onMove = onMove
-    }
-
-    final class GripView: NSView {
-        var onMove: (@MainActor (NSWindow) -> Void)?
-        private var dragStart: (pointer: CGPoint, topLeft: CGPoint)?
-        private var didMove = false
-
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-        override func resetCursorRects() {
-            super.resetCursorRects()
-            addCursorRect(bounds, cursor: .openHand)
-        }
-
-        override func mouseDown(with event: NSEvent) {
-            guard let window else { return }
-            let frame = window.frame
-            dragStart = (
-                window.convertPoint(toScreen: event.locationInWindow),
-                CGPoint(x: frame.minX, y: frame.maxY)
-            )
-            didMove = false
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            guard let window, let dragStart else { return }
-            let pointer = window.convertPoint(toScreen: event.locationInWindow)
-            var x = dragStart.topLeft.x + pointer.x - dragStart.pointer.x
-            var top = dragStart.topLeft.y + pointer.y - dragStart.pointer.y
-            let size = window.frame.size
-            let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? window.screen ?? NSScreen.main
-            if let visible = screen?.visibleFrame {
-                let maxX = max(visible.minX, visible.maxX - size.width)
-                let minTop = min(visible.maxY, visible.minY + size.height)
-                x = min(max(visible.minX, x), maxX)
-                top = min(max(minTop, top), visible.maxY)
-            }
-            let origin = CGPoint(x: x, y: top - size.height)
-            guard origin != window.frame.origin else { return }
-            window.setFrameOrigin(origin)
-            didMove = true
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            defer {
-                dragStart = nil
-                didMove = false
-            }
-            if let window, didMove {
-                onMove?(window)
-            }
-        }
-    }
-}
-
-private struct AnchoredOpticalMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: rect.minX + 1, y: rect.midY - 1))
-            path.addLine(to: CGPoint(x: rect.minX + 1, y: rect.minY + 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 5, y: rect.minY + 2))
-            path.move(to: CGPoint(x: rect.minX + 5, y: rect.midY))
-            path.addLine(to: CGPoint(x: rect.maxX - 5, y: rect.midY))
-            path.move(to: CGPoint(x: rect.minX + 5, y: rect.maxY - 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.maxY - 2))
-            path.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.midY + 1))
         }
     }
 }

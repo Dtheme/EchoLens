@@ -65,6 +65,7 @@ final class QuickTranslationModel {
     private(set) var isRecognizingImage = false
     private(set) var isTranslating = false
     private(set) var didCopy = false
+    private(set) var resultSelectionCount = 0
     private(set) var focusRequest = 0
     private var isComposing = false
 
@@ -126,6 +127,7 @@ final class QuickTranslationModel {
     }
 
     func didHide() {
+        resultSelectionCount = 0
         cancelClipboardImport()
         cancelTranslation()
         clearedDraft = nil
@@ -373,6 +375,12 @@ final class QuickTranslationModel {
         return true
     }
 
+    func selectResult() -> Bool {
+        guard !isImportingImage, !isComposing, result != nil else { return false }
+        resultSelectionCount &+= 1
+        return true
+    }
+
     @discardableResult
     func copyResult(to clipboard: NSPasteboard = .general) -> Bool {
         invalidateIfDirectionChanged()
@@ -484,6 +492,7 @@ final class QuickTranslationModel {
 
     private func invalidate() {
         cancelTranslation()
+        resultSelectionCount = 0
         requestedEngine = nil
         result = nil
         failure = nil

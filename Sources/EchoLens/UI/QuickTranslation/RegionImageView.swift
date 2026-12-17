@@ -23,7 +23,6 @@ struct RegionRowSurface<Content: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel(type == .image ? "选择图片" : "选择译文")
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .help(type == .image ? "选择译图（↑）" : "选择译文（↓）")
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
@@ -59,10 +58,10 @@ struct RegionImageRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("region-translated-image")
             .accessibilityLabel(model.imageTitle)
             .accessibilityValue(model.imageNotice ?? (model.selectedRow == .image ? "已选中" : ""))
             .accessibilityAction(named: Text("放大查看"), onTogglePreview)
-            .help(preview == nil ? "双击放大" : "双击放大，按住 ⌥ 对照原图")
             .simultaneousGesture(TapGesture(count: 2).onEnded {
                 onSelect()
                 onTogglePreview()
@@ -74,7 +73,7 @@ struct RegionImageRow: View {
     }
 }
 
-struct RegionImageViewer<CopyButton: View>: View {
+struct RegionImageViewer: View {
     private enum Zoom: String, CaseIterable { case fit = "适应窗口", width = "适宽", actual = "实际像素" }
     @Environment(\.displayScale) private var scale
     @State private var zoom: Zoom = .fit
@@ -82,26 +81,30 @@ struct RegionImageViewer<CopyButton: View>: View {
     let model: AnchoredRegionTranslationModel
     let original: CGImage
     let onClose: () -> Void
-    @ViewBuilder let copyButton: () -> CopyButton
 
     var body: some View {
         let translated = model.displayedImage
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                Text(model.imageTitle)
-                    .font(.system(size: 14, weight: .semibold))
+                Button(action: onClose) {
+                    Label(model.imageTitle, systemImage: "chevron.backward")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回结果")
                 Text(verbatim: "\(original.width) × \(original.height)")
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(EchoPanelPalette.detailInk)
-                Spacer()
+                Spacer(minLength: 4)
+                if model.copiedRow == model.selectedRow {
+                    Text("已复制").font(.system(size: 12)).foregroundStyle(EchoPanelPalette.liveDot)
+                } else if let message = model.feedbackMessage ?? model.imageNotice {
+                    Text(message).font(.system(size: 12)).foregroundStyle(EchoPanelPalette.warning).lineLimit(1)
+                }
                 ForEach(Zoom.allCases, id: \.self) { mode in
                     Button(mode.rawValue) { zoom = mode }
                         .buttonStyle(QuickTranslationCommand(appearance: zoom == mode ? .selected : .quiet))
                 }
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(QuickTranslationCommand())
-                    .help("返回结果（Esc）")
-                    .accessibilityLabel("返回结果")
             }
             GeometryReader { geometry in
                 let viewport = geometry.size
@@ -114,17 +117,12 @@ struct RegionImageViewer<CopyButton: View>: View {
                         .interpolation(.high)
                         .frame(width: CGFloat(original.width) * factor, height: CGFloat(original.height) * factor)
                         .frame(minWidth: viewport.width, minHeight: viewport.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2, perform: onClose)
                         .accessibilityLabel(model.imageTitle)
                 }
                 .background(EchoPanelPalette.module)
                 .clipShape(.rect(cornerRadius: 8))
-            }
-            HStack {
-                Text(model.feedbackMessage ?? model.imageNotice ?? "按住 ⌥ 对照原图　·　↑↓ 选择复制内容")
-                    .font(.system(size: 12))
-                    .foregroundStyle(EchoPanelPalette.detailInk)
-                Spacer()
-                copyButton()
             }
         }
         .padding(14)

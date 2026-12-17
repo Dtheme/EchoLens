@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Testing
 @testable import EchoLens
 
@@ -298,6 +299,171 @@ struct QuickTranslationModelTests {
         #expect(model.canUndoClear)
         #expect(model.undoClear())
         #expect(!model.canUndoClear)
+    }
+
+    @Test func translationPanelsIgnoreClicksOnEditorsAndMenus() throws {
+        _ = NSApplication.shared
+        let size = NSSize(width: 620, height: 140)
+        let panels: [TranslationPanel] = [QuickTranslationPanel(size: size), AnchoredRegionTranslationPanel(size: size)]
+        let menu = NSPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        menu.level = .popUpMenu
+        for panel in panels {
+            panel.setFrameOrigin(NSPoint(x: 200, y: 240))
+            var outside = 0
+            panel.onOutsideInteraction = { outside += 1 }
+            func click(_ point: NSPoint, in window: NSWindow? = nil) throws {
+                let event = try #require(NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+                ))
+                panel.handleClick(event)
+            }
+            try click(NSPoint(x: 105, y: 112), in: panel)
+            try click(NSPoint(x: 577, y: 112), in: panel)
+            try click(NSPoint(x: 30, y: 40), in: menu)
+            try click(NSPoint(x: panel.frame.midX, y: panel.frame.midY))
+            #expect(outside == 0)
+            try click(NSPoint(x: panel.frame.minX - 1, y: panel.frame.midY))
+            #expect(outside == 1)
+        }
+    }
+
+    @Test func directionMenuUsesTheScreenAndFlipsAboveLowWindows() {
+        let screen = CGRect(x: -1440, y: 20, width: 1440, height: 900)
+        for y: CGFloat in [40, 760] {
+            let button = CGRect(x: -160, y: y, width: 74, height: 26)
+            let frame = QuickTranslationDirectionMenu.menuFrame(button: button, menuHeight: 189, visible: screen)
+            #expect(screen.contains(frame))
+            #expect(frame.height >= 189 && frame.height <= 200)
+            #expect(y == 40 ? frame.minY > button.maxY : frame.maxY < button.minY)
+        }
+    }
+
+    @Test func singleDragsMoveTheWholePanelAndPersistItsTopLeft() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.main)
+        let visible = screen.visibleFrame
+        let panel = QuickTranslationPanel(size: NSSize(width: 620, height: 106))
+        let origin = NSPoint(x: visible.midX - 310, y: visible.midY - 53)
+        let suite = "EchoLensTests.PanelMove.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var saves = 0
+        panel.onMove = { window in
+            saves += 1
+            QuickTranslationWindowPosition(windowFrame: window.frame, visibleFrame: visible, displayID: 42)?.save(to: defaults)
+        }
+        for (i, point) in [NSPoint(x: 25, y: 78), NSPoint(x: 115, y: 78), NSPoint(x: 120, y: 26),
+                           NSPoint(x: 575, y: 78), NSPoint(x: 360, y: 100)].enumerated() {
+            panel.setFrameOrigin(origin)
+            let before = panel.frame
+            func mouse(_ type: NSEvent.EventType, dx: CGFloat = 0, dy: CGFloat = 0,
+                       modifiers: NSEvent.ModifierFlags = [], count: Int = 1) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: point.x + dx, y: point.y + dy), modifierFlags: modifiers,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: count, pressure: 1
+                ))
+            }
+            let down = try mouse(.leftMouseDown, modifiers: i == 0 ? .command : [])
+            let drag = try mouse(.leftMouseDragged, dx: 28, dy: 14)
+            let up = try mouse(.leftMouseUp, dx: 28, dy: 14)
+            var events = [try mouse(.leftMouseDragged, dx: 1), up]
+            func next(_ dequeue: Bool) -> NSEvent? {
+                guard !events.isEmpty else { return nil }
+                return dequeue ? events.removeFirst() : events.first
+            }
+            #expect(!panel.trackWindowDrag(from: down, next: next))
+            #expect(events.first === up)
+            events = [drag, up]
+            #expect(try !panel.trackWindowDrag(from: mouse(.leftMouseDown, modifiers: .shift), next: next))
+            #expect(try !panel.trackWindowDrag(from: mouse(.leftMouseDown, count: 2), next: next))
+            #expect(panel.trackWindowDrag(from: down, next: next))
+            #expect(events.isEmpty)
+            #expect(panel.frame == before.offsetBy(dx: 28, dy: 14))
+            #expect(saves == i + 1)
+            let position = try #require(QuickTranslationWindowPosition.load(from: defaults))
+            let collapsed = CGSize(width: 620, height: 56)
+            let next = position.origin(visibleFrame: visible, windowSize: collapsed)
+            #expect(next.x == panel.frame.minX && next.y + collapsed.height == panel.frame.maxY)
+        }
+    }
+
+    @Test func arrowKeysHighlightEachCompletedResultWithoutTakingOverEditing() async throws {
+        _ = NSApplication.shared
+        let model = QuickTranslationModel(retention: .threeMinutes, translate: { _, _, _, engine in
+            .init(text: "译文", source: .english, target: .chinese, engine: engine)
+        })
+        let panel = QuickTranslationPanel(size: NSSize(width: 620, height: 106))
+        let host = OverlayHostingView(rootView: QuickTranslationView(model: model, onClose: {}))
+        host.sizingOptions = []
+        panel.contentView = host
+        defer { panel.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func source(in view: NSView) -> NSTextView? {
+            if let editor = view as? NSTextView, editor.isEditable { return editor }
+            return view.subviews.lazy.compactMap { source(in: $0) }.first
+        }
+        let editor = try #require(source(in: host))
+        #expect(host.acceptsFirstMouse(for: nil) && editor.acceptsFirstMouse(for: nil))
+        try #require(panel.makeFirstResponder(editor))
+        panel.onSelectResult = model.selectResult
+        func arrow(_ code: Int, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: UInt16(code)
+            ))
+            return panel.handleShortcut(event)
+        }
+        #expect(try !arrow(kVK_UpArrow))
+        model.didPaste("Text")
+        try #require(await waitFor { model.result != nil })
+        host.layoutSubtreeIfNeeded()
+        #expect(try arrow(kVK_DownArrow))
+        #expect(try arrow(kVK_DownArrow))
+        #expect(try arrow(kVK_UpArrow))
+        #expect(try !arrow(kVK_UpArrow, .shift))
+        #expect(model.resultSelectionCount == 3)
+        #expect(panel.firstResponder === editor)
+        model.didPaste("First\nSecond")
+        try #require(await waitFor { model.result != nil })
+        host.layoutSubtreeIfNeeded()
+        editor.setSelectedRange(NSRange(location: 3, length: 0))
+        #expect(try !arrow(kVK_DownArrow))
+        #expect(try !arrow(kVK_UpArrow))
+        #expect(model.resultSelectionCount == 0)
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(try arrow(kVK_UpArrow))
+        model.didHide()
+        #expect(model.resultSelectionCount == 0)
+    }
+
+    @Test func panelShortcutsRemainAvailableWithoutToolbarButtons() throws {
+        _ = NSApplication.shared
+        let panel = QuickTranslationPanel(size: NSSize(width: 620, height: 140))
+        var commands: [String] = []
+        panel.onConfirm = { commands.append("confirm") }
+        panel.onCopy = { commands.append("copy") }
+        panel.onPasteWithoutEditor = { commands.append("paste"); return true }
+        panel.onDeleteImage = { commands.append("delete"); return true }
+        panel.onUndoClear = { commands.append("undo"); return true }
+        func key(_ code: Int, _ modifiers: NSEvent.ModifierFlags = [], repeating: Bool = false) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: repeating, keyCode: UInt16(code)
+            ))
+        }
+        panel.sendEvent(try key(kVK_Return))
+        panel.sendEvent(try key(kVK_Return, repeating: true))
+        #expect(try panel.performKeyEquivalent(with: key(kVK_ANSI_C, [.command, .shift])))
+        #expect(try panel.performKeyEquivalent(with: key(kVK_ANSI_V, .command)))
+        panel.sendEvent(try key(kVK_Delete))
+        #expect(try panel.performKeyEquivalent(with: key(kVK_ANSI_Z, .command)))
+        panel.sendEvent(try key(kVK_ANSI_KeypadEnter, .numericPad))
+        #expect(commands == ["confirm", "copy", "paste", "delete", "undo", "confirm"])
+        #expect(try !panel.handleShortcut(key(kVK_ANSI_C, .command)))
     }
 
     @Test func copiedFeedbackExpiresWithoutLosingTheResult() async throws {

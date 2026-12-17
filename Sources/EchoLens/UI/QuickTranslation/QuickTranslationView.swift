@@ -2,16 +2,15 @@ import AppKit
 import SwiftUI
 
 struct QuickTranslationView: View {
-    @State private var pasteRequest = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var inputHeight = QuickTranslationInput.minimumHeight
     @State private var resultHeight: CGFloat = 24
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let model: QuickTranslationModel
     let onClose: @MainActor () -> Void
     var onOpenSettings: (@MainActor () -> Void)? = nil
     var onHeightChange: @MainActor (CGFloat) -> Void = { _ in }
-    var onWindowMoved: @MainActor (NSWindow) -> Void = { _ in }
 
     private var showsOutput: Bool {
         model.result != nil || model.isImportingImage || model.isRecognizingImage || model.isTranslating || model.failure != nil
@@ -25,7 +24,8 @@ struct QuickTranslationView: View {
             if showsOutput {
                 output
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EchoPanelPalette.module, in: RoundedRectangle(cornerRadius: 11))
+                    .background(EchoPanelPalette.module, in: .rect(cornerRadius: 11))
+                    .overlay { resultBorder }
                     .padding(.horizontal, 8)
                     .padding(.bottom, 6)
             }
@@ -44,7 +44,15 @@ struct QuickTranslationView: View {
     private var inputRow: some View {
         let toolbarHeight = QuickTranslationInput.minimumHeight + 16
         return HStack(alignment: .top, spacing: 8) {
-            windowGrip(height: toolbarHeight)
+            Image(nsImage: EchoBubbleIcon.outlined)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(EchoPanelPalette.iconInk)
+                .frame(width: 32, height: 16)
+                .frame(width: 34, height: toolbarHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             if let image = model.image {
                 Image(image.previewCGImage, scale: 1, label: Text("剪贴板图片"))
@@ -54,40 +62,34 @@ struct QuickTranslationView: View {
                     .clipShape(.rect(cornerRadius: 7))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 4)
+                    .allowsHitTesting(false)
                     .accessibilityIdentifier("quick-translation-image")
+                    .accessibilityAction(named: "删除图片") { model.clear() }
+                    .accessibilityAction(named: "粘贴") { model.didPasteClipboard() }
             } else {
                 textInput
                     .padding(.vertical, 8)
+                    .accessibilityActions {
+                        if model.canUndoClear {
+                            Button("撤销清空") { _ = model.undoClear() }
+                        }
+                    }
             }
 
-            HStack(spacing: 3) {
+            HStack(spacing: 6) {
                 if model.needsManualTranslation {
                     Button("立即翻译", systemImage: "arrow.right", action: model.translate)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
-                        .help("立即翻译（回车）")
+                        .labelStyle(.iconOnly)
+                        .help("立即翻译")
                 }
-                if model.canUndoClear {
-                    Button("撤销清空", systemImage: "arrow.uturn.backward") { _ = model.undoClear() }
-                        .help("撤销清空（⌘Z）")
-                } else if !model.input.isEmpty || model.image != nil {
-                    Button("清空", systemImage: "xmark.circle.fill", action: model.clear)
-                        .help(model.image == nil ? "清空内容（⌘Z 撤销）" : "删除图片（Delete，⌘Z 撤销）")
-                }
-                Button("粘贴", systemImage: "doc.on.clipboard") {
-                    if model.image != nil { model.didPasteClipboard() }
-                    else { pasteRequest &+= 1 }
-                }
-                .help("粘贴并翻译（⌘V）")
 
                 QuickTranslationDirectionMenu(
                     source: model.source, target: model.target,
                     engine: model.configuredEngine, setDirection: model.setDirection
                 )
-                .padding(.leading, 3)
             }
-            .labelStyle(.iconOnly)
             .fixedSize()
-            .buttonStyle(QuickTranslationCommand())
             .frame(height: toolbarHeight)
         }
         .padding(.leading, 8)
@@ -95,24 +97,11 @@ struct QuickTranslationView: View {
         .padding(.vertical, 8)
     }
 
-    private func windowGrip(height: CGFloat) -> some View {
-        QuickTranslationMark()
-            .stroke(style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
-            .foregroundStyle(EchoPanelPalette.iconInk)
-            .frame(width: 16, height: 16)
-            .frame(width: 30, height: 30)
-            .background(EchoPanelPalette.controlFill, in: RoundedRectangle(cornerRadius: 8))
-            .frame(width: 34, height: height)
-            .overlay { QuickTranslationWindowGrip(onMove: onWindowMoved) }
-            .accessibilityHidden(true)
-    }
-
     private var textInput: some View {
         ZStack(alignment: .topLeading) {
             QuickTranslationInput(
                 text: model.input,
                 focusRequest: model.focusRequest,
-                pasteRequest: pasteRequest,
                 foreground: NSColor(EchoPanelPalette.consoleTitle),
                 caret: NSColor(EchoPanelPalette.liveDot),
                 onEdit: model.didEditFromKeyboard(_:isComposing:),
@@ -124,9 +113,9 @@ struct QuickTranslationView: View {
             .frame(height: model.input.isEmpty ? QuickTranslationInput.minimumHeight : inputHeight)
 
             if model.input.isEmpty {
-                Text("原文")
+                Text("输入或粘贴原文")
                     .font(.system(size: 17))
-                    .foregroundStyle(EchoPanelPalette.detailInk)
+                    .foregroundStyle(contrast == .increased ? EchoPanelPalette.detailInk : EchoPanelPalette.placeholderInk)
                     .padding(.top, 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -142,72 +131,54 @@ struct QuickTranslationView: View {
                 Button("停止", action: model.stop)
             }
         } else if let result = model.result {
-            VStack(alignment: .leading, spacing: 10) {
-                ScrollView {
-                    Text(result.text)
-                        .font(.system(size: 17, weight: .medium))
-                        .lineSpacing(4)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("quick-translation-result")
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resultHeight = $0 }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 6) {
+                    ScrollView {
+                        Text(result.text)
+                            .font(.system(size: 17, weight: .medium))
+                            .lineSpacing(4)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("quick-translation-result")
+                            .accessibilityAddTraits(model.resultSelectionCount > 0 ? .isSelected : [])
+                            .accessibilityHint(model.didCopy ? "已复制" : "")
+                            .accessibilityAction(named: "复制译文") { _ = model.copyResult() }
+                            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resultHeight = $0 }
+                    }
+                    .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, 22)))
+                    .padding(.top, 2)
+
+                    HStack(spacing: 0) {
+                        if result.isSavedPhrase {
+                            Button("重新翻译", systemImage: "arrow.clockwise", action: model.retranslate)
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(QuickTranslationCommand())
+                                .help("用\(model.configuredEngine.displayName)重新翻译（⌘回车）")
+                        }
+                        SavedPhraseButton(book: model.phrasebook, original: model.original, result: result,
+                                          onFailure: model.reportPhraseError)
+                    }
+                    .fixedSize()
                 }
-                .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, 22)))
 
                 TranslationReviewNote(original: model.original, translation: result.text).equatable()
-
-                HStack(spacing: 10) {
-                    if let feedback = model.clipboardFeedback {
-                        Text(feedback).foregroundStyle(EchoPanelPalette.warning)
-                    } else {
-                        Text("\(result.source.displayName) → \(result.target.displayName)")
-                            .lineLimit(1)
-                        Text(result.providerLabel)
-                            .foregroundStyle(EchoPanelPalette.detailInk)
-                            .lineLimit(1)
-                            .padding(.leading, 4)
-                            .overlay(alignment: .leading) {
-                                Rectangle().fill(EchoPanelPalette.hairline)
-                                    .frame(width: 1, height: 10).offset(x: -4)
-                            }
-                    }
-                    Spacer(minLength: 4)
-                    if result.isSavedPhrase {
-                        Button("重新翻译", systemImage: "arrow.clockwise", action: model.retranslate)
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(QuickTranslationCommand())
-                            .help("用\(model.configuredEngine.displayName)重新翻译（⌘回车）")
-                    }
-                    SavedPhraseButton(book: model.phrasebook, original: model.original, result: result,
-                                      onFailure: model.reportPhraseError)
-                    Button {
-                        model.copyResult()
-                    } label: {
-                        Label(model.didCopy ? "已复制" : "复制译文", systemImage: model.didCopy ? "checkmark" : "doc.on.doc")
-                            .frame(minWidth: 72)
-                            .contentTransition(reduceMotion ? .identity : .opacity)
-                            .animation(reduceMotion ? nil : PanelMotion.feedback, value: model.didCopy)
-                    }
-                    .keyboardShortcut("c", modifiers: [.command, .shift])
-                    .accessibilityLabel(model.didCopy ? "已复制译文" : "复制译文")
-                    .accessibilityHint("按回车复制译文并关闭窗口")
-                    .help("复制译文（⇧⌘C） · 回车复制并关闭")
+                if let feedback = model.clipboardFeedback {
+                    Text(feedback)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(EchoPanelPalette.warning)
+                        .padding(.top, 5)
                 }
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(EchoPanelPalette.detailInk)
-                .buttonStyle(QuickTranslationCommand(appearance: .prominent))
             }
             .padding(.leading, 42)
-            .padding(.trailing, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .padding(.trailing, 8)
+            .padding(.vertical, 9)
             .overlay(alignment: .topLeading) {
-                Image(systemName: "arrow.turn.down.right")
+                Image(systemName: model.didCopy ? "checkmark" : "arrow.turn.down.right")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.liveDot)
-                    .frame(width: 34, height: 22)
-                    .padding(.top, 12)
+                    .frame(width: 34, height: 26)
+                    .padding(.top, 9)
                     .accessibilityHidden(true)
             }
         } else if model.isRecognizingImage {
@@ -243,6 +214,22 @@ struct QuickTranslationView: View {
         }
     }
 
+    private var resultBorder: some View {
+        let selected = model.resultSelectionCount > 0 && !model.isImportingImage
+        let increased = contrast == .increased
+        return RoundedRectangle(cornerRadius: 11)
+            .strokeBorder(EchoPanelPalette.liveDot, lineWidth: increased ? 2 : 1.4)
+            .keyframeAnimator(initialValue: 0.0, trigger: model.resultSelectionCount) { border, pulse in
+                border.opacity(selected ? (increased ? 0.9 : 0.66) + pulse * (increased ? 0.1 : 0.34) : 0)
+            } keyframes: { _ in
+                MoveKeyframe(1)
+                LinearKeyframe(1, duration: 0.10)
+                CubicKeyframe(0, duration: reduceMotion ? 0.05 : 0.32)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private func status<Actions: View>(
         _ text: String,
         color: Color,
@@ -273,60 +260,11 @@ struct QuickTranslationDirectionMenu: View {
 
     @State private var languages = SpeechLanguage.tier1LiveLanguages
     @State private var targets = SpeechLanguage.tier1LiveLanguages
+    @State private var anchor = DirectionMenuAnchor()
 
     var body: some View {
         let label = compactDirectionLabel
-        return Menu {
-            Button("自动中英互译") { setDirection(.auto, .auto) }
-                .disabled(source == .auto && target == .auto)
-            Button("自动中日互译") { setDirection(.bilingual(.chineseJapanese), .auto) }
-                .disabled(source == .bilingual(.chineseJapanese) && target == .auto)
-            Button("英译中") { setDirection(.english, .chinese) }
-                .disabled(source == .english && target == .chinese)
-            Button("中译英") { setDirection(.chinese, .english) }
-                .disabled(source == .chinese && target == .english)
-            Button("日译中") { setDirection(.japanese, .chinese) }
-                .disabled(source == .japanese && target == .chinese)
-
-            Divider()
-
-            Menu("原语言") {
-                languageOption(
-                    target == .auto ? "自动识别（中⇄英）" : "自动识别",
-                    selected: source == .auto
-                ) {
-                    setDirection(.auto, target)
-                }
-                ForEach(Array(BilingualPair.commonPresets.dropFirst())) { pair in
-                    let selection = LanguageSelection.bilingual(pair)
-                    languageOption(pair.displayName, selected: source == selection) {
-                        setDirection(selection, .auto)
-                    }
-                }
-                Divider()
-                ForEach(languages) { language in
-                    let candidate = LanguageSelection(language: language)
-                    languageOption(language.menuDisplayName, selected: candidate == source) {
-                        let nextTarget = target.concrete.map { language.matchesTranslationLanguage($0) } == true
-                            ? LanguageSelection.auto
-                            : target
-                        setDirection(candidate, nextTarget)
-                    }
-                }
-            }
-
-            Menu("目标语言") {
-                languageOption("自动目标", selected: target == .auto) {
-                    setDirection(source, .auto)
-                }
-                ForEach(targets) { language in
-                    let candidate = LanguageSelection(language: language)
-                    languageOption(language.menuDisplayName, selected: candidate == target) {
-                        setDirection(source, candidate)
-                    }
-                }
-            }
-        } label: {
+        return Button(action: showMenu) {
             HStack(spacing: 6) {
                 Text(label).lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -334,12 +272,12 @@ struct QuickTranslationDirectionMenu: View {
                     .accessibilityHidden(true)
             }
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
+        .background(anchor)
         .buttonStyle(QuickTranslationCommand(appearance: .selected))
         .accessibilityLabel("翻译方向")
         .accessibilityValue(label)
-        .help("翻译方向 · " + label)
+        .accessibilityAction(.showMenu, showMenu)
+        .help("翻译方向")
         .task(id: [source.rawValue, engine.rawValue]) {
             let catalog = await LanguageCapabilities.catalog()
             guard !Task.isCancelled else { return }
@@ -350,6 +288,70 @@ struct QuickTranslationDirectionMenu: View {
             )
             guard !Task.isCancelled else { return }
             targets = options
+        }
+    }
+
+    private func showMenu() {
+        anchor.view.show(NSHostingMenu(rootView: directions))
+    }
+
+    static func menuFrame(button: CGRect, menuHeight: CGFloat, visible: CGRect) -> CGRect {
+        // Allow seven rows plus scrolling arrows, independently of the floating window's height.
+        let height = min(visible.height, max(196, menuHeight + 6))
+        let below = button.minY - 4 - height
+        let y = below >= visible.minY ? below : min(button.maxY + 4, visible.maxY - height)
+        return CGRect(x: visible.minX, y: y, width: visible.width, height: height)
+    }
+
+    @ViewBuilder private var directions: some View {
+        Button("自动中英互译") { setDirection(.auto, .auto) }
+            .disabled(source == .auto && target == .auto)
+        Button("自动中日互译") { setDirection(.bilingual(.chineseJapanese), .auto) }
+            .disabled(source == .bilingual(.chineseJapanese) && target == .auto)
+        Button("英译中") { setDirection(.english, .chinese) }
+            .disabled(source == .english && target == .chinese)
+        Button("中译英") { setDirection(.chinese, .english) }
+            .disabled(source == .chinese && target == .english)
+        Button("日译中") { setDirection(.japanese, .chinese) }
+            .disabled(source == .japanese && target == .chinese)
+
+        Divider()
+
+        Menu("原语言") {
+            languageOption(
+                target == .auto ? "自动识别（中⇄英）" : "自动识别",
+                selected: source == .auto
+            ) {
+                setDirection(.auto, target)
+            }
+            ForEach(Array(BilingualPair.commonPresets.dropFirst())) { pair in
+                let selection = LanguageSelection.bilingual(pair)
+                languageOption(pair.displayName, selected: source == selection) {
+                    setDirection(selection, .auto)
+                }
+            }
+            Divider()
+            ForEach(languages) { language in
+                let candidate = LanguageSelection(language: language)
+                languageOption(language.menuDisplayName, selected: candidate == source) {
+                    let nextTarget = target.concrete.map { language.matchesTranslationLanguage($0) } == true
+                        ? LanguageSelection.auto
+                        : target
+                    setDirection(candidate, nextTarget)
+                }
+            }
+        }
+
+        Menu("目标语言") {
+            languageOption("自动目标", selected: target == .auto) {
+                setDirection(source, .auto)
+            }
+            ForEach(targets) { language in
+                let candidate = LanguageSelection(language: language)
+                languageOption(language.menuDisplayName, selected: candidate == target) {
+                    setDirection(source, candidate)
+                }
+            }
         }
     }
 
@@ -373,13 +375,55 @@ struct QuickTranslationDirectionMenu: View {
     }
 }
 
-private struct QuickTranslationWindowGrip: NSViewRepresentable {
+private struct DirectionMenuAnchor: NSViewRepresentable {
+    let view = Anchor()
+
+    func makeNSView(context: Context) -> Anchor { view }
+    func updateNSView(_ view: Anchor, context: Context) {}
+
+    final class Anchor: NSView, NSMenuDelegate {
+        private var menuFrame = NSRect.zero
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func show(_ menu: NSMenu) {
+            guard let window = window as? TranslationPanel, let screen = window.screen else { return }
+            let button = window.convertToScreen(convert(bounds, to: nil))
+            let visible = screen.visibleFrame.insetBy(dx: 6, dy: 6)
+            menu.update()
+            let size = menu.size
+            menuFrame = QuickTranslationDirectionMenu.menuFrame(button: button, menuHeight: size.height, visible: visible)
+            menu.delegate = self
+            for item in menu.items { item.submenu?.delegate = self }
+            let point = NSPoint(x: max(visible.minX, button.maxX - size.width), y: menuFrame.maxY)
+            window.showDirectionMenu(menu, at: point)
+        }
+
+        func confinementRect(for menu: NSMenu, on screen: NSScreen?) -> NSRect { menuFrame }
+    }
+}
+
+struct QuickTranslationGrip: View {
+    let height: CGFloat
+
+    var body: some View {
+        QuickTranslationMark()
+            .stroke(style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
+            .foregroundStyle(EchoPanelPalette.iconInk)
+            .frame(width: 16, height: 16)
+            .frame(width: 30, height: 30)
+            .background(EchoPanelPalette.controlFill, in: RoundedRectangle(cornerRadius: 8))
+            .frame(width: 34, height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct QuickTranslationWindowGrip: NSViewRepresentable {
     let onMove: @MainActor (NSWindow) -> Void
 
     func makeNSView(context: Context) -> GripView {
-        let view = GripView()
-        view.toolTip = "拖动以移动 Echo快译窗口"
-        return view
+        GripView()
     }
 
     func updateNSView(_ view: GripView, context: Context) {
@@ -388,50 +432,29 @@ private struct QuickTranslationWindowGrip: NSViewRepresentable {
 
     final class GripView: NSView {
         var onMove: (@MainActor (NSWindow) -> Void)?
-        private var dragStart: (pointer: CGPoint, topLeft: CGPoint)?
+        private var drag: TranslationWindowDrag?
         private var didMove = false
 
         override var mouseDownCanMoveWindow: Bool { false }
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-        override func resetCursorRects() {
-            super.resetCursorRects()
-            addCursorRect(bounds, cursor: .openHand)
-        }
-
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
-            let frame = window.frame
-            dragStart = (window.convertPoint(toScreen: event.locationInWindow), CGPoint(x: frame.minX, y: frame.maxY))
+            drag = TranslationWindowDrag(window: window, event: event)
             didMove = false
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let window, let dragStart else { return }
-            let pointer = window.convertPoint(toScreen: event.locationInWindow)
-            var x = dragStart.topLeft.x + pointer.x - dragStart.pointer.x
-            var top = dragStart.topLeft.y + pointer.y - dragStart.pointer.y
-            let size = window.frame.size
-            let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? window.screen ?? NSScreen.main
-            if let visible = screen?.visibleFrame {
-                let maxX = max(visible.minX, visible.maxX - size.width)
-                let minTop = min(visible.maxY, visible.minY + size.height)
-                x = min(max(visible.minX, x), maxX)
-                top = min(max(minTop, top), visible.maxY)
-            }
-            let origin = CGPoint(x: x, y: top - size.height)
-            guard origin != window.frame.origin else { return }
-            window.setFrameOrigin(origin)
+            guard let window, let drag else { return }
+            drag.move(window, event: event)
             didMove = true
         }
 
         override func mouseUp(with event: NSEvent) {
-            defer {
-                dragStart = nil
-                didMove = false
-            }
+            drag = nil
             if let window, didMove { onMove?(window) }
+            didMove = false
         }
     }
 }

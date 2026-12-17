@@ -260,7 +260,6 @@ struct MenuBarView: View {
                     shortcut: quickShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    dismissMenuBarPopover()
                     QuickTranslationController.shared.show()
                 }
 
@@ -282,7 +281,6 @@ struct MenuBarView: View {
                     shortcut: documentShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    dismissMenuBarPopover()
                     showWorkspaceWindow(WindowID.documentTranslation, with: openWindow)
                 }
 
@@ -292,7 +290,6 @@ struct MenuBarView: View {
                     shortcut: historyShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    dismissMenuBarPopover()
                     showWorkspaceWindow(WindowID.history, with: openWindow)
                 }
             }
@@ -303,7 +300,6 @@ struct MenuBarView: View {
     private var footerSection: some View {
         HStack {
             Button {
-                dismissMenuBarPopover()
                 showWorkspaceWindow(WindowID.settings, with: openWindow)
             } label: {
                 HStack(spacing: 6) {
@@ -336,18 +332,8 @@ struct MenuBarView: View {
     }
 
     private func openShortcutSettings() {
-        dismissMenuBarPopover()
-        settingsSection = .general
+        settingsSection = .shortcuts
         showWorkspaceWindow(WindowID.settings, with: openWindow)
-    }
-
-    private func dismissMenuBarPopover() {
-        for window in NSApplication.shared.windows where window.isVisible
-            && !WindowID.isWorkspaceWindow(window)
-            && (window.className.localizedCaseInsensitiveContains("MenuBarExtra")
-                || window.className.localizedCaseInsensitiveContains("StatusBarPopup")) {
-            window.orderOut(nil)
-        }
     }
 }
 
@@ -391,10 +377,15 @@ private struct MenuBarToolButton: View {
 }
 
 @MainActor
-func showWorkspaceWindow(_ id: String, with openWindow: OpenWindowAction) {
-    if NSApp.activationPolicy() != .regular {
-        NSApp.setActivationPolicy(.regular)
+@discardableResult
+func dismissMenuBarPopover() -> Bool {
+    var dismissed = false
+    for window in NSApp.windows where window.isVisible
+        && !WindowID.isWorkspaceWindow(window)
+        && (window.className.localizedCaseInsensitiveContains("MenuBarExtra")
+            || window.className.localizedCaseInsensitiveContains("StatusBarPopup")) {
+        window.orderOut(nil)
+        dismissed = true
     }
-    openWindow(id: id)
-    NSApp.activate()
+    return dismissed
 }

@@ -852,7 +852,7 @@ private struct HistoryArchiveRail: View {
             }
             .buttonStyle(HistoryArchiveActionStyle())
 
-            Text(isExporting ? "正在导出…" : selectedCount == 0 ? "点按会话以选择" : "当前列表已选 \(selectedCount) 场会话")
+            Text(isExporting ? "正在导出…" : "已选 \(selectedCount) 场")
                 .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundStyle(HistoryPalette.muted)

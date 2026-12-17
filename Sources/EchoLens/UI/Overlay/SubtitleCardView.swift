@@ -20,8 +20,14 @@ struct SubtitleCardView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if isLayoutEditing {
-                layoutEditingBanner
+            if isLayoutEditing, let onFinishLayoutEditing {
+                Button("完成调整", action: onFinishLayoutEditing)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .padding(5)
+                    .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
+                    .environment(\.colorScheme, .dark)
+                    .help("完成布局调整（\(HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display)）")
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -96,25 +102,6 @@ struct SubtitleCardView: View {
             .onEnded { _ in
                 onDragEnded?()
             }
-    }
-
-    private var layoutEditingBanner: some View {
-        HStack(spacing: 8) {
-            Text("调整字幕位置与大小")
-                .font(.callout)
-                .foregroundStyle(.white)
-
-            if let onFinishLayoutEditing {
-                Button("完成", action: onFinishLayoutEditing)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("完成布局调整（\(HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display)）")
-            }
-        }
-        .padding(5)
-        .padding(.leading, 6)
-        .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
-        .environment(\.colorScheme, .dark)
     }
 }
 
