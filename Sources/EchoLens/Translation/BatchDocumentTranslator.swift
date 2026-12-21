@@ -708,11 +708,11 @@ struct BatchDocumentTranslator: Sendable {
         }
         if let translatorError = error as? TranslatorError {
             switch translatorError {
-            case .missingAPIKey, .languageNotInstalled:
+            case .missingAPIKey, .languageNotInstalled, .unsupportedLanguagePair:
                 return true
             case .http(let status, _):
                 return status == 401 || status == 402 || status == 403 || status == 404
-            case .badResponse:
+            case .badResponse, .temporarilyUnavailable:
                 return false
             }
         }
@@ -724,9 +724,9 @@ struct BatchDocumentTranslator: Sendable {
             switch translatorError {
             case .http(let status, _):
                 return status == 429 || status == 408 || (500...599).contains(status)
-            case .badResponse(let msg):
+            case .badResponse(let msg), .temporarilyUnavailable(let msg):
                 return msg.contains("超时") || msg.contains("连接") || msg.contains("429")
-            case .missingAPIKey, .languageNotInstalled:
+            case .missingAPIKey, .languageNotInstalled, .unsupportedLanguagePair:
                 return false
             }
         }

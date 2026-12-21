@@ -117,6 +117,96 @@ struct QuickTranslationModelTests {
         #expect(model.input == clipboardText)
     }
 
+    @Test func reopeningRetainedDraftRetriesAfterLanguagePackInstallation() async throws {
+        let suite = "EchoLens.QuickLanguagePack.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var installed = false
+        let model = QuickTranslationModel(state: AppState(defaults: defaults), retention: .threeMinutes,
+                                          translate: { _, _, _, _ in
+            guard installed else { throw TranslatorError.languageNotInstalled("English → 中文") }
+            return .init(text: "路标", source: .english, target: .chinese, engine: .apple)
+        })
+        model.didPaste("guidepost")
+        let failed = try await waitFor { model.configurationDestination == .languagePacks }
+        try #require(failed)
+        #expect(!model.canRetry)
+        #expect(model.failure?.contains("⌘") == true)
+
+        model.didHide()
+        installed = true
+        model.prepareToShow()
+        let finished = try await waitFor { !model.isTranslating }
+        try #require(finished)
+        #expect(model.result?.text == "路标")
+        #expect(model.failure == nil)
+        #expect(model.configurationDestination == nil)
+    }
+
+    @Test func languagePackGuidanceRespectsImmediateDraftClearing() async throws {
+        let model = QuickTranslationModel(retention: .clear, translate: { _, _, _, _ in
+            throw TranslatorError.languageNotInstalled("English → 中文")
+        })
+        model.didPaste("guidepost")
+        let failed = try await waitFor { model.failure != nil }
+        try #require(failed)
+        #expect(model.failure?.contains("重新输入") == true)
+        model.didHide()
+        model.prepareToShow()
+        #expect(!model.hasDraft)
+        #expect(!model.isTranslating)
+    }
+
+    @Test func emptyCloudResultOffersRetryButFilteredTextDoesNot() async throws {
+        for (reason, shouldRetry) in [("stop", true), ("content_filter", false)] {
+            let response = Data(#"{"choices":[{"message":{"content":""},"finish_reason":"\#(reason)"}]}"#.utf8)
+            let model = QuickTranslationModel(translate: { _, _, _, _ in
+                let text = try CloudTranslator.decodeChatResponse(from: response, options: .init(isWrittenText: true))
+                return .init(text: text, source: .english, target: .chinese, engine: .custom)
+            })
+            model.didPaste("guidepost")
+            let failed = try await waitFor { model.failure != nil }
+            try #require(failed)
+            #expect(model.canRetry == shouldRetry)
+        }
+    }
+
+    @Test func retryRequiresARecoverableFailureAndTheOriginalInput() async throws {
+        for (error, retry) in [
+            (TranslatorError.http(413, ""), false),
+            (.http(401, ""), false),
+            (.http(429, ""), true),
+            (.http(503, ""), true),
+            (.badResponse("无法解析模型响应"), false)
+        ] {
+            let model = QuickTranslationModel(translate: { _, _, _, _ in throw error })
+            model.didPaste("guidepost")
+            let failed = try await waitFor { model.failure != nil }
+            try #require(failed)
+            #expect(model.canRetry == retry)
+            model.clear()
+            #expect(!model.canRetry)
+            try #require(model.undoClear())
+            #expect(model.canRetry == retry)
+            model.input = "another word"
+            #expect(!model.canRetry)
+        }
+    }
+
+    @Test func unsupportedInputDoesNotOfferRetryInEitherPanel() async throws {
+        let text = String(repeating: "a", count: QuickTextTranslation.maximumCharacters + 1)
+        let quick = QuickTranslationModel()
+        quick.didPaste(text)
+        #expect(!quick.canRetry)
+
+        let region = AnchoredRegionTranslationModel()
+        region.sourceText = text
+        region.translateEditedTextNow()
+        let failed = try await waitFor { region.failure != nil }
+        try #require(failed)
+        #expect(!region.canRetry)
+    }
+
     @Test func keepsTheImagePreviewAndRoutesToSettingsWhenItsTranslationNeedsAKey() async throws {
         let image = try makeImage()
         let model = QuickTranslationModel(

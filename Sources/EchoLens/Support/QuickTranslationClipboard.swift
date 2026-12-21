@@ -210,7 +210,7 @@ enum QuickTranslationImageRecognition {
 
         var errorDescription: String? {
             switch self {
-            case .noText: "没有识别到图片中的文字。"
+            case .noText: "未识别到文字，请换张清晰的图片，或删除图片后输入原文。"
             case .failed: "图片文字识别失败，请重试。"
             }
         }

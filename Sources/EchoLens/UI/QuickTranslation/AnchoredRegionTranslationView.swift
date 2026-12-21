@@ -76,8 +76,14 @@ final class AnchoredRegionTranslationModel {
         set { completedResult = newValue }
     }
     private(set) var activeStreamMetadata: (source: SpeechLanguage, target: SpeechLanguage, engine: TranslationEngine)?
-    private(set) var failure: String?
-    private(set) var configurationDestination: QuickTextTranslation.ConfigurationDestination?
+    private var translationFailure: QuickTextTranslation.ProviderFailure?
+    var failure: String? {
+        guard let translationFailure else { return nil }
+        return translationFailure.destination == .languagePacks
+            ? translationFailure.message + "安装后请重新框选。"
+            : translationFailure.message
+    }
+    var configurationDestination: QuickTextTranslation.ConfigurationDestination? { translationFailure?.destination }
     private(set) var copiedRow: Row?
     private(set) var didCopySource = false
     private(set) var feedbackMessage: String?
@@ -112,7 +118,7 @@ final class AnchoredRegionTranslationModel {
         return nil
     }
 
-    var canFixInSettings: Bool { configurationDestination != nil }
+    var canRetry: Bool { translationFailure?.canRetry == true && !sourceText.isEmpty && !isComposing }
 
     func presentCaptureIssue(_ mode: Mode) {
         didDismiss()
@@ -189,7 +195,7 @@ final class AnchoredRegionTranslationModel {
                 self.isRecognizingOCR = false
                 self.isTranslating = false
                 self.activeWorkTask = nil
-                self.failure = error.localizedDescription
+                self.translationFailure = .init(message: "未能识别文字，请重新框选清晰的文字区域。")
             }
         }
     }
@@ -491,8 +497,7 @@ final class AnchoredRegionTranslationModel {
         streamingText = nil
         result = nil
         activeStreamMetadata = nil
-        failure = nil
-        configurationDestination = nil
+        translationFailure = nil
         copiedRow = nil
         didCopySource = false
         feedbackMessage = nil
@@ -538,13 +543,12 @@ final class AnchoredRegionTranslationModel {
             isTranslating = false
             streamingText = nil
             activeWorkTask = nil
-            let providerFailure = QuickTextTranslation.providerFailure(for: error)
             if (error as? QuickTextTranslation.ValidationError) == .inputTooLong {
-                failure = "选区文字超过 \(QuickTextTranslation.maximumCharacters) 字"
+                translationFailure = .init(message: "选区文字超过 \(QuickTextTranslation.maximumCharacters) 字，请缩小选区后重新框选。")
             } else {
-                failure = providerFailure?.errorDescription ?? error.localizedDescription
+                translationFailure = QuickTextTranslation.providerFailure(for: error)
+                    ?? .init(message: error.localizedDescription)
             }
-            configurationDestination = providerFailure?.destination
         }
     }
 }
@@ -578,7 +582,8 @@ struct AnchoredRegionTranslationView: View {
             editorHeight = model.isSourceDrawerExpanded ? min(sourceHeight, available - 44 - 44 - minimumImage - 20) : 0
             let free = available - (editorHeight > 0 ? editorHeight + 20 : 0)
             headerHeight = min(110, max(44, ceil((width - 174) * aspect) + 14), free - 44 - minimumImage)
-            let lines = model.displayTranslationText == nil && model.failure == nil ? 1 : model.estimatedRows
+            let lines = model.configurationDestination == .languagePacks ? 2 :
+                (model.displayTranslationText == nil && model.failure == nil ? 1 : model.estimatedRows)
             let estimate = CGFloat(max(1, min(5, lines)) * 26 + 17)
             let required = measuredText > 0 ? measuredText + 18 : estimate
             textHeight = min(max(44, required), 156, free - headerHeight - minimumImage)
@@ -874,10 +879,10 @@ struct AnchoredRegionTranslationView: View {
                     .buttonStyle(QuickTranslationCommand(appearance: .selected))
             } else {
                 Button("重新框选", action: onRecapture).buttonStyle(QuickTranslationCommand())
-                if model.canFixInSettings, let onOpenSettings {
-                    Button("打开设置", action: onOpenSettings)
+                if let destination = model.configurationDestination, let onOpenSettings {
+                    Button(destination == .languagePacks ? "语言设置" : "打开设置", action: onOpenSettings)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
-                } else if !model.sourceText.isEmpty {
+                } else if model.canRetry || (model.failure == nil && !model.sourceText.isEmpty) {
                     Button(model.failure == nil ? "翻译" : "重试", action: model.translateEditedTextNow)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 }

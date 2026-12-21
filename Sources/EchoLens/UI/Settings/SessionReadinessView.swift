@@ -18,7 +18,7 @@ struct SessionReadinessView: View {
     @State private var sampleTask: Task<Void, Never>?
     @State private var sampleResult: String?
     @State private var sampleError: String?
-    @State private var sampleErrorSection = SettingsSection.language
+    @State private var sampleErrorSection: SettingsSection?
     @State private var showsReport = false
 
     private var isDoubao: Bool { state.translationEngine == .doubao }
@@ -228,10 +228,12 @@ struct SessionReadinessView: View {
                         HStack(alignment: .top, spacing: 12) {
                             Text(sampleError).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
-                            Button(sampleErrorSection == .translation ? "接口设置" : "语言包") {
-                                showSettings(sampleErrorSection)
+                            if let sampleErrorSection {
+                                Button(sampleErrorSection == .translation ? "接口设置" : "语言设置") {
+                                    showSettings(sampleErrorSection)
+                                }
+                                .buttonStyle(EchoButtonStyle(.quiet))
                             }
-                            .buttonStyle(EchoButtonStyle(.quiet))
                         }
                     }
                 }
@@ -391,7 +393,9 @@ struct SessionReadinessView: View {
             } catch is CancellationError {
                 return
             } catch {
-                sampleErrorSection = engine.isCloud ? .translation : .language
+                sampleErrorSection = QuickTextTranslation.configurationDestination(for: error).map {
+                    $0 == .cloud ? .translation : .language
+                }
                 sampleError = error.localizedDescription
             }
         }

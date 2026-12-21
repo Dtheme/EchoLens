@@ -33,6 +33,7 @@ enum QuickTextTranslation {
     struct ProviderFailure: LocalizedError, Equatable {
         let message: String
         var destination: ConfigurationDestination? = nil
+        var canRetry = false
 
         var errorDescription: String? { message }
     }
@@ -47,7 +48,7 @@ enum QuickTextTranslation {
             case .inputTooLong: "文本过长。每次最多翻译 \(QuickTextTranslation.maximumCharacters) 个字符，请分段提交。"
             case .undetectedLanguage: "无法判断原文语言，请手动选择。"
             case .unsupportedLanguage: "原文不在当前互译语种内，请切换语种或手动选择原文语言。"
-            case .unavailableDetectedLanguage: "当前引擎不支持识别到的原文语言。"
+            case .unavailableDetectedLanguage: "当前引擎不支持识别到的语言，请手动选择原文语言或切换引擎。"
             case .sameLanguage: "原文与译文语言相同，请切换翻译方向。"
             case .emptyTranslation: "翻译服务未返回译文，请重试。"
             }
@@ -64,12 +65,17 @@ enum QuickTextTranslation {
 
     static func providerFailure(for error: any Error) -> ProviderFailure? {
         if let failure = error as? ProviderFailure { return failure }
+        if case ValidationError.emptyTranslation = error {
+            return ProviderFailure(message: error.localizedDescription, canRetry: true)
+        }
         guard let error = error as? TranslatorError else { return nil }
         switch error {
-        case .missingAPIKey(let engine):
-            return ProviderFailure(message: "\(engine) 缺少 API Key。", destination: .cloud)
-        case .languageNotInstalled(let pair):
-            return ProviderFailure(message: "请先下载 \(pair) 的离线语言包。", destination: .languagePacks)
+        case .missingAPIKey:
+            return ProviderFailure(message: error.localizedDescription, destination: .cloud)
+        case .languageNotInstalled:
+            return ProviderFailure(message: error.localizedDescription, destination: .languagePacks)
+        case .temporarilyUnavailable(let message):
+            return ProviderFailure(message: message, canRetry: true)
         case .http(let status, _):
             switch status {
             case 401, 403:
@@ -80,14 +86,16 @@ enum QuickTextTranslation {
                 return ProviderFailure(message: "请检查翻译接口地址和模型。", destination: .cloud)
             case 413:
                 return ProviderFailure(message: "内容超过服务限制，请分段翻译。")
+            case 408:
+                return ProviderFailure(message: "翻译请求超时，请重试。", canRetry: true)
             case 429:
-                return ProviderFailure(message: "翻译服务请求受限，请稍后重试。")
-            case 500...599:
-                return ProviderFailure(message: "翻译服务暂时不可用，请稍后重试。")
+                return ProviderFailure(message: "翻译请求过于频繁，请稍后重试。", canRetry: true)
+            case 500, 502, 503, 504:
+                return ProviderFailure(message: "翻译服务暂时不可用，请稍后重试。", canRetry: true)
             default:
-                return ProviderFailure(message: "翻译请求失败（HTTP \(status)）。")
+                return ProviderFailure(message: "翻译请求失败（HTTP \(status)），请检查接口设置或切换翻译引擎。")
             }
-        case .badResponse:
+        case .badResponse, .unsupportedLanguagePair:
             return nil
         }
     }
@@ -176,7 +184,7 @@ enum QuickTextTranslation {
             try validateCloudEndpoint(config.baseURL)
             guard let key = KeychainStore.apiKey(for: engine, baseURL: config.baseURL)?
                 .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-                throw ProviderFailure(message: "\(engine.displayName) 缺少 API Key。", destination: .cloud)
+                throw TranslatorError.missingAPIKey(engine.displayName)
             }
             translator = CloudTranslator(engine: engine, config: config, apiKey: key)
         }

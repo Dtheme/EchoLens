@@ -89,8 +89,7 @@ final class AppleTranslator: Translator {
                     return response.targetText
                 } catch TranslationError.notInstalled {
                     session = nil
-                    try Task.checkCancellation()
-                    throw TranslatorError.languageNotInstalled(pairLabel)
+                    try await reportUnavailableSession()
                 } catch TranslationError.nothingToTranslate {
                     try Task.checkCancellation()
                     return ""
@@ -102,7 +101,7 @@ final class AppleTranslator: Translator {
                         TranslationError.unsupportedTargetLanguage {
                     session = nil
                     try Task.checkCancellation()
-                    throw TranslatorError.badResponse("Apple 翻译不支持 \(pairLabel)")
+                    throw TranslatorError.unsupportedLanguagePair(pairLabel)
                 } catch let error as TranslatorError {
                     throw error
                 } catch {
@@ -110,10 +109,10 @@ final class AppleTranslator: Translator {
                     session = nil
                     let code = (error as NSError).code
                     EchoLog.translation.warning("Apple translation failed with error code \(code, privacy: .public)")
-                    throw TranslatorError.badResponse("Apple 翻译暂时不可用（错误 \(code)）")
+                    throw TranslatorError.temporarilyUnavailable("Apple 翻译暂时不可用，请稍后重试（错误 \(code)）。")
                 }
             }
-            throw TranslatorError.badResponse("Apple 翻译会话已结束，请重试")
+            throw TranslatorError.temporarilyUnavailable("Apple 翻译会话已结束，请重试。")
         }
 
         private func translateParagraphs(_ text: String, using session: TranslationSession) async throws -> String {
@@ -156,23 +155,22 @@ final class AppleTranslator: Translator {
                 target: to.translationLanguage
             )
             guard await candidate.isReady else {
-                let availability = await LanguageAvailability().status(
-                    from: from.translationLanguage,
-                    to: to.translationLanguage
-                )
-                try Task.checkCancellation()
-                if availability == .unsupported {
-                    throw TranslatorError.badResponse("Apple 翻译暂不支持 \(pairLabel)")
-                }
-                throw TranslatorError.languageNotInstalled(pairLabel)
+                try await reportUnavailableSession()
             }
             try Task.checkCancellation()
             session = candidate
             return candidate
         }
 
+        private func reportUnavailableSession() async throws -> Never {
+            try Task.checkCancellation()
+            let status = await AppleTranslator.status(from: from, to: to)
+            try Task.checkCancellation()
+            throw status.unavailableError(for: pairLabel)
+        }
+
         private var pairLabel: String {
-            "\(from.displayName)→\(to.displayName)"
+            "\(from.displayName) → \(to.displayName)"
         }
     }
 
@@ -217,7 +215,18 @@ final class AppleTranslator: Translator {
         return try await worker.translate(trimmed, isPreview: options.isPreview, preserveParagraphs: options.preserveParagraphs)
     }
 
-    enum PairStatus: Sendable { case installed, downloadable, unsupported }
+    enum PairStatus: Sendable {
+        case installed, downloadable, unsupported
+
+        func unavailableError(for pair: String) -> TranslatorError {
+            switch self {
+            case .installed:
+                .temporarilyUnavailable("\(pair) 语言包已安装，Apple 翻译还没准备好。请稍等片刻再重试。")
+            case .downloadable: .languageNotInstalled(pair)
+            case .unsupported: .unsupportedLanguagePair(pair)
+            }
+        }
+    }
 
     /// Availability of a language pair (`LanguageAvailability`).
     static func status(from: SpeechLanguage, to: SpeechLanguage) async -> PairStatus {
