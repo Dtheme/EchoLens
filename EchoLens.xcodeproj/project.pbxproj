@@ -159,11 +159,16 @@
 				};
 			};
 			buildConfigurationList = EC0D00000000000000000001 /* Build configuration list for PBXProject "EchoLens" */;
-			developmentRegion = zh_CN;
+			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				zh_CN,
+				"zh-Hans",
 				en,
+				ja,
+				ko,
+				fr,
+				de,
+				es,
 				Base,
 			);
 			mainGroup = EC0600000000000000000001;

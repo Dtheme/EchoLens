@@ -19,8 +19,8 @@ enum BatchSessionExporter {
 
         var errorDescription: String? {
             switch self {
-            case .nothingToExport: "所选会话没有可导出的内容。"
-            case .archiveFailed(let detail): "压缩包生成失败：\(detail)"
+            case .nothingToExport: L10n.tr("所选会话没有可导出的内容。")
+            case .archiveFailed(let detail): L10n.tr("压缩包生成失败：%@", detail)
             }
         }
     }
@@ -50,7 +50,7 @@ enum BatchSessionExporter {
         case .zip(let archive):
             let staging = fileManager.temporaryDirectory.appending(path: "EchoLensExport-\(UUID().uuidString)")
             let bundleName = archive.deletingPathExtension().lastPathComponent
-            let bundle = staging.appending(path: bundleName.isEmpty ? "EchoLens 会话记录" : bundleName)
+            let bundle = staging.appending(path: bundleName.isEmpty ? L10n.tr("EchoLens 会话记录") : bundleName)
             defer { try? fileManager.removeItem(at: staging) }
             try fileManager.createDirectory(at: bundle, withIntermediateDirectories: true)
             _ = try writeFiles(exportable, format: format, into: bundle, fileManager: fileManager)
@@ -69,9 +69,9 @@ enum BatchSessionExporter {
             let panel = NSSavePanel()
             panel.canCreateDirectories = true
             panel.allowedContentTypes = [.zip]
-            panel.nameFieldStringValue = "EchoLens_\(sessions.count)场会话_\(stamp).zip"
-            panel.title = "导出为压缩包"
-            panel.message = "\(sessions.count) 场会话将以\(format.title)打包"
+            panel.nameFieldStringValue = L10n.tr("EchoLens_%@场会话_%@.zip", "\(sessions.count)", stamp)
+            panel.title = L10n.tr("导出为压缩包")
+            panel.message = L10n.tr("%@ 场会话将以%@打包", "\(sessions.count)", format.title)
             guard panel.runModal() == .OK, let url = panel.url else { return nil }
             destination = .zip(url)
         } else {
@@ -80,9 +80,9 @@ enum BatchSessionExporter {
             panel.canChooseFiles = false
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
-            panel.prompt = "导出到此处"
-            panel.title = "导出到文件夹"
-            panel.message = "\(sessions.count) 场会话将分别保存为\(format.title)"
+            panel.prompt = L10n.tr("导出到此处")
+            panel.title = L10n.tr("导出到文件夹")
+            panel.message = L10n.tr("%@ 场会话将分别保存为%@", "\(sessions.count)", format.title)
             guard panel.runModal() == .OK, let folder = panel.url else { return nil }
             destination = .folder(folder)
         }
@@ -175,7 +175,7 @@ enum BatchSessionExporter {
         guard process.terminationStatus == 0 else {
             let detail = String(data: diagnostics, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            throw ExportError.archiveFailed(detail?.isEmpty == false ? detail! : "ditto 退出码 \(process.terminationStatus)")
+            throw ExportError.archiveFailed(detail?.isEmpty == false ? detail! : L10n.tr("ditto 退出码 %@", "\(process.terminationStatus)"))
         }
         if fileManager.fileExists(atPath: archive.path) {
             _ = try fileManager.replaceItemAt(archive, withItemAt: partial)

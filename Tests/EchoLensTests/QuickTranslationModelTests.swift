@@ -150,7 +150,7 @@ struct QuickTranslationModelTests {
         model.didPaste("guidepost")
         let failed = try await waitFor { model.failure != nil }
         try #require(failed)
-        #expect(model.failure?.contains("重新输入") == true)
+        #expect(model.failure?.contains(L10n.tr("安装后请重新输入或粘贴原文。")) == true)
         model.didHide()
         model.prepareToShow()
         #expect(!model.hasDraft)

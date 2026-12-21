@@ -11,8 +11,8 @@ enum AudioSource: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .microphone: return "麦克风"
-        case .system: return "系统音频"
+        case .microphone: return L10n.tr("麦克风")
+        case .system: return L10n.tr("系统音频")
         }
     }
 
@@ -78,17 +78,24 @@ struct SpeechLanguage: RawRepresentable, Hashable, Codable, Identifiable, Sendab
     }
 
     var displayName: String {
-        if self == .chinese { return "中文" }
-        if self == .english { return "English" }
-        return Locale.current.localizedString(forIdentifier: rawValue) ?? rawValue
+        switch self {
+        case .chinese: return L10n.tr("中文")
+        case .english: return L10n.tr("英语")
+        case .japanese: return L10n.tr("日语")
+        case .korean: return L10n.tr("韩语")
+        case .french: return L10n.tr("法语")
+        case .german: return L10n.tr("德语")
+        case .spanish: return L10n.tr("西班牙语")
+        default: return Locale.current.localizedString(forIdentifier: rawValue) ?? rawValue
+        }
     }
 
     var shortName: String {
-        if self == .chinese { return "中" }
+        if self == .chinese { return L10n.tr("中") }
         if self != .english, let region = locale.region?.identifier, rawValue.hasSuffix("-\(region)") {
             return "\(languageCode.uppercased())-\(region)"
         }
-        if isChinese { return translationLanguage.maximalIdentifier.contains("Hant") ? "繁" : "中" }
+        if isChinese { return translationLanguage.maximalIdentifier.contains("Hant") ? L10n.tr("繁") : L10n.tr("中") }
         return languageCode.uppercased()
     }
 
@@ -101,30 +108,23 @@ struct SpeechLanguage: RawRepresentable, Hashable, Codable, Identifiable, Sendab
 
     /// Single-character / ultra-short badge symbol used in compact bilingual capsules (e.g. "中⇄日", "英⇄韩").
     var compactSymbol: String {
-        if isChinese { return translationLanguage.maximalIdentifier.contains("Hant") ? "繁" : "中" }
+        if isChinese { return translationLanguage.maximalIdentifier.contains("Hant") ? L10n.tr("繁") : L10n.tr("中") }
         switch languageCode {
-        case "en": return "英"
-        case "ja": return "日"
-        case "ko": return "韩"
-        case "fr": return "法"
-        case "de": return "德"
-        case "es": return "西"
+        case "en": return L10n.tr("英")
+        case "ja": return L10n.tr("日")
+        case "ko": return L10n.tr("韩")
+        case "fr": return L10n.tr("法")
+        case "de": return L10n.tr("德")
+        case "es": return L10n.tr("西")
         default: return shortName
         }
     }
 
-    /// Polished native + Chinese display label for language picker menus.
     var menuDisplayName: String {
-        if self == .chinese { return "中文" }
-        if self == .english { return "English" }
-        switch languageCode {
-        case "ja": return "日本語 (日语)"
-        case "ko": return "한국어 (韩语)"
-        case "fr": return "Français (法语)"
-        case "de": return "Deutsch (德语)"
-        case "es": return "Español (西语)"
-        default: return displayName
-        }
+        guard Self.tier1LiveLanguages.contains(self),
+              let native = locale.localizedString(forLanguageCode: languageCode),
+              native.localizedCaseInsensitiveCompare(displayName) != .orderedSame else { return displayName }
+        return "\(native) (\(displayName))"
     }
 
     var englishName: String {
@@ -182,12 +182,11 @@ struct BilingualPair: Hashable, Codable, Identifiable, Sendable {
     }
 
     var displayName: String {
-        if isDefaultChineseEnglish { return "自动 (中⇄英)" }
-        return "自动 (\(primary.compactSymbol)⇄\(secondary.compactSymbol))"
+        return L10n.tr("自动 (%@⇄%@)", primary.compactSymbol, secondary.compactSymbol)
     }
 
     var shortName: String {
-        if isDefaultChineseEnglish { return "自动" }
+        if isDefaultChineseEnglish { return L10n.tr("自动") }
         return "\(primary.compactSymbol)⇄\(secondary.compactSymbol)"
     }
 
@@ -324,11 +323,11 @@ struct LanguageSelection: RawRepresentable, Hashable, Codable, Identifiable, Sen
     }
     var displayName: String {
         if let concrete { return concrete.displayName }
-        return bilingualPair?.displayName ?? "自动 (中⇄英)"
+        return bilingualPair?.displayName ?? BilingualPair.chineseEnglish.displayName
     }
     var shortName: String {
         if let concrete { return concrete.shortName }
-        return bilingualPair?.shortName ?? "自动"
+        return bilingualPair?.shortName ?? L10n.tr("自动")
     }
     func counterpart(for recognized: SpeechLanguage) -> SpeechLanguage {
         if let pair = bilingualPair { return pair.counterpart(of: recognized) }
@@ -349,10 +348,10 @@ enum SubtitleTheme: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .darkGlass: return "深色玻璃"
-        case .lightGlass: return "浅色玻璃"
-        case .highContrast: return "高对比纯黑"
-        case .cinematic: return "电影纯字幕"
+        case .darkGlass: return L10n.tr("深色玻璃")
+        case .lightGlass: return L10n.tr("浅色玻璃")
+        case .highContrast: return L10n.tr("高对比纯黑")
+        case .cinematic: return L10n.tr("电影纯字幕")
         }
     }
 }
@@ -365,9 +364,9 @@ enum SubtitleFontStyle: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .rounded: return "圆体"
-        case .standard: return "系统字体"
-        case .serif: return "衬线"
+        case .rounded: return L10n.tr("圆体")
+        case .standard: return L10n.tr("系统字体")
+        case .serif: return L10n.tr("衬线")
         }
     }
 }
@@ -380,8 +379,8 @@ enum SubtitleAlignment: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .leading: return "左对齐"
-        case .center: return "居中"
+        case .leading: return L10n.tr("左对齐")
+        case .center: return L10n.tr("居中")
         }
     }
 }
@@ -394,8 +393,8 @@ enum SubtitleTextOrder: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .originalAbove: return "原文在上"
-        case .translationAbove: return "译文在上"
+        case .originalAbove: return L10n.tr("原文在上")
+        case .translationAbove: return L10n.tr("译文在上")
         }
     }
 }
@@ -408,14 +407,14 @@ enum SpeakerColorPreset: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .blue: return "宝石蓝"
-        case .cyan: return "青蓝"
-        case .indigo: return "靛蓝"
-        case .purple: return "紫罗兰"
-        case .amber: return "琥珀金"
-        case .emerald: return "翡翠绿"
-        case .coral: return "珊瑚橙"
-        case .pink: return "绯红粉"
+        case .blue: return L10n.tr("宝石蓝")
+        case .cyan: return L10n.tr("青蓝")
+        case .indigo: return L10n.tr("靛蓝")
+        case .purple: return L10n.tr("紫罗兰")
+        case .amber: return L10n.tr("琥珀金")
+        case .emerald: return L10n.tr("翡翠绿")
+        case .coral: return L10n.tr("珊瑚橙")
+        case .pink: return L10n.tr("绯红粉")
         }
     }
 }
@@ -426,9 +425,9 @@ enum RouteMode: String, CaseIterable, Codable, Identifiable, Sendable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .auto: return "自动"
-        case .headphones: return "耳机"
-        case .speakers: return "外放"
+        case .auto: return L10n.tr("自动")
+        case .headphones: return L10n.tr("耳机")
+        case .speakers: return L10n.tr("外放")
         }
     }
 }
@@ -444,7 +443,7 @@ enum OutputRoute: Equatable, Sendable {
     var deviceName: String {
         switch self {
         case .headphones(let n), .speakers(let n): return n
-        case .unknown: return "未知设备"
+        case .unknown: return L10n.tr("未知设备")
         }
     }
 }
@@ -452,7 +451,7 @@ enum OutputRoute: Equatable, Sendable {
 /// Route actually used for processing decisions (after applying RouteMode).
 enum EffectiveRoute: String, Sendable {
     case headphones, speakers
-    var displayName: String { self == .headphones ? "耳机" : "外放" }
+    var displayName: String { self == .headphones ? L10n.tr("耳机") : L10n.tr("外放") }
     var symbolName: String { self == .headphones ? "headphones" : "hifispeaker.fill" }
 }
 
@@ -462,9 +461,9 @@ enum DisplayMode: String, CaseIterable, Codable, Identifiable, Sendable {
     var id: String { rawValue }
     var displayName: String {
         switch self {
-        case .subtitleBar: return "字幕条"
-        case .danmaku: return "弹幕"
-        case .off: return "关闭"
+        case .subtitleBar: return L10n.tr("字幕条")
+        case .danmaku: return L10n.tr("弹幕")
+        case .off: return L10n.tr("已关闭")
         }
     }
     var symbolName: String {
@@ -483,8 +482,8 @@ enum TranslationEngineChoice: CaseIterable, Hashable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .apple: return "Apple 本地翻译"
-        case .customAI: return "自定义AI翻译"
+        case .apple: return L10n.tr("Apple 本地翻译")
+        case .customAI: return L10n.tr("自定义AI翻译")
         }
     }
 }
@@ -499,7 +498,7 @@ enum TranslationEngine: String, CaseIterable, Codable, Identifiable, Sendable {
         case .openAI: return "OpenAI"
         case .deepseek: return "DeepSeek"
         case .kimi: return "Kimi"
-        case .doubao: return "豆包同传"
+        case .doubao: return L10n.tr("豆包同传")
         case .custom: return TranslationEngineChoice.customAI.displayName
         }
     }
@@ -541,16 +540,16 @@ struct CaptionSpeaker: Codable, Hashable, Sendable {
 
     var name: String {
         if (1...Self.letters.count).contains(ordinal) {
-            return "发言者\(Self.letters[ordinal - 1])"
+            return L10n.tr("发言者%@", "\(Self.letters[ordinal - 1])")
         }
-        return "发言者\(ordinal)"
+        return L10n.tr("发言者%@", "\(ordinal)")
     }
 }
 
 /// A recognized utterance and its translation.
 struct Caption: Identifiable, Equatable, Codable, Sendable {
-    static let overlapSupplementLabel = "重叠补译"
-    static let recognitionIncompleteLabel = "转写未确认"
+    static let overlapSupplementLabel = L10n.tr("重叠补译")
+    static let recognitionIncompleteLabel = L10n.tr("转写未确认")
 
     let id: UUID
     let source: AudioSource

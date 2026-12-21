@@ -12,12 +12,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: return "通用"
-        case .shortcuts: return "快捷键"
-        case .audio: return "音频"
-        case .language: return "语言"
-        case .translation: return "翻译"
-        case .appearance: return "外观"
+        case .general: return L10n.tr("通用")
+        case .shortcuts: return L10n.tr("快捷键")
+        case .audio: return L10n.tr("音频")
+        case .language: return L10n.tr("语言")
+        case .translation: return L10n.tr("翻译")
+        case .appearance: return L10n.tr("外观")
         }
     }
 
@@ -164,7 +164,7 @@ struct SettingsDisclosureStyle: DisclosureGroupStyle {
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             }
             .buttonStyle(PanelControlButtonStyle(cornerRadius: 7))
-            .accessibilityValue(Text(configuration.isExpanded ? "已展开" : "已收起"))
+            .accessibilityValue(Text(configuration.isExpanded ? L10n.tr("已展开") : L10n.tr("已收起")))
 
             if configuration.isExpanded {
                 VStack(alignment: .leading, spacing: 10) {
@@ -184,10 +184,10 @@ extension View {
 }
 
 struct SettingsGroup<Content: View>: View {
-    let title: LocalizedStringKey?
+    let title: String?
     let content: Content
 
-    init(_ title: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
     }

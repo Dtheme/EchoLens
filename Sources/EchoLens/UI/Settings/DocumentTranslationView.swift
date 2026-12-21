@@ -74,9 +74,9 @@ struct DocumentTranslationView: View {
         var errorDescription: String? {
             switch self {
             case .emptyDocument:
-                return "未提取到可翻译的文本。"
+                return L10n.tr("未提取到可翻译的文本。")
             case .noAvailableFilename:
-                return "同名文件过多，请选择其他保存位置。"
+                return L10n.tr("同名文件过多，请选择其他保存位置。")
             }
         }
     }
@@ -197,50 +197,50 @@ struct DocumentTranslationView: View {
             ToolbarItemGroup(placement: .navigation) {
                 if !documents.isEmpty {
                     Button { showsQueue.toggle() } label: {
-                        Label("文件列表", systemImage: "sidebar.left")
+                        Label(L10n.tr("文件列表"), systemImage: "sidebar.left")
                     }
                     .keyboardShortcut("s", modifiers: [.command, .control])
-                    .help("显示或隐藏文件列表 (⌃⌘S)")
+                    .help(L10n.tr("显示或隐藏文件列表 (⌃⌘S)"))
                 }
-                Button(action: chooseFiles) { Label("添加文件…", systemImage: "plus") }
+                Button(action: chooseFiles) { Label(L10n.tr("添加文件…"), systemImage: "plus") }
                     .keyboardShortcut("o", modifiers: .command)
-                    .help("添加文件 (⌘O)")
+                    .help(L10n.tr("添加文件 (⌘O)"))
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
                 if let url = selectedDocument?.url, url.isFileURL {
                     Button { revealInFinder(url) } label: {
-                        Label("在访达中显示原文件", systemImage: "finder")
+                        Label(L10n.tr("在访达中显示原文件"), systemImage: "finder")
                             .labelStyle(.iconOnly)
                     }
-                    .help("在访达中显示「\(url.lastPathComponent)」")
+                    .help(L10n.tr("在访达中显示「%@」", url.lastPathComponent))
                 }
                 engineMenu.disabled(!canChangeFiles)
                 directionMenu.disabled(!canChangeFiles)
                 if !documents.isEmpty {
                     if let operation {
-                        Button("停止") {
-                            statusMessage = "正在停止…"
+                        Button(L10n.tr("停止")) {
+                            statusMessage = L10n.tr("正在停止…")
                             operation.cancel()
                         }
                         .keyboardShortcut(".", modifiers: .command)
                     } else {
                         if selectedDocument?.canExport == true {
                             Button { confirmsRetranslation = true } label: {
-                                Label("重新翻译当前文件", systemImage: "arrow.clockwise")
+                                Label(L10n.tr("重新翻译当前文件"), systemImage: "arrow.clockwise")
                             }
-                            .help("用所选引擎和语言重新翻译当前文件")
+                            .help(L10n.tr("用所选引擎和语言重新翻译当前文件"))
                         }
                         if !finishedDocuments.isEmpty {
                             Button {
                                 exportAll = selectedDocument?.canExport != true
                                 showsExport = true
                             } label: {
-                                Label("导出", systemImage: "square.and.arrow.up")
+                                Label(L10n.tr("导出"), systemImage: "square.and.arrow.up")
                                     .labelStyle(.titleAndIcon)
                             }
                             .keyboardShortcut("s", modifiers: .command)
-                            .help("选择导出范围与排版 (⌘S)")
+                            .help(L10n.tr("选择导出范围与排版 (⌘S)"))
                             .popover(isPresented: $showsExport, arrowEdge: .bottom) { exportOptions }
                         }
                         if !pendingIndices.isEmpty {
@@ -248,35 +248,35 @@ struct DocumentTranslationView: View {
                                 .buttonStyle(EchoButtonStyle(.prominent))
                                 .keyboardShortcut(.return, modifiers: .command)
                                 .disabled(edit != nil)
-                                .help(engineChoice == .apple ? "在本机翻译 (⌘↩)" : "将待译文本发送至所选云端引擎 (⌘↩)")
+                                .help(engineChoice == .apple ? L10n.tr("在本机翻译 (⌘↩)") : L10n.tr("将待译文本发送至所选云端引擎 (⌘↩)"))
                         }
                     }
                 }
             }
         }
-        .confirmationDialog("翻译设置已更改", isPresented: $confirmsBatchRestart) {
-            Button("按新设置翻译") { translateFiles(indices: pendingIndices, restart: true) }
+        .confirmationDialog(L10n.tr("翻译设置已更改"), isPresented: $confirmsBatchRestart) {
+            Button(L10n.tr("按新设置翻译")) { translateFiles(indices: pendingIndices, restart: true) }
         } message: {
-            Text("未完成的文件将从头翻译。目标语言不变时保留手工修改。已完成的文件不受影响。")
+            Text(L10n.tr("未完成的文件将从头翻译。目标语言不变时保留手工修改。已完成的文件不受影响。"))
         }
-        .confirmationDialog("重新翻译当前文件？", isPresented: $confirmsRetranslation) {
-            Button("重新翻译") {
+        .confirmationDialog(L10n.tr("重新翻译当前文件？"), isPresented: $confirmsRetranslation) {
+            Button(L10n.tr("重新翻译")) {
                 if let selectedIndex { translateFiles(indices: [selectedIndex], restart: true) }
             }
         } message: {
-            Text("将替换当前文件的机器译文。目标语言不变时保留手工修改，切换目标语言会清除修改。")
+            Text(L10n.tr("将替换当前文件的机器译文。目标语言不变时保留手工修改，切换目标语言会清除修改。"))
         }
-        .confirmationDialog("移除文件？", isPresented: Binding(
+        .confirmationDialog(L10n.tr("移除文件？"), isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
         ), presenting: pendingRemoval) { url in
-            Button("移除", role: .destructive) { removeDocument(url) }
+            Button(L10n.tr("移除"), role: .destructive) { removeDocument(url) }
         } message: { url in
-            Text("「\(url.lastPathComponent)」尚未导出的译文和修改将丢失。原文件会保留。")
+            Text(L10n.tr("「%@」尚未导出的译文和修改将丢失。原文件会保留。", url.lastPathComponent))
         }
-        .confirmationDialog("清空文件列表？", isPresented: $confirmsClear) {
-            Button("清空列表", role: .destructive, action: clearQueue)
+        .confirmationDialog(L10n.tr("清空文件列表？"), isPresented: $confirmsClear) {
+            Button(L10n.tr("清空列表"), role: .destructive, action: clearQueue)
         } message: {
-            Text("尚未导出的译文和修改将丢失。原文件会保留。")
+            Text(L10n.tr("尚未导出的译文和修改将丢失。原文件会保留。"))
         }
         .onAppear {
             startPendingParses()
@@ -296,11 +296,11 @@ struct DocumentTranslationView: View {
         .onChange(of: hasPendingEdits, initial: true) {
             state.hasUnexportedDocumentEdits = hasPendingEdits
         }
-        .dismissalConfirmationDialog("关闭文档翻译？", shouldPresent: hasPendingEdits) {
-            Button("放弃修改并关闭", role: .destructive) { edit = nil }
-            Button("返回校订", role: .cancel) {}
+        .dismissalConfirmationDialog(L10n.tr("关闭文档翻译？"), shouldPresent: hasPendingEdits) {
+            Button(L10n.tr("放弃修改并关闭"), role: .destructive) { edit = nil }
+            Button(L10n.tr("返回校订"), role: .cancel) {}
         } message: {
-            Text("尚未导出的校订将丢失。")
+            Text(L10n.tr("尚未导出的校订将丢失。"))
         }
         .onDisappear {
             state.hasUnexportedDocumentEdits = false
@@ -312,11 +312,11 @@ struct DocumentTranslationView: View {
     }
 
     private var translationButtonTitle: String {
-        if pendingIndices.count > 1 { return "翻译 \(pendingIndices.count) 个文件" }
-        guard let i = pendingIndices.first else { return "开始翻译" }
-        if documents.count > 1 && selectedFile != documents[i].url { return "翻译 1 个待译文件" }
-        if documents[i].canExport { return "继续翻译" }
-        return documents[i].translationFailure == nil ? "开始翻译" : "重试翻译"
+        if pendingIndices.count > 1 { return L10n.tr("翻译 %@ 个文件", "\(pendingIndices.count)") }
+        guard let i = pendingIndices.first else { return L10n.tr("开始翻译") }
+        if documents.count > 1 && selectedFile != documents[i].url { return L10n.tr("翻译 1 个待译文件") }
+        if documents[i].canExport { return L10n.tr("继续翻译") }
+        return documents[i].translationFailure == nil ? L10n.tr("开始翻译") : L10n.tr("重试翻译")
     }
 
     private func notice(_ message: String) -> some View {
@@ -325,11 +325,11 @@ struct DocumentTranslationView: View {
             Text(message).lineLimit(2).help(message)
             Spacer(minLength: 4)
             if needsSettingsShortcut && operation == nil {
-                Button("打开设置…") { showWorkspaceWindow(WindowID.settings, with: openWindow) }
+                Button(L10n.tr("打开设置…")) { showWorkspaceWindow(WindowID.settings, with: openWindow) }
             }
             if operation == nil {
                 Button { statusMessage = nil } label: {
-                    Label("关闭提示", systemImage: "xmark").labelStyle(.iconOnly)
+                    Label(L10n.tr("关闭提示"), systemImage: "xmark").labelStyle(.iconOnly)
                 }.buttonStyle(.plain)
             }
         }
@@ -342,52 +342,52 @@ struct DocumentTranslationView: View {
     // MARK: - Toolbar Menus
 
     private var engineMenu: some View {
-        let cloudName = resolvedCloudEngine == .custom ? "自定义 AI" : resolvedCloudEngine.displayName
-        let currentTitle = engineChoice == .apple ? "Apple 本地" : cloudName
+        let cloudName = resolvedCloudEngine == .custom ? L10n.tr("自定义 AI") : resolvedCloudEngine.displayName
+        let currentTitle = engineChoice == .apple ? L10n.tr("Apple 本地") : cloudName
         return Menu {
-            Picker("翻译引擎", selection: $engineChoice) {
-                Text("Apple 本地").tag(TranslationEngineChoice.apple)
+            Picker(L10n.tr("翻译引擎"), selection: $engineChoice) {
+                Text(L10n.tr("Apple 本地")).tag(TranslationEngineChoice.apple)
                 Text(cloudName).tag(TranslationEngineChoice.customAI)
             }
             .pickerStyle(.inline)
         } label: {
             Text(currentTitle)
         }
-        .help("翻译引擎")
+        .help(L10n.tr("翻译引擎"))
     }
 
     private var directionMenu: some View {
-        let sourceTitle = source == .auto ? "自动" : (source.concrete?.compactSymbol ?? source.shortName)
-        let targetTitle = target == .auto ? "自动" : (target.concrete?.compactSymbol ?? target.shortName)
-        let summary = (source == .auto && target == .auto) ? "自动互译" : "\(sourceTitle) → \(targetTitle)"
+        let sourceTitle = source == .auto ? L10n.tr("自动") : (source.concrete?.compactSymbol ?? source.shortName)
+        let targetTitle = target == .auto ? L10n.tr("自动") : (target.concrete?.compactSymbol ?? target.shortName)
+        let summary = (source == .auto && target == .auto) ? L10n.tr("自动互译") : "\(sourceTitle) → \(targetTitle)"
 
         return Menu {
-            Button("自动中英互译") {
+            Button(L10n.tr("自动中英互译")) {
                 source = .auto
                 target = .auto
             }
-            Button("英 → 中") {
+            Button(L10n.tr("英 → 中")) {
                 source = .english
                 target = .chinese
             }
-            Button("中 → 英") {
+            Button(L10n.tr("中 → 英")) {
                 source = .chinese
                 target = .english
             }
-            Button("日 → 中") {
+            Button(L10n.tr("日 → 中")) {
                 source = .japanese
                 target = .chinese
             }
-            Button("韩 → 中") {
+            Button(L10n.tr("韩 → 中")) {
                 source = .korean
                 target = .chinese
             }
 
             Divider()
 
-            Menu("原语言") {
-                Picker("原语言", selection: $source) {
-                    Text("自动识别").tag(LanguageSelection.auto)
+            Menu(L10n.tr("原语言")) {
+                Picker(L10n.tr("原语言"), selection: $source) {
+                    Text(L10n.tr("自动识别")).tag(LanguageSelection.auto)
                     Divider()
                     ForEach(availableLanguages) { lang in
                         Text(lang.menuDisplayName).tag(LanguageSelection(language: lang))
@@ -396,9 +396,9 @@ struct DocumentTranslationView: View {
                 .pickerStyle(.inline)
             }
 
-            Menu("译文语言") {
-                Picker("译文语言", selection: $target) {
-                    Text("自动目标").tag(LanguageSelection.auto)
+            Menu(L10n.tr("译文语言")) {
+                Picker(L10n.tr("译文语言"), selection: $target) {
+                    Text(L10n.tr("自动目标")).tag(LanguageSelection.auto)
                     Divider()
                     ForEach(availableLanguages) { lang in
                         Text(lang.menuDisplayName).tag(LanguageSelection(language: lang))
@@ -409,7 +409,7 @@ struct DocumentTranslationView: View {
         } label: {
             Text(summary)
         }
-        .help("翻译语言方向")
+        .help(L10n.tr("翻译语言方向"))
     }
 
     @ViewBuilder
@@ -418,17 +418,17 @@ struct DocumentTranslationView: View {
         let exportingQueue = exportAll || selectedDocument?.canExport != true
         let scope = exportingQueue ? ready : ready.filter { $0.url == selectedFile }
         VStack(alignment: .leading, spacing: 15) {
-            Text("导出译文").font(.headline)
+            Text(L10n.tr("导出译文")).font(.headline)
             if ready.count > 1 && selectedDocument?.canExport == true {
-                Picker("范围", selection: $exportAll) {
-                    Text("当前文件").tag(false)
-                    Text("全部可导出文件 (\(ready.count))").tag(true)
+                Picker(L10n.tr("范围"), selection: $exportAll) {
+                    Text(L10n.tr("当前文件")).tag(false)
+                    Text(L10n.tr("全部可导出文件 (%@)", "\(ready.count)")).tag(true)
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
             if scope.count == 1, let file = scope.first {
                 Text(file.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                Picker("文件格式", selection: Binding(
+                Picker(L10n.tr("文件格式"), selection: Binding(
                     get: { file.exportFormat },
                     set: { format in
                         if let i = documents.firstIndex(where: { $0.url == file.url }) {
@@ -442,21 +442,21 @@ struct DocumentTranslationView: View {
                     }
                 }.disabled(file.format.supportedExportFormats.count == 1)
             } else if selectedDocument?.canExport != true {
-                Text("全部可导出文件 (\(scope.count))").foregroundStyle(.secondary)
+                Text(L10n.tr("全部可导出文件 (%@)", "\(scope.count)")).foregroundStyle(.secondary)
             }
-            Picker("排版", selection: $outputLayout) {
+            Picker(L10n.tr("排版"), selection: $outputLayout) {
                 ForEach(DocumentOutputLayout.allCases) { layout in
                     Text(layout.displayName).tag(layout)
                 }
             }.pickerStyle(.segmented)
             if scope.contains(where: { $0.exportFormat == .pdf }) {
-                Text("PDF 将按段落重新排版。").font(.callout).foregroundStyle(.secondary)
+                Text(L10n.tr("PDF 将按段落重新排版。")).font(.callout).foregroundStyle(.secondary)
             }
             if scope.contains(where: { !$0.isTranslated }) {
-                Label("部分段落尚未翻译，将保留原文。", systemImage: "exclamationmark.triangle")
+                Label(L10n.tr("部分段落尚未翻译，将保留原文。"), systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(EchoPanelPalette.warning)
             }
-            Button(scope.count > 1 ? "选择导出文件夹…" : "选择保存位置…") {
+            Button(scope.count > 1 ? L10n.tr("选择导出文件夹…") : L10n.tr("选择保存位置…")) {
                 showsExport = false
                 if exportingQueue { saveAllFinished() }
                 else if let doc = scope.first { saveSingleDocument(doc) }
@@ -470,12 +470,12 @@ struct DocumentTranslationView: View {
     private var sidebarQueue: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("文件").font(.headline)
+                Text(L10n.tr("文件")).font(.headline)
                 Text("\(documents.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button { confirmsClear = true } label: {
-                    Label("清空列表", systemImage: "trash").labelStyle(.iconOnly)
-                }.buttonStyle(.plain).disabled(!canChangeFiles).help("清空列表")
+                    Label(L10n.tr("清空列表"), systemImage: "trash").labelStyle(.iconOnly)
+                }.buttonStyle(.plain).disabled(!canChangeFiles).help(L10n.tr("清空列表"))
             }
             .padding(.horizontal, 16)
             .frame(height: 52)
@@ -493,10 +493,10 @@ struct DocumentTranslationView: View {
                     )
                     .tag(doc.id)
                     .contextMenu {
-                        Button("在访达中显示") { revealInFinder(doc.url) }
+                        Button(L10n.tr("在访达中显示")) { revealInFinder(doc.url) }
                         if canChangeFiles {
                             Divider()
-                            Button("移除", role: .destructive) { requestRemoval(doc) }
+                            Button(L10n.tr("移除"), role: .destructive) { requestRemoval(doc) }
                         }
                     }
                 }
@@ -509,9 +509,9 @@ struct DocumentTranslationView: View {
             if documents.count > 1 {
                 Divider()
                 HStack {
-                    Text("已完成 \(documents.filter(\.isTranslated).count) / \(documents.count)")
+                    Text(L10n.tr("已完成 %@ / %@", "\(documents.filter(\.isTranslated).count)", "\(documents.count)"))
                     Spacer()
-                    Button(action: chooseFiles) { Label("添加", systemImage: "plus") }
+                    Button(action: chooseFiles) { Label(L10n.tr("添加"), systemImage: "plus") }
                 }
                 .font(.callout).foregroundStyle(.secondary)
                 .padding(.horizontal, 14).frame(height: 42)
@@ -528,7 +528,7 @@ struct DocumentTranslationView: View {
     @ViewBuilder
     private func stageBody(for doc: QueuedDocument) -> some View {
         if doc.isParsing {
-            ProgressView(parseTasks[doc.url] == nil ? "等待解析…" : "正在解析 \(doc.url.lastPathComponent)…")
+            ProgressView(parseTasks[doc.url] == nil ? L10n.tr("等待解析…") : L10n.tr("正在解析 %@…", doc.url.lastPathComponent))
                 .controlSize(.small)
         } else if let ast = doc.ast, !ast.segments.isEmpty {
             DocumentReader(
@@ -555,10 +555,10 @@ struct DocumentTranslationView: View {
             ContentUnavailableView {
                 Label(doc.url.lastPathComponent, systemImage: "doc.badge.ellipsis")
             } description: {
-                Text(doc.parseFailure ?? "未检测到可翻译的文本")
+                Text(doc.parseFailure ?? L10n.tr("未检测到可翻译的文本"))
             } actions: {
-                Button("重新读取") { retryParse(for: doc.url) }.disabled(!canChangeFiles)
-                Button("移除") { removeDocument(doc.url) }.disabled(!canChangeFiles)
+                Button(L10n.tr("重新读取")) { retryParse(for: doc.url) }.disabled(!canChangeFiles)
+                Button(L10n.tr("移除")) { removeDocument(doc.url) }.disabled(!canChangeFiles)
             }
         }
     }
@@ -570,7 +570,7 @@ struct DocumentTranslationView: View {
         panel.allowedContentTypes = TranslationDocumentFormat.allowedOpenContentTypes
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.prompt = "添加"
+        panel.prompt = L10n.tr("添加")
         guard panel.runModal() == .OK else { return }
         appendFiles(panel.urls)
     }
@@ -609,10 +609,10 @@ struct DocumentTranslationView: View {
             documents.append(QueuedDocument(url: url, format: format, exportFormat: format.defaultExportFormat))
         }
         var notices: [String] = []
-        if unsupported > 0 { notices.append("\(unsupported) 个文件格式不支持") }
-        if duplicates > 0 { notices.append("已跳过 \(duplicates) 个重复文件") }
-        if overflow > 0 { notices.append("队列上限为 30 个文件，另有 \(overflow) 个未添加") }
-        return notices.isEmpty ? nil : notices.joined(separator: "，")
+        if unsupported > 0 { notices.append(L10n.tr("%@ 个文件格式不支持", "\(unsupported)")) }
+        if duplicates > 0 { notices.append(L10n.tr("已跳过 %@ 个重复文件", "\(duplicates)")) }
+        if overflow > 0 { notices.append(L10n.tr("队列上限为 30 个文件，另有 %@ 个未添加", "\(overflow)")) }
+        return notices.isEmpty ? nil : notices.joined(separator: L10n.tr("，"))
     }
 
     private func retryParse(for url: URL) {
@@ -730,7 +730,7 @@ struct DocumentTranslationView: View {
             }
             guard let key = KeychainStore.apiKey(for: engine, baseURL: config.baseURL)?
                 .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-                statusMessage = "\(engine.displayName) 未配置密钥"
+                statusMessage = L10n.tr("%@ 未配置密钥", engine.displayName)
                 needsSettingsShortcut = true
                 return
             }
@@ -763,7 +763,7 @@ struct DocumentTranslationView: View {
                 guard !Task.isCancelled else { break }
 
                 guard var initialAST = documents[index].ast else {
-                    documents[index].translationFailure = documents[index].parseFailure ?? "无法读取文件"
+                    documents[index].translationFailure = documents[index].parseFailure ?? L10n.tr("无法读取文件")
                     continue
                 }
                 guard !initialAST.segments.isEmpty else {
@@ -772,7 +772,7 @@ struct DocumentTranslationView: View {
                 }
 
                 if documents.count > 1 {
-                    statusMessage = "正在翻译 \(offset + 1) / \(indices.count) · \(fileURL.lastPathComponent)"
+                    statusMessage = L10n.tr("正在翻译 %@ / %@ · %@", "\(offset + 1)", "\(indices.count)", fileURL.lastPathComponent)
                 }
 
                 // Keep the last exportable version intact if a retranslation fails.
@@ -838,9 +838,9 @@ struct DocumentTranslationView: View {
 
             let failedCount = indices.count { documents[$0].translationFailure != nil || documents[$0].parseFailure != nil }
             if Task.isCancelled {
-                statusMessage = "已停止"
+                statusMessage = L10n.tr("已停止")
             } else if failedCount > 0 {
-                statusMessage = "\(failedCount) 个文件未完成"
+                statusMessage = L10n.tr("%@ 个文件未完成", "\(failedCount)")
             } else {
                 statusMessage = nil
             }
@@ -859,14 +859,14 @@ struct DocumentTranslationView: View {
         guard let ast = doc.ast, doc.canExport else { return }
         let targetFormat = doc.exportFormat
         let ext = targetFormat.preferredFileExtension(originalExtension: ast.originalFileExtension)
-        let suffix = outputLayout.isBilingual ? "-双语" : "-译文"
+        let suffix = outputLayout.isBilingual ? L10n.tr("-双语") : L10n.tr("-译文")
         let baseName = doc.url.deletingPathExtension().lastPathComponent + suffix
 
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
         panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? targetFormat.contentType]
         panel.nameFieldStringValue = "\(baseName).\(ext)"
-        panel.prompt = "导出"
+        panel.prompt = L10n.tr("导出")
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
         startExport([doc], to: destination, inFolder: false)
@@ -884,7 +884,7 @@ struct DocumentTranslationView: View {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "导出"
+        panel.prompt = L10n.tr("导出")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
 
         startExport(ready, to: folder, inFolder: true)
@@ -903,21 +903,21 @@ struct DocumentTranslationView: View {
                 operation = nil
             }
             for (index, doc) in ready.enumerated() {
-                statusMessage = "正在导出 \(index + 1) / \(ready.count)"
+                statusMessage = L10n.tr("正在导出 %@ / %@", "\(index + 1)", "\(ready.count)")
                 do {
                     try await Self.exportDocument(doc, layout: layout, to: destination, inFolder: inFolder)
                     if let i = documents.firstIndex(where: { $0.url == doc.url }) {
                         documents[i].hasUnexportedEdits = false
                     }
                 } catch is CancellationError {
-                    statusMessage = "已停止，已导出 \(index) 个文件"
+                    statusMessage = L10n.tr("已停止，已导出 %@ 个文件", "\(index)")
                     return
                 } catch {
-                    statusMessage = "导出失败：\(doc.url.lastPathComponent) · \(error.localizedDescription)"
+                    statusMessage = L10n.tr("导出失败：%@ · %@", doc.url.lastPathComponent, error.localizedDescription)
                     return
                 }
             }
-            statusMessage = "已导出 \(ready.count) 个文件"
+            statusMessage = L10n.tr("已导出 %@ 个文件", "\(ready.count)")
         }
     }
 
@@ -948,7 +948,7 @@ struct DocumentTranslationView: View {
         defer { try? manager.removeItem(at: staged) }
         try data.write(to: staged, options: .atomic)
 
-        let stem = originalURL.deletingPathExtension().lastPathComponent + (layout.isBilingual ? "-双语" : "-译文")
+        let stem = originalURL.deletingPathExtension().lastPathComponent + (layout.isBilingual ? L10n.tr("-双语") : L10n.tr("-译文"))
         for number in 1...1_000 {
             try Task.checkCancellation()
             let disambiguator = number == 1 ? "" : "-\(number)"
@@ -1019,13 +1019,13 @@ private struct SidebarFileRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("移除")
-                .accessibilityLabel("移除 \(document.url.lastPathComponent)")
+                .help(L10n.tr("移除"))
+                .accessibilityLabel(L10n.tr("移除 %@", document.url.lastPathComponent))
             } else if isActive && document.completedSegments > 0 {
                 ProgressView(value: document.progressFraction)
                     .progressViewStyle(.circular)
                     .controlSize(.small)
-                    .accessibilityLabel("翻译进度")
+                    .accessibilityLabel(L10n.tr("翻译进度"))
             } else if !isQueued && (document.isParsing || isActive) {
                 ProgressView()
                     .controlSize(.small)
@@ -1055,21 +1055,21 @@ private struct SidebarFileRow: View {
             return err
         }
         if document.isParsing {
-            return isQueued ? "等待解析…" : "解析中…"
+            return isQueued ? L10n.tr("等待解析…") : L10n.tr("解析中…")
         }
         let total = document.totalSegments
         if isActive {
             let progress = "\(document.completedSegments) / \(total)"
             guard let seconds = document.estimatedRemainingSeconds, seconds >= 1 else { return progress }
-            let time = seconds >= 60 ? "\(Int(ceil(seconds / 60))) 分钟" : "\(Int(ceil(seconds))) 秒"
-            return "\(progress) · 约剩 \(time)"
+            let time = seconds >= 60 ? L10n.tr("%@ 分钟", "\(Int(ceil(seconds / 60)))") : L10n.tr("%@ 秒", "\(Int(ceil(seconds)))")
+            return L10n.tr("%@ · 约剩 %@", progress, time)
         }
         if document.canExport && !document.isTranslated {
-            return "已译 \(document.completedSegments) / \(total)"
+            return L10n.tr("已译 %@ / %@", "\(document.completedSegments)", "\(total)")
         }
         if let pages = document.ast?.pageCount {
-            return "\(pages) 页"
+            return L10n.tr("%@ 页", "\(pages)")
         }
-        return "\(total) \(document.format.isSubtitle ? "条" : "段")"
+        return document.format.isSubtitle ? L10n.tr("%@ 条字幕", "\(total)") : L10n.tr("%@ 段", "\(total)")
     }
 }

@@ -21,13 +21,13 @@ struct SubtitleCardView: View {
     var body: some View {
         VStack(spacing: 4) {
             if isLayoutEditing, let onFinishLayoutEditing {
-                Button("完成调整", action: onFinishLayoutEditing)
+                Button(L10n.tr("完成调整"), action: onFinishLayoutEditing)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .padding(5)
                     .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 8))
                     .environment(\.colorScheme, .dark)
-                    .help("完成布局调整（\(HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display)）")
+                    .help(L10n.tr("完成布局调整（%@）", HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -110,6 +110,12 @@ private struct SubtitleCaptionRow: View {
     let style: SubtitleStyle
     let isStreaming: Bool
 
+    private static let speakerWidth: CGFloat = {
+        let font = NSFont.systemFont(ofSize: 11)
+        let width = AudioSource.allCases.map { ($0.displayName as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return min(108, max(64, ceil(width) + 12))
+    }()
+
     private var speaker: some View {
         SubtitleSpeakerLabel(
             speaker: caption.isOverlapSupplement ? Caption.overlapSupplementLabel : caption.displaySpeakerName,
@@ -124,7 +130,7 @@ private struct SubtitleCaptionRow: View {
             readingSurface { fullRow }
             readingSurface {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    speaker.frame(width: 60, alignment: .leading)
+                    speaker.frame(width: Self.speakerWidth, alignment: .leading)
                     SubtitleCaptionText(caption: caption, style: style, fontSize: min(style.fontSize, 24), lineLimit: 2)
                 }
             }
@@ -134,7 +140,7 @@ private struct SubtitleCaptionRow: View {
         .frame(maxWidth: style.theme == .cinematic ? 860 : .infinity, alignment: style.frameAlignment)
         .frame(maxWidth: .infinity, alignment: style.frameAlignment)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(isStreaming ? "翻译中" : caption.isFinal ? "" : "识别中")
+        .accessibilityValue(isStreaming ? L10n.tr("翻译中") : caption.isFinal ? "" : L10n.tr("识别中"))
     }
 
     private var fullRow: some View {
@@ -147,7 +153,7 @@ private struct SubtitleCaptionRow: View {
                 }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    speaker.frame(width: 64, alignment: .leading)
+                    speaker.frame(width: Self.speakerWidth, alignment: .leading)
                     text
                 }
             }
@@ -202,7 +208,7 @@ private struct ResizeHandleView: View {
     @State private var isHovered = false
 
     var body: some View {
-        let hint = heightOnly ? "拖动调整字幕条高度" : "拖动调整字幕条宽度和高度"
+        let hint = heightOnly ? L10n.tr("拖动调整字幕条高度") : L10n.tr("拖动调整字幕条宽度和高度")
         Image(systemName: heightOnly ? "arrow.up.and.down" : "arrow.up.left.and.arrow.down.right")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.white)

@@ -91,7 +91,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: status,
                 operation: "AudioObjectGetPropertyData(\(fourCCString(selector) ?? String(selector)))",
-                message: "读取 Core Audio 属性失败"
+                message: L10n.tr("读取 Core Audio 属性失败")
             )
         }
         return value
@@ -110,7 +110,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: sizeStatus,
                 operation: "AudioObjectGetPropertyDataSize(\(fourCCString(selector) ?? String(selector)))",
-                message: "读取 Core Audio 属性大小失败"
+                message: L10n.tr("读取 Core Audio 属性大小失败")
             )
         }
         let stride = MemoryLayout<T>.stride
@@ -130,7 +130,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: dataStatus,
                 operation: "AudioObjectGetPropertyData(\(fourCCString(selector) ?? String(selector)))",
-                message: "读取 Core Audio 数组属性失败"
+                message: L10n.tr("读取 Core Audio 数组属性失败")
             )
         }
         let actualCount = Int(actualSize) / stride
@@ -154,7 +154,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: status,
                 operation: "AudioObjectGetPropertyData(\(fourCCString(selector) ?? String(selector)))",
-                message: "读取 Core Audio 字符串属性失败"
+                message: L10n.tr("读取 Core Audio 字符串属性失败")
             )
         }
         return cfString as String
@@ -176,7 +176,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: status,
                 operation: "AudioObjectGetPropertyData(\(fourCCString(selector) ?? String(selector)))",
-                message: "读取 Core Audio 字典属性失败"
+                message: L10n.tr("读取 Core Audio 字典属性失败")
             )
         }
         return (cfDict as NSDictionary) as? [String: Any] ?? [:]
@@ -225,7 +225,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: status,
                 operation: "kAudioHardwarePropertyTranslateUIDToDevice",
-                message: "无法解析音频设备 UID"
+                message: L10n.tr("无法解析音频设备 UID")
             )
         }
         return deviceID
@@ -251,7 +251,7 @@ enum CoreAudioUtil {
             throw makeError(
                 status: status,
                 operation: "kAudioHardwarePropertyTranslatePIDToProcessObject",
-                message: "无法获取当前进程的 Core Audio 对象"
+                message: L10n.tr("无法获取当前进程的 Core Audio 对象")
             )
         }
         return processObjectID
@@ -262,7 +262,7 @@ enum CoreAudioUtil {
     }
 
     static func deviceName(_ deviceID: AudioObjectID) -> String {
-        (try? getCFStringProperty(deviceID, selector: kAudioObjectPropertyName)) ?? "未知设备"
+        (try? getCFStringProperty(deviceID, selector: kAudioObjectPropertyName)) ?? L10n.tr("未知设备")
     }
 
     static func deviceTransportType(_ deviceID: AudioObjectID) -> UInt32 {
@@ -687,21 +687,21 @@ enum CoreAudioUtil {
                 return "Zoom"
             }
             if bid == "com.tencent.meeting" || bid.hasPrefix("com.tencent.meeting.") {
-                return "腾讯会议"
+                return L10n.tr("腾讯会议")
             }
             if bid == "com.tencent.xinWeChat" || bid.hasPrefix("com.tencent.xinWeChat.") {
-                return "微信"
+                return L10n.tr("微信")
             }
             if bid == "com.electron.lark" || bid.hasPrefix("com.electron.lark.")
                 || bid == "com.bytedance.lark" || bid.hasPrefix("com.bytedance.lark.")
             {
-                return "飞书"
+                return L10n.tr("飞书")
             }
             if bid == "com.spotify.client" || bid.hasPrefix("com.spotify.client.") {
                 return "Spotify"
             }
             if bid == "com.apple.Music" {
-                return "音乐"
+                return L10n.tr("音乐")
             }
         }
 

@@ -75,7 +75,7 @@ enum KeychainStore {
         let status: OSStatus
 
         var errorDescription: String? {
-            "无法更新钥匙串中的 API Key（错误 \(status)）"
+            L10n.tr("无法更新钥匙串中的 API Key（错误 %@）", String(status))
         }
     }
 

@@ -355,7 +355,7 @@ struct BatchDocumentTranslator: Sendable {
         // Production ASTs use array offsets. Imported/custom segment lists may use sparse IDs.
         if !segments.enumerated().allSatisfy({ $0.offset == $0.element.id }),
            Set(segments.lazy.map(\.id)).count != segments.count {
-            throw TranslatorError.badResponse("文档段落编号重复，请重新导入文件")
+            throw TranslatorError.badResponse(L10n.tr("文档段落编号重复，请重新导入文件"))
         }
 
         // Apple Local Engine Fast Path: sequential per-segment execution reusing cached TranslationSession
@@ -695,7 +695,7 @@ struct BatchDocumentTranslator: Sendable {
             }
         }
 
-        throw lastError ?? TranslatorError.badResponse("批量翻译请求失败")
+        throw lastError ?? TranslatorError.badResponse(L10n.tr("批量翻译请求失败"))
     }
 
     static func isFatalConfigurationError(_ error: any Error) -> Bool {
@@ -712,7 +712,7 @@ struct BatchDocumentTranslator: Sendable {
                 return true
             case .http(let status, _):
                 return status == 401 || status == 402 || status == 403 || status == 404
-            case .badResponse, .temporarilyUnavailable:
+            case .badResponse, .temporarilyUnavailable, .networkFailure:
                 return false
             }
         }
@@ -724,6 +724,8 @@ struct BatchDocumentTranslator: Sendable {
             switch translatorError {
             case .http(let status, _):
                 return status == 429 || status == 408 || (500...599).contains(status)
+            case .networkFailure:
+                return true
             case .badResponse(let msg), .temporarilyUnavailable(let msg):
                 return msg.contains("超时") || msg.contains("连接") || msg.contains("429")
             case .missingAPIKey, .languageNotInstalled, .unsupportedLanguagePair:
@@ -831,7 +833,7 @@ struct BatchDocumentTranslator: Sendable {
                       ns.substring(with: tags[0].range(at: 2)).lowercased() == "seg",
                       tags[0].range(at: 1).length == 0,
                       ns.substring(with: tags[1].range).lowercased() == "</seg>" else {
-                    throw TranslatorError.badResponse("第 \(segment.ordinal) 段返回了额外的内容，请重试")
+                    throw TranslatorError.badResponse(L10n.tr("第 %@ 段返回了额外的内容，请重试", String(segment.ordinal)))
                 }
                 let start = NSMaxRange(tags[0].range)
                 cleaned = ns.substring(with: NSRange(location: start, length: tags[1].range.location - start))
@@ -842,12 +844,12 @@ struct BatchDocumentTranslator: Sendable {
         if cleaned.isEmpty {
             // Apple may report nothingToTranslate for punctuation-only captions.
             guard source.rangeOfCharacter(from: .letters) == nil else {
-                throw TranslatorError.badResponse("第 \(segment.ordinal) 段未返回译文，请重试")
+                throw TranslatorError.badResponse(L10n.tr("第 %@ 段未返回译文，请重试", String(segment.ordinal)))
             }
             return source
         }
         if structuredFallback, segment.kind == .subtitleCue, !preservesSubtitleTags(cleaned, source: source) {
-            throw TranslatorError.badResponse("第 \(segment.ordinal) 条字幕的格式标记不完整，请重试")
+            throw TranslatorError.badResponse(L10n.tr("第 %@ 条字幕的格式标记不完整，请重试", String(segment.ordinal)))
         }
         return cleaned
     }
@@ -1005,7 +1007,7 @@ private actor ProgressCoordinator {
             try Task.checkCancellation()
             if previouslyCompleted > 0, let existing = seg.engineTranslatedText { return existing }
             guard let value = resultsBySegmentID[seg.id] else {
-                throw TranslatorError.badResponse("第 \(seg.ordinal) 段缺少译文，请重试")
+                throw TranslatorError.badResponse(L10n.tr("第 %@ 段缺少译文，请重试", String(seg.ordinal)))
             }
             return value
         }

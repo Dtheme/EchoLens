@@ -84,7 +84,7 @@ final class CloudTranslator: Translator {
                 throw Self.mapRequestError(error, timeout: timeout)
             }
         }
-        throw TranslatorError.badResponse("翻译请求失败")
+        throw TranslatorError.badResponse(L10n.tr("翻译请求失败"))
     }
 
     func translateStream(_ text: String, from: SpeechLanguage, to: SpeechLanguage,
@@ -157,7 +157,7 @@ final class CloudTranslator: Translator {
             }
         }
 
-        throw TranslatorError.badResponse("翻译请求失败")
+        throw TranslatorError.badResponse(L10n.tr("翻译请求失败"))
     }
 
     static func canRetryAsJSON(_ error: Error, options: TranslationOptions, emittedPartial: Bool, attempt: Int) -> Bool {
@@ -187,7 +187,7 @@ final class CloudTranslator: Translator {
             return cleaned
         }
         guard http.expectedContentLength <= Int64(Self.maxStreamBytes) else {
-            throw TranslatorError.badResponse("流式响应过大")
+            throw TranslatorError.badResponse(L10n.tr("流式响应过大"))
         }
         return try await Self.decodeSSEBytes(
             bytes,
@@ -215,7 +215,7 @@ final class CloudTranslator: Translator {
 
             private mutating func takeLine() throws -> String {
                 guard var line = String(validating: lineBuffer, as: UTF8.self) else {
-                    throw TranslatorError.badResponse("流式响应包含无效 UTF-8 字符")
+                    throw TranslatorError.badResponse(L10n.tr("流式响应包含无效 UTF-8 字符"))
                 }
                 lineBuffer.removeAll(keepingCapacity: true)
                 if firstLine, line.first == "\u{FEFF}" { line.removeFirst() }
@@ -228,7 +228,7 @@ final class CloudTranslator: Translator {
                 while let byte = try await iterator.next() {
                     bytesRead += 1
                     guard bytesRead <= maxBytes else {
-                        throw TranslatorError.badResponse("流式响应过大")
+                        throw TranslatorError.badResponse(L10n.tr("流式响应过大"))
                     }
                     if skipLeadingLF {
                         skipLeadingLF = false
@@ -301,10 +301,10 @@ final class CloudTranslator: Translator {
             do {
                 chunk = try decoder.decode(ChatCompletionChunk.self, from: Data(payload.utf8))
             } catch {
-                throw TranslatorError.badResponse("无法解析流式响应")
+                throw TranslatorError.badResponse(L10n.tr("无法解析流式响应"))
             }
             guard chunk.error == nil else {
-                throw TranslatorError.badResponse("翻译服务返回流式错误")
+                throw TranslatorError.badResponse(L10n.tr("翻译服务返回流式错误"))
             }
             guard let choices = chunk.choices, let first = choices.first else { continue }
             // Some compatible providers count from one. Once a candidate starts,
@@ -335,7 +335,7 @@ final class CloudTranslator: Translator {
 
         try Task.checkCancellation()
         guard didFinish else {
-            throw TranslatorError.temporarilyUnavailable("翻译中断，请重试。")
+            throw TranslatorError.temporarilyUnavailable(L10n.tr("翻译中断，请重试。"))
         }
         let cleaned = try output.finish(speaker: speaker, isWrittenText: isWrittenText)
         if cleaned != lastEmittedPartial {
@@ -350,7 +350,7 @@ final class CloudTranslator: Translator {
         try Task.checkCancellation()
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else {
-            throw TranslatorError.missingAPIKey("当前服务")
+            throw TranslatorError.missingAPIKey(L10n.tr("当前服务"))
         }
 
         let url = try endpointURL(baseURL: baseURL, path: "models")
@@ -371,7 +371,7 @@ final class CloudTranslator: Translator {
         do {
             decoded = try JSONDecoder().decode(ModelsResponse.self, from: data)
         } catch {
-            throw TranslatorError.badResponse("无法解析模型列表")
+            throw TranslatorError.badResponse(L10n.tr("无法解析模型列表"))
         }
         try Task.checkCancellation()
         return Array(Set(decoded.data.map(\.id))).sorted()
@@ -399,7 +399,7 @@ final class CloudTranslator: Translator {
             ? overrideModel
             : (!configuredModel.isEmpty ? configuredModel : engine.defaultModel)
         guard !model.isEmpty else {
-            throw TranslatorError.badResponse("未指定翻译模型")
+            throw TranslatorError.badResponse(L10n.tr("未指定翻译模型"))
         }
 
         let openAI = engine == .openAI
@@ -434,11 +434,11 @@ final class CloudTranslator: Translator {
         do {
             decoded = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
         } catch {
-            throw TranslatorError.badResponse("无法解析模型响应")
+            throw TranslatorError.badResponse(L10n.tr("无法解析模型响应"))
         }
 
         guard let choice = decoded.choices.first(where: { $0.index == 0 }) ?? decoded.choices.first else {
-            throw TranslatorError.badResponse("响应中缺少翻译结果")
+            throw TranslatorError.badResponse(L10n.tr("响应中缺少翻译结果"))
         }
         // The batch parser validates each complete </seg> and repairs missing IDs.
         // A normal sentence, even a single-segment fallback, must be complete.
@@ -447,7 +447,7 @@ final class CloudTranslator: Translator {
         }
         try validateRefusal(choice.message.refusal)
         guard let rawContent = choice.message.content else {
-            throw TranslatorError.badResponse("响应中缺少翻译结果")
+            throw TranslatorError.badResponse(L10n.tr("响应中缺少翻译结果"))
         }
         var output = TranslationContent(source: source)
         output.append(rawContent)
@@ -507,12 +507,12 @@ final class CloudTranslator: Translator {
 
         func finish(speaker: String?, isWrittenText: Bool) throws -> String {
             guard phase != .reasoning else {
-                throw TranslatorError.badResponse("模型未完成翻译")
+                throw TranslatorError.badResponse(L10n.tr("模型未完成翻译"))
             }
             let raw = phase == .prefix ? pending : text
             let cleaned = CloudTranslator.cleanTranslationOutput(raw, speaker: speaker, isWrittenText: isWrittenText)
             guard !cleaned.isEmpty else {
-                throw TranslatorError.temporarilyUnavailable("翻译服务未返回译文，请重试。")
+                throw TranslatorError.temporarilyUnavailable(L10n.tr("翻译服务未返回译文，请重试。"))
             }
             return cleaned
         }
@@ -524,7 +524,7 @@ final class CloudTranslator: Translator {
         for try await byte in bytes {
             try Task.checkCancellation()
             guard data.count < maxBytes else {
-                throw TranslatorError.badResponse("翻译服务响应过大")
+                throw TranslatorError.badResponse(L10n.tr("翻译服务响应过大"))
             }
             data.append(byte)
         }
@@ -535,15 +535,15 @@ final class CloudTranslator: Translator {
     private static func validateFinishReason(_ reason: String?) throws {
         switch reason {
         case nil, "", "stop": break
-        case "length": throw TranslatorError.badResponse("译文因达到模型输出上限而中断")
-        case "content_filter": throw TranslatorError.badResponse("译文被翻译服务过滤")
-        default: throw TranslatorError.badResponse("模型未完成翻译")
+        case "length": throw TranslatorError.badResponse(L10n.tr("译文因达到模型输出上限而中断"))
+        case "content_filter": throw TranslatorError.badResponse(L10n.tr("译文被翻译服务过滤"))
+        default: throw TranslatorError.badResponse(L10n.tr("模型未完成翻译"))
         }
     }
 
     private static func validateRefusal(_ refusal: String?) throws {
         if let refusal, !refusal.isEmpty {
-            throw TranslatorError.badResponse("翻译服务拒绝了本次翻译")
+            throw TranslatorError.badResponse(L10n.tr("翻译服务拒绝了本次翻译"))
         }
     }
 
@@ -850,11 +850,11 @@ final class CloudTranslator: Translator {
               components.user == nil, components.password == nil,
               components.query == nil, components.fragment == nil,
               components.port.map({ (1...65_535).contains($0) }) ?? true else {
-            throw TranslatorError.badResponse("接口地址无效。请填写不含凭据、查询参数或片段的完整 Base URL")
+            throw TranslatorError.badResponse(L10n.tr("接口地址无效。请填写不含凭据、查询参数或片段的完整 Base URL"))
         }
         let isLoopback = host == "localhost" || host == "127.0.0.1" || host == "[::1]"
         guard scheme == "https" || (scheme == "http" && isLoopback) else {
-            throw TranslatorError.badResponse("远程翻译接口必须使用 HTTPS")
+            throw TranslatorError.badResponse(L10n.tr("远程翻译接口必须使用 HTTPS"))
         }
         while components.percentEncodedPath.hasSuffix("/") {
             components.percentEncodedPath.removeLast()
@@ -865,7 +865,7 @@ final class CloudTranslator: Translator {
         }
         components.percentEncodedPath += "/\(path)"
         guard let url = components.url else {
-            throw TranslatorError.badResponse("接口地址无效")
+            throw TranslatorError.badResponse(L10n.tr("接口地址无效"))
         }
         return url
     }
@@ -956,14 +956,14 @@ final class CloudTranslator: Translator {
             (data, response) = try await session.data(for: request, delegate: delegate)
         } catch {
             if delegate.didExceedLimit {
-                throw TranslatorError.badResponse("翻译服务响应过大")
+                throw TranslatorError.badResponse(L10n.tr("翻译服务响应过大"))
             }
             throw error
         }
         try Task.checkCancellation()
         let http = try validateHTTP(response)
         guard http.expectedContentLength <= Int64(maxBytes), data.count <= maxBytes else {
-            throw TranslatorError.badResponse("翻译服务响应过大")
+            throw TranslatorError.badResponse(L10n.tr("翻译服务响应过大"))
         }
         return data
     }
@@ -985,33 +985,33 @@ final class CloudTranslator: Translator {
         if let urlError = error as? URLError {
             if urlError.code == .cancelled { return CancellationError() }
             if urlError.code == .timedOut {
-                return TranslatorError.temporarilyUnavailable("翻译请求超时（超过 \(Int(timeout)) 秒），请重试。")
+                return TranslatorError.networkFailure(L10n.tr("翻译请求超时（超过 %@ 秒），请重试。", String(Int(timeout))), isTemporary: true)
             }
             if Self.isTransientRetryable(urlError) || urlError.code == .notConnectedToInternet {
-                return TranslatorError.temporarilyUnavailable("无法连接翻译服务，请检查网络后重试。")
+                return TranslatorError.networkFailure(L10n.tr("无法连接翻译服务，请检查网络后重试。"), isTemporary: true)
             }
-            return TranslatorError.badResponse("无法连接翻译服务（网络错误 \(urlError.code.rawValue)）")
+            return TranslatorError.networkFailure(L10n.tr("无法连接翻译服务（网络错误 %@）", String(urlError.code.rawValue)), isTemporary: false)
         }
         if let translatorError = error as? TranslatorError {
             return translatorError
         }
-        return TranslatorError.badResponse("翻译请求失败")
+        return TranslatorError.badResponse(L10n.tr("翻译请求失败"))
     }
 
     private static func validateHTTP(_ response: URLResponse) throws -> HTTPURLResponse {
         guard let http = response as? HTTPURLResponse else {
-            throw TranslatorError.badResponse("非 HTTP 响应")
+            throw TranslatorError.badResponse(L10n.tr("非 HTTP 响应"))
         }
         if (200...299).contains(http.statusCode) { return http }
         let status = http.statusCode
         let message: String
         switch status {
-        case 300...399: message = "服务重定向未获允许，请检查 Base URL"
-        case 400: message = "服务拒绝了请求，请检查模型与接口配置"
-        case 401, 403: message = "请检查 API Key 和模型访问权限"
-        case 404: message = "请检查 Base URL 和模型名称"
-        case 429: message = "请求过多或额度不足，请检查服务用量"
-        case 500...599: message = "翻译服务暂时不可用"
+        case 300...399: message = L10n.tr("服务重定向未获允许，请检查 Base URL")
+        case 400: message = L10n.tr("服务拒绝了请求，请检查模型与接口配置")
+        case 401, 403: message = L10n.tr("请检查 API Key 和模型访问权限")
+        case 404: message = L10n.tr("请检查 Base URL 和模型名称")
+        case 429: message = L10n.tr("请求过多或额度不足，请检查服务用量")
+        case 500...599: message = L10n.tr("翻译服务暂时不可用")
         default: message = HTTPURLResponse.localizedString(forStatusCode: status)
         }
         EchoLog.translation.error("Translation request failed with HTTP \(status, privacy: .public)")

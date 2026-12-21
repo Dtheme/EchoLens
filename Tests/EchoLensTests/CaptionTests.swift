@@ -58,7 +58,7 @@ struct CaptionTests {
         let updated = try #require(store.updateSpeaker(id: id, detectedSpeaker: speaker))
         upsert("Outdated preview", id: id, isFinal: false, in: store)
 
-        #expect(updated.displaySpeakerName == "发言者B")
+        #expect(updated.displaySpeakerName == CaptionSpeaker(ordinal: 2).name)
         #expect(updated.original == original.original)
         #expect(updated.translation == original.translation)
         #expect(updated.speechUpdatedAt == original.speechUpdatedAt)

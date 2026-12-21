@@ -182,7 +182,15 @@ extension AudioSource {
 
 enum EchoTheme {
     static let subtitleCornerRadius: CGFloat = 18
-    static let popoverWidth: CGFloat = 432
+    @MainActor static let popoverWidth: CGFloat = {
+        let tools: [HotkeyManager.Action] = [.quickTranslation, .regionQuickTranslation, .documentTranslation, .translationHistory]
+        let columnWidth = tools.map { tool in
+            let title = (tool.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)])
+            let keys = (tool.defaultShortcut.display as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)])
+            return ceil(title.width + keys.width) + 42
+        }.max() ?? 0
+        return min(540, max(432, 2 * columnWidth + 56))
+    }()
 
     static func spring(reduceMotion: Bool, duration: Double = 0.32, bounce: Double = 0.22) -> Animation {
         reduceMotion
@@ -240,10 +248,10 @@ enum EchoFormatters {
 
     static func shortDateTimeString(from date: Date) -> String {
         if Calendar.current.isDateInToday(date) {
-            return "今天 \(hourMinuteFormatter.string(from: date))"
+            return L10n.tr("今天 %@", hourMinuteFormatter.string(from: date))
         }
         if Calendar.current.isDateInYesterday(date) {
-            return "昨天 \(hourMinuteFormatter.string(from: date))"
+            return L10n.tr("昨天 %@", hourMinuteFormatter.string(from: date))
         }
         return shortDateTimeFormatter.string(from: date)
     }
@@ -259,12 +267,12 @@ enum EchoFormatters {
         let minutes = (totalSeconds % 3600) / 60
         let seconds = totalSeconds % 60
         if hours > 0 {
-            return "\(hours)小时\(minutes)分"
+            return L10n.tr("%@小时%@分", "\(hours)", "\(minutes)")
         }
         if minutes > 0 {
-            return "\(minutes)分\(seconds)秒"
+            return L10n.tr("%@分%@秒", "\(minutes)", "\(seconds)")
         }
-        return "\(seconds)秒"
+        return L10n.tr("%@秒", "\(seconds)")
     }
 }
 

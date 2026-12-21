@@ -2,8 +2,17 @@ import Foundation
 
 /// Local, advisory checks only. Translation may legitimately reorder or reformat values.
 enum TranslationReview {
-    private enum Kind: String, CaseIterable {
-        case link = "链接", email = "邮箱", variable = "变量", number = "数字"
+    private enum Kind: CaseIterable {
+        case link, email, variable, number
+
+        var title: String {
+            switch self {
+            case .link: L10n.tr("链接差异")
+            case .email: L10n.tr("邮箱差异")
+            case .variable: L10n.tr("变量差异")
+            case .number: L10n.tr("数字差异")
+            }
+        }
     }
 
     private struct Key: Hashable {
@@ -31,12 +40,12 @@ enum TranslationReview {
         for kind in Kind.allCases {
             let missing = original.first { $0.key.kind == kind && balance[$0.key, default: 0] > 0 }
             let added = translated.first { $0.key.kind == kind && balance[$0.key, default: 0] < 0 }
-            let title = "\(kind.rawValue)差异"
+            let title = kind.title
             switch (missing?.display, added?.display) {
             case let (before?, after?):
                 return before == after ? title : "\(title) \(before) → \(after)"
-            case let (before?, nil): return "\(title) · 缺少 \(before)"
-            case let (nil, after?): return "\(title) · 新增 \(after)"
+            case let (before?, nil): return title + " · " + L10n.tr("缺少 %@", before)
+            case let (nil, after?): return title + " · " + L10n.tr("新增 %@", after)
             case (nil, nil): continue
             }
         }

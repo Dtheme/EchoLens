@@ -228,9 +228,8 @@ struct QuickTextTranslationTests {
         #expect(failure.destination == .languagePacks)
         #expect(!failure.canRetry)
         #expect(failure.message.contains("English → 中文"))
-        #expect(failure.message.contains("设置 › 语言"))
-        #expect(failure.message.contains("下载"))
-        #expect(failure.message.contains("等待"))
+        #expect(failure.message.contains(L10n.tr("下载")))
+        #expect(failure.message == L10n.tr("请在「设置 › 语言」查看 %@ 离线语言包。\n未下载请点「下载」，下载中请等待。", "English → 中文"))
     }
 
     @Test func unavailableAppleSessionOnlyOffersRetryForInstalledLanguages() throws {
@@ -239,14 +238,22 @@ struct QuickTextTranslationTests {
         let failure = try #require(QuickTextTranslation.providerFailure(for: installed))
         #expect(failure.destination == nil)
         #expect(failure.canRetry)
-        #expect(failure.message.contains("已安装"))
-        #expect(failure.message.contains("稍等"))
-        #expect(!failure.message.contains("下载"))
+        #expect(failure.message == L10n.tr("%@ 语言包已安装，Apple 翻译还没准备好。请稍等片刻再重试。", pair))
+        #expect(!failure.message.contains(L10n.tr("下载")))
 
         let unsupported = AppleTranslator.PairStatus.unsupported.unavailableError(for: pair)
         #expect(QuickTextTranslation.configurationDestination(for: unsupported) == nil)
         #expect(QuickTextTranslation.providerFailure(for: unsupported)?.canRetry != true)
-        #expect(unsupported.localizedDescription.contains("翻译方向"))
+        #expect(unsupported.localizedDescription == L10n.tr("Apple 翻译不支持 %@，请更换翻译方向。", pair))
+    }
+
+    @Test func networkRetriesDoNotDependOnLocalizedErrorMessages() {
+        let timeout = TranslatorError.networkFailure("Timed out", isTemporary: true)
+        let other = TranslatorError.networkFailure("Network error", isTemporary: false)
+        #expect(BatchDocumentTranslator.isTransientRetryableError(timeout))
+        #expect(BatchDocumentTranslator.isTransientRetryableError(other))
+        #expect(QuickTextTranslation.providerFailure(for: timeout)?.canRetry == true)
+        #expect(QuickTextTranslation.providerFailure(for: other) == nil)
     }
 
     @Test func rejectsInvalidCloudEndpointsWithAnActionableError() throws {

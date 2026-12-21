@@ -36,7 +36,7 @@ struct SubtitleHistoryCardView: View {
                 .frame(height: 1)
 
             if captions.isEmpty {
-                Text("暂无字幕")
+                Text(L10n.tr("暂无字幕"))
                     .font(.callout)
                     .foregroundStyle(palette.metadataColor)
                     .frame(maxWidth: .infinity)
@@ -114,7 +114,7 @@ struct SubtitleHistoryCardView: View {
                                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                                 }
                             } label: {
-                                Label("回到最新", systemImage: "arrow.down")
+                                Label(L10n.tr("回到最新"), systemImage: "arrow.down")
                                     .padding(.horizontal, 3)
                             }
                             .buttonStyle(.borderedProminent)
@@ -144,7 +144,7 @@ struct SubtitleHistoryCardView: View {
 
     private func toolbar(palette: SubtitleThemePalette) -> some View {
         HStack(spacing: 4) {
-            Text("字幕历史")
+            Text(L10n.tr("字幕历史"))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(palette.primaryTextColor(isFinal: true))
                 .fixedSize()
@@ -152,27 +152,27 @@ struct SubtitleHistoryCardView: View {
             Spacer(minLength: 4)
 
             toolbarButton(
-                isPinned ? "取消固定字幕条" : "固定字幕条并点击穿透",
+                isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条并点击穿透"),
                 symbol: isPinned ? "pin.fill" : "pin",
                 action: onTogglePin
             )
             toolbarButton(
-                "调整位置、宽度或高度",
+                L10n.tr("调整位置、宽度或高度"),
                 symbol: "arrow.up.left.and.arrow.down.right",
                 shortcutHelp: isPinned
-                    ? "取消固定后可调整尺寸"
-                    : "调整位置、宽度或高度（\(HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display)）",
+                    ? L10n.tr("取消固定后可调整尺寸")
+                    : L10n.tr("调整位置、宽度或高度（%@）", HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display),
                 action: onLayoutEdit
             )
             .disabled(isPinned)
-            toolbarButton("清空屏幕字幕", symbol: "trash", action: onClear)
+            toolbarButton(L10n.tr("清空屏幕字幕"), symbol: "trash", action: onClear)
                 .disabled(captions.isEmpty)
 
             if isExplicitInteractive {
                 toolbarButton(
-                    "退出字幕历史",
+                    L10n.tr("退出字幕历史"),
                     symbol: "lock",
-                    shortcutHelp: "退出字幕历史（\(HotkeyManager.shared.shortcut(for: .toggleSubtitleHistory).display)）",
+                    shortcutHelp: L10n.tr("退出字幕历史（%@）", HotkeyManager.shared.shortcut(for: .toggleSubtitleHistory).display),
                     action: onLock
                 )
             }
@@ -270,7 +270,7 @@ private struct SubtitleHistoryRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .accessibilityHint(hasTranslation ? "复制译文" : "复制原文")
-        .accessibilityValue(isCopied ? "已复制" : isStreaming ? "翻译中" : "")
+        .accessibilityHint(hasTranslation ? L10n.tr("复制译文") : L10n.tr("复制原文"))
+        .accessibilityValue(isCopied ? L10n.tr("已复制") : isStreaming ? L10n.tr("翻译中") : "")
     }
 }

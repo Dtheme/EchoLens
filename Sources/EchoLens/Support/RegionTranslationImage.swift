@@ -13,12 +13,12 @@ struct RegionTranslationImage: Sendable {
 
         var message: String {
             switch self {
-            case .alignment: "文字位置无法对应，仅显示原图"
-            case .background: "背景较复杂，仅显示原图"
-            case .crowded: "译文排不下，仅显示原图"
-            case .rendering: "无法生成译图，仅显示原图"
-            case .unchanged: "译文与原文相同，仅显示原图"
-            case .review(let warning): "请核对\(warning)"
+            case .alignment: L10n.tr("文字位置无法对应，仅显示原图")
+            case .background: L10n.tr("背景较复杂，仅显示原图")
+            case .crowded: L10n.tr("译文排不下，仅显示原图")
+            case .rendering: L10n.tr("无法生成译图，仅显示原图")
+            case .unchanged: L10n.tr("译文与原文相同，仅显示原图")
+            case .review(let warning): L10n.tr("请核对%@", warning)
             }
         }
     }

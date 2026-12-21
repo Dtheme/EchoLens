@@ -109,10 +109,10 @@ final class AppleTranslator: Translator {
                     session = nil
                     let code = (error as NSError).code
                     EchoLog.translation.warning("Apple translation failed with error code \(code, privacy: .public)")
-                    throw TranslatorError.temporarilyUnavailable("Apple 翻译暂时不可用，请稍后重试（错误 \(code)）。")
+                    throw TranslatorError.temporarilyUnavailable(L10n.tr("Apple 翻译暂时不可用，请稍后重试（错误 %@）。", String(code)))
                 }
             }
-            throw TranslatorError.temporarilyUnavailable("Apple 翻译会话已结束，请重试。")
+            throw TranslatorError.temporarilyUnavailable(L10n.tr("Apple 翻译会话已结束，请重试。"))
         }
 
         private func translateParagraphs(_ text: String, using session: TranslationSession) async throws -> String {
@@ -135,13 +135,13 @@ final class AppleTranslator: Translator {
             for response in responses {
                 let source = response.sourceText
                 guard let id = response.clientIdentifier, id == ids[source], results[source] == nil else {
-                    throw TranslatorError.badResponse("Apple 翻译返回的段落不匹配")
+                    throw TranslatorError.badResponse(L10n.tr("Apple 翻译返回的段落不匹配"))
                 }
                 let target = response.targetText.split(whereSeparator: \.isNewline).joined(separator: " ")
                 if !target.trimmingCharacters(in: .whitespaces).isEmpty { results[source] = target }
             }
             guard results.count == requests.count else {
-                throw TranslatorError.badResponse("Apple 翻译返回的段落不完整")
+                throw TranslatorError.badResponse(L10n.tr("Apple 翻译返回的段落不完整"))
             }
             return blocks.map { results[$0] ?? $0 }.joined(separator: "\n\n")
         }
@@ -221,7 +221,7 @@ final class AppleTranslator: Translator {
         func unavailableError(for pair: String) -> TranslatorError {
             switch self {
             case .installed:
-                .temporarilyUnavailable("\(pair) 语言包已安装，Apple 翻译还没准备好。请稍等片刻再重试。")
+                .temporarilyUnavailable(L10n.tr("%@ 语言包已安装，Apple 翻译还没准备好。请稍等片刻再重试。", pair))
             case .downloadable: .languageNotInstalled(pair)
             case .unsupported: .unsupportedLanguagePair(pair)
             }

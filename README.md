@@ -54,6 +54,8 @@ open build/EchoLens.app
 
 For development, use `./Scripts/run.sh debug` from the repository root instead. It builds a debug version and restarts EchoLens. Both builds write to `build/EchoLens.app`.
 
+The interface follows your macOS language preference for EchoLens. It supports Simplified Chinese, English, Japanese, Korean, French, German, and Spanish. Changing the interface language leaves your speech recognition and translation settings unchanged.
+
 ## Capabilities
 
 - **Live captions.** Press **⌥⌘T** to start or stop. Transcribe your microphone and system audio together, or capture audio from a single app. EchoGuard helps keep speaker audio out of the microphone transcript.
@@ -72,7 +74,7 @@ Press **⌥ Space** to open Quick Translate. Click the source to edit, double-cl
 - Press **Return** to translate immediately. When the translation is ready, press **Return** to copy it and close the window.
 - Press **↑** or **↓** to highlight the result. In multiline text, use **↑** at the start or **↓** at the end.
 - Press **⇧⌘C** to copy without closing or **Shift–Return** to insert a line break. Use **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo.
-- Quick Translate remembers its own engine. An empty window imports clipboard content by default. Turn this off in **Settings → General → Echo快译**. If you choose a cloud engine, it receives clipboard text or locally recognized image text when no saved phrase matches.
+- Quick Translate remembers its own engine. An empty window imports clipboard content by default. Turn this off in **Settings → General → Quick Translate**. If you choose a cloud engine, it receives clipboard text or locally recognized image text when no saved phrase matches.
 
 ### Screenshot translation
 
@@ -124,7 +126,7 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
   </picture>
 </p>
 
-**Save a preferred translation.** Click the bookmark beside a result in Quick Translate, or choose Save as Preferred Translation (保存为常用译法) from the lower-left menu on a screen selection. In Settings → General → Saved Phrases (常用译法), search, edit or delete entries, or turn off reuse. EchoLens stores up to 200 pairs on this Mac, with a limit of 1,000 characters per side. Closing a window or clearing a draft keeps your bookmarks.
+**Save a preferred translation.** Click the bookmark beside a result in Quick Translate, or choose **Save Translation** (保存为常用译法) from the lower-left menu on a screen selection. In **Settings → General → Saved Translations** (常用译法), search, edit or delete entries, or turn off reuse. EchoLens stores up to 200 pairs on this Mac, with a limit of 1,000 characters per side. Closing a window or clearing a draft keeps your bookmarks.
 
 An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
 
@@ -148,13 +150,13 @@ See the [quality checks and performance measurements](docs/optimization-report.z
 
 ## Session Journaling and Full-Text Search
 
-Automatic session saving is off by default. To keep transcripts, enable **Save Sessions Automatically** (自动保存会话) under **Settings → General → Session History**. Press **⌃⇧H** to search saved captions across sessions and read matches in context.
+Automatic session saving is off by default. To keep transcripts, enable **Save sessions automatically** (自动保存会话) under **Settings → General → Session History**. Press **⌃⇧H** to search saved captions across sessions and read matches in context.
 
 With saving enabled, EchoLens writes a local `.jsonl` journal for crash recovery. It archives completed sessions as `.json` and `.md` files and indexes them locally with SQLite FTS5.
 
-Open **Translation History** (翻译记录) from the EchoLens menu and click the source text of a saved caption to edit it in place. Click a nearby blank area to close an unchanged edit. Unsaved drafts stay open. **Save** updates the source and marks any outdated translation for retranslation. **Retranslate and Save** updates the source and translation together once translation succeeds.
+Open **History** (翻译记录) from the EchoLens menu and click the source text of a saved caption to edit it in place. Click a nearby blank area to close an unchanged edit. Unsaved drafts stay open. **Save** updates the source and marks any outdated translation for retranslation. **Retranslate and Save** updates the source and translation together once translation succeeds.
 
-History shows the current source text by default. For entries with source changes, select **Show Changes** (修改记录) to see removed text struck through and the replacement beside it.
+History shows the current source text by default. For entries with source changes, select **Edit History** (修改记录) to see removed text struck through and the replacement beside it.
 
 You can also star individual captions, add notes, edit translations from the caption’s context menu, correct speaker attribution, and rename sessions. Sessions export individually or in multi-session `.zip` bundles as Markdown (`.md`), plain text (`.txt`), SRT (`.srt`), or WebVTT (`.vtt`), and can be kept permanently or moved to Trash automatically after 7, 30, or 90 days.
 

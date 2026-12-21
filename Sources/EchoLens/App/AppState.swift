@@ -371,7 +371,7 @@ final class AppState {
         let engine: TranslationEngine
         if address == TranslationEngine.doubao.defaultBaseURL {
             guard quickCloudConfigurationEngine == nil else {
-                throw TranslatorError.badResponse("Echo快译需要支持文本翻译的接口。")
+                throw TranslatorError.badResponse(L10n.tr("Echo快译需要支持文本翻译的接口。"))
             }
             engine = .doubao
         } else {

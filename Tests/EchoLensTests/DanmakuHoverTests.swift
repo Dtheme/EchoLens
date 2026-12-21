@@ -249,18 +249,11 @@ struct DanmakuHoverTests {
     @Test func shortDateTimeStringFormatsTodayAndYesterdayWithoutCorruption() throws {
         let calendar = Calendar.current
         let now = Date()
-        let todayText = EchoFormatters.shortDateTimeString(from: now)
-        #expect(todayText.hasPrefix("今天 "))
-        let todayParts = todayText.dropFirst("今天 ".count).split(separator: ":", omittingEmptySubsequences: false)
-        #expect(todayParts.count == 2)
-        #expect(todayParts.allSatisfy { $0.count == 2 && $0.allSatisfy { ch in ch.isASCII && ch.isNumber } })
-
         let yesterday = try #require(calendar.date(byAdding: .day, value: -1, to: now))
-        let yesterdayText = EchoFormatters.shortDateTimeString(from: yesterday)
-        #expect(yesterdayText.hasPrefix("昨天 "))
-        let yesterdayParts = yesterdayText.dropFirst("昨天 ".count).split(separator: ":", omittingEmptySubsequences: false)
-        #expect(yesterdayParts.count == 2)
-        #expect(yesterdayParts.allSatisfy { $0.count == 2 && $0.allSatisfy { ch in ch.isASCII && ch.isNumber } })
+        for (date, key) in [(now, "今天 %@"), (yesterday, "昨天 %@")] {
+            let time = String(format: "%02d:%02d", calendar.component(.hour, from: date), calendar.component(.minute, from: date))
+            #expect(EchoFormatters.shortDateTimeString(from: date) == L10n.tr(key, time))
+        }
     }
 
     private func makeStore(with captions: [Caption]) -> DanmakuStore {

@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "EchoLensは、マイクで拾ったあなたの声をリアルタイムで文字に起こし、翻訳します。";
+"NSAudioCaptureUsageDescription" = "EchoLensは、相手の声をリアルタイムで文字に起こして翻訳するため、スピーカーやヘッドフォンで再生されるシステム音声を録音します。";
+"NSLocalNetworkUsageDescription" = "ローカルネットワーク上の翻訳サービスを設定すると、EchoLensはそのサービスに接続してモデル一覧と翻訳結果を取得します。";
+"NSScreenCaptureUsageDescription" = "EchoLensで画面翻訳を開始したときに、選択範囲内の文字を認識するため、画面収録の許可が必要です。";

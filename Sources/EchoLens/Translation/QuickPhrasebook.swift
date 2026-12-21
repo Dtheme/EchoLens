@@ -16,13 +16,17 @@ final class QuickPhrasebook {
         }
     }
 
-    enum SaveError: String, LocalizedError {
-        case tooLong = "原文和译文各限 1,000 字。"
-        case empty = "原文和译文不能为空。"
-        case full = "常用译法已满，请在「设置 → 通用」中移除不再需要的条目。"
-        case invalidData = "无法读取已有的常用译法。为保留原数据，已暂停写入。"
+    enum SaveError: LocalizedError, Equatable {
+        case tooLong, empty, full, invalidData
 
-        var errorDescription: String? { rawValue }
+        var errorDescription: String? {
+            switch self {
+            case .tooLong: L10n.tr("原文和译文各限 1,000 字。")
+            case .empty: L10n.tr("原文和译文不能为空。")
+            case .full: L10n.tr("常用译法已满，请在「设置 → 通用」中移除不再需要的条目。")
+            case .invalidData: L10n.tr("无法读取已有的常用译法。为保留原数据，已暂停写入。")
+            }
+        }
     }
 
     private static let storageKey = "quickTranslation.savedPhrases.v1"

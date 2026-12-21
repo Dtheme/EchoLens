@@ -1,10 +1,16 @@
 import SwiftUI
 
-enum DocumentReadingMode: String, CaseIterable {
-    case parallel = "双栏"
-    case interleaved = "逐段"
-    case translation = "译文"
-    case original = "原文"
+enum DocumentReadingMode: CaseIterable {
+    case parallel, interleaved, translation, original
+
+    var title: String {
+        switch self {
+        case .parallel: L10n.tr("双栏")
+        case .interleaved: L10n.tr("逐段")
+        case .translation: L10n.tr("译文")
+        case .original: L10n.tr("原文")
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -100,7 +106,7 @@ struct DocumentReadingRow: View {
                         translation
                     } else {
                         if mode == .translation && !paired {
-                            Text("待译 · 原文").font(.caption).foregroundStyle(EchoPanelPalette.warning)
+                            Text(L10n.tr("待译 · 原文")).font(.caption).foregroundStyle(EchoPanelPalette.warning)
                         }
                         prose(segment.sourceText, original: true)
                     }
@@ -125,21 +131,21 @@ struct DocumentReadingRow: View {
         }
         .onDisappear { if hoveringID == segment.id { hoveringID = nil } }
         .contextMenu {
-            Button(pinned ? "取消定位" : "定位并对照此段", action: onPin)
+            Button(pinned ? L10n.tr("取消定位") : L10n.tr("定位并对照此段"), action: onPin)
             if canEdit {
-                Button("编辑译文…", action: editAtEnd)
+                Button(L10n.tr("编辑译文…"), action: editAtEnd)
                 if segment.isUserEdited, segment.engineTranslatedText != nil {
-                    Button("还原机器译文", action: onRestore)
+                    Button(L10n.tr("还原机器译文"), action: onRestore)
                 }
             }
             Divider()
-            Button("复制原文") { copy(segment.sourceText) }
+            Button(L10n.tr("复制原文")) { copy(segment.sourceText) }
             if let translated = segment.translatedText {
-                Button("复制译文") { copy(translated) }
-                Button("复制双语") { copy(segment.sourceText + "\n" + translated) }
+                Button(L10n.tr("复制译文")) { copy(translated) }
+                Button(L10n.tr("复制双语")) { copy(segment.sourceText + "\n" + translated) }
             }
         }
-        .accessibilityAction(named: "编辑译文") { if canEdit { editAtEnd() } }
+        .accessibilityAction(named: L10n.tr("编辑译文")) { if canEdit { editAtEnd() } }
     }
 
     private func copy(_ value: String) {
@@ -163,8 +169,8 @@ struct DocumentReadingRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("第 \(segment.ordinal) 段，\(pinned ? "取消定位" : "定位对照")")
-        .help(pinned ? "取消定位" : "定位这段，同时查看原文和译文")
+        .accessibilityLabel(pinned ? L10n.tr("第 %@ 段，取消定位", "\(segment.ordinal)") : L10n.tr("第 %@ 段，定位对照", "\(segment.ordinal)"))
+        .help(pinned ? L10n.tr("取消定位") : L10n.tr("定位这段，同时查看原文和译文"))
     }
 
     private var metadata: some View {
@@ -172,7 +178,7 @@ struct DocumentReadingRow: View {
             if let timing = segment.timeRangeLabel { Text(timing).monospacedDigit() }
             if let speaker = segment.speaker, !speaker.isEmpty { Text(speaker).bold() }
             if let page = segment.pageNumber {
-                Text("第 \(page) 页 · 第 \(segment.paragraphInPage ?? segment.ordinal) 段")
+                Text(L10n.tr("第 %@ 页 · 第 %@ 段", "\(page)", "\(segment.paragraphInPage ?? segment.ordinal)"))
             }
             if segment.usedOCR { Text("OCR") }
             if !segment.kind.isHeading, let kind = segment.kind.badgeLabel { Text(kind) }
@@ -205,7 +211,7 @@ struct DocumentReadingRow: View {
                 if let text = segment.translatedText {
                     prose(text, original: false)
                 } else {
-                    Text("待译").font(.callout).foregroundStyle(.secondary)
+                    Text(L10n.tr("待译")).font(.callout).foregroundStyle(.secondary)
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -297,7 +303,7 @@ private struct TranslationEditor: NSViewRepresentable {
         view.textStorage?.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.utf16.count))
         view.textColor = NSColor(EchoPanelPalette.consoleTitle)
         view.insertionPointColor = NSColor(EchoPanelPalette.liveDot)
-        view.setAccessibilityLabel("输入译文")
+        view.setAccessibilityLabel(L10n.tr("输入译文"))
         view.setSelectedRange(NSRange(location: min(caret, text.utf16.count), length: 0))
         return view
     }

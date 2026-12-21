@@ -711,7 +711,7 @@ final class AnchoredRegionTranslationPanel: TranslationPanel {
     var onTogglePreview: (() -> Void)?
 
     init(size: NSSize) {
-        super.init(size: size, title: "区域截屏快译")
+        super.init(size: size, title: L10n.tr("区域截屏快译"))
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

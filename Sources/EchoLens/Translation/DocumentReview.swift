@@ -35,10 +35,10 @@ struct DocumentReview: Sendable {
 
     private static func message(for segment: TranslationSegment) -> String? {
         guard let text = segment.translatedText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return "缺少译文"
+            return L10n.tr("缺少译文")
         }
         if segment.kind == .subtitleCue, !BatchDocumentTranslator.preservesSubtitleTags(text, source: segment.sourceText) {
-            return "字幕标记差异"
+            return L10n.tr("字幕标记差异")
         }
         return TranslationReview.warning(source: segment.sourceText, translation: text)
     }

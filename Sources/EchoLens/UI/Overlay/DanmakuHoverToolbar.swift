@@ -13,13 +13,13 @@ struct DanmakuHoverToolbar: View {
 
         HStack(spacing: 4) {
             OverlayToolbarButton(
-                title: isPinned ? "取消固定弹幕" : "固定这条弹幕",
+                title: isPinned ? L10n.tr("取消固定弹幕") : L10n.tr("固定这条弹幕"),
                 symbol: isPinned ? "pin.fill" : "pin",
                 isSelected: isPinned,
                 action: onTogglePin
             )
-            OverlayToolbarButton(title: "复制字幕", symbol: "doc.on.doc", action: onCopy)
-            OverlayToolbarButton(title: "切换到字幕条", symbol: DisplayMode.subtitleBar.symbolName, action: onSwitchToSubtitle)
+            OverlayToolbarButton(title: L10n.tr("复制字幕"), symbol: "doc.on.doc", action: onCopy)
+            OverlayToolbarButton(title: L10n.tr("切换到字幕条"), symbol: DisplayMode.subtitleBar.symbolName, action: onSwitchToSubtitle)
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .controlSize(.small)
@@ -28,7 +28,7 @@ struct DanmakuHoverToolbar: View {
         }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("弹幕操作")
+        .accessibilityLabel(L10n.tr("弹幕操作"))
     }
 }
 
@@ -47,7 +47,7 @@ struct SubtitleHoverToolbar: View {
 
         HStack(spacing: 5) {
             EchoSegmentedPicker(
-                "字幕显示模式",
+                L10n.tr("字幕显示模式"),
                 selection: $settings.displayMode,
                 options: DisplayMode.allCases,
                 optionTitle: \.displayName
@@ -62,7 +62,7 @@ struct SubtitleHoverToolbar: View {
                 let latest = state.captions.recentFinals.last
                 let isStarred = latest?.starred == true
                 OverlayToolbarButton(
-                    title: isStarred ? "取消重点标记" : "将最新一句标记为重点",
+                    title: isStarred ? L10n.tr("取消重点标记") : L10n.tr("将最新一句标记为重点"),
                     symbol: isStarred ? "star.fill" : "star",
                     isSelected: isStarred
                 ) {
@@ -73,22 +73,22 @@ struct SubtitleHoverToolbar: View {
                 }
                 .disabled(latest == nil)
                 OverlayToolbarButton(
-                    title: isPinned ? "取消固定字幕条" : "固定字幕条并点击穿透",
+                    title: isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条并点击穿透"),
                     symbol: isPinned ? "pin.fill" : "pin",
                     isSelected: isPinned
                 ) {
                     OverlayController.shared.setSubtitlePinned(!isPinned)
                 }
                 OverlayToolbarButton(
-                    title: showsOriginal ? "隐藏原文" : "显示原文",
+                    title: showsOriginal ? L10n.tr("隐藏原文") : L10n.tr("显示原文"),
                     symbol: "text.alignleft",
                     isSelected: showsOriginal
                 ) {
                     state.showOriginalText.toggle()
                 }
-                OverlayToolbarButton(title: "查看字幕历史", symbol: "clock.arrow.circlepath", action: onOpenHistory)
+                OverlayToolbarButton(title: L10n.tr("查看字幕历史"), symbol: "clock.arrow.circlepath", action: onOpenHistory)
                 OverlayToolbarButton(
-                    title: isPinned ? "取消固定后可调整位置、宽度或高度" : "调整位置、宽度或高度",
+                    title: isPinned ? L10n.tr("取消固定后可调整位置、宽度或高度") : L10n.tr("调整位置、宽度或高度"),
                     symbol: "arrow.up.left.and.arrow.down.right",
                     action: onLayoutEdit
                 )
@@ -107,7 +107,7 @@ struct SubtitleHoverToolbar: View {
         }
         .environment(\.colorScheme, theme == .lightGlass ? .light : .dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("字幕条操作")
+        .accessibilityLabel(L10n.tr("字幕条操作"))
     }
 }
 

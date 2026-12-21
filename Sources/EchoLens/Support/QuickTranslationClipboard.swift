@@ -58,8 +58,8 @@ enum QuickTranslationClipboard {
 
         var errorDescription: String? {
             switch self {
-            case .imageUnreadable: "无法读取剪贴板图片，请重新复制图片。"
-            case .imageTooLarge: "图片太大，请裁剪后重新复制。"
+            case .imageUnreadable: L10n.tr("无法读取剪贴板图片，请重新复制图片。")
+            case .imageTooLarge: L10n.tr("图片太大，请裁剪后重新复制。")
             }
         }
     }
@@ -210,8 +210,8 @@ enum QuickTranslationImageRecognition {
 
         var errorDescription: String? {
             switch self {
-            case .noText: "未识别到文字，请换张清晰的图片，或删除图片后输入原文。"
-            case .failed: "图片文字识别失败，请重试。"
+            case .noText: L10n.tr("未识别到文字，请换张清晰的图片，或删除图片后输入原文。")
+            case .failed: L10n.tr("图片文字识别失败，请重试。")
             }
         }
     }

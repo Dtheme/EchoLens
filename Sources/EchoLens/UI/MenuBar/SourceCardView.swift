@@ -8,39 +8,12 @@ struct SourceCardView: View {
 
     let source: AudioSource
 
-    private static let primaryBilingualPresets: [(pair: BilingualPair, title: String)] = [
-        (.chineseEnglish, "自动 (中 ⇄ 英)"),
-        (.chineseJapanese, "自动 (中 ⇄ 日)"),
-        (.englishJapanese, "自动 (英 ⇄ 日)"),
-        (.chineseKorean, "自动 (中 ⇄ 韩)"),
-        (.englishKorean, "自动 (英 ⇄ 韩)"),
+    private static let primaryBilingualPresets: [BilingualPair] = [
+        .chineseEnglish, .chineseJapanese, .englishJapanese, .chineseKorean, .englishKorean
     ]
 
-    private static let moreBilingualPresets: [(pair: BilingualPair, title: String)] = [
-        (.englishFrench, "英 ⇄ 法"),
-        (.englishGerman, "英 ⇄ 德"),
-        (.englishSpanish, "英 ⇄ 西"),
-        (.chineseFrench, "中 ⇄ 法"),
-        (.chineseGerman, "中 ⇄ 德"),
-        (.chineseSpanish, "中 ⇄ 西"),
-    ]
-
-    private static let directedToChinese: [(language: SpeechLanguage, title: String)] = [
-        (.english, "English → 中文"),
-        (.japanese, "日本語 → 中文"),
-        (.korean, "한국어 → 中文"),
-        (.french, "Français → 中文"),
-        (.german, "Deutsch → 中文"),
-        (.spanish, "Español → 中文"),
-    ]
-
-    private static let directedToEnglish: [(language: SpeechLanguage, title: String)] = [
-        (.chinese, "中文 → English"),
-        (.japanese, "日本語 → English"),
-        (.korean, "한국어 → English"),
-        (.french, "Français → English"),
-        (.german, "Deutsch → English"),
-        (.spanish, "Español → English"),
+    private static let moreBilingualPresets: [BilingualPair] = [
+        .englishFrench, .englishGerman, .englishSpanish, .chineseFrench, .chineseGerman, .chineseSpanish
     ]
 
     private var isEnabled: Bool {
@@ -167,11 +140,11 @@ struct SourceCardView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isEnabled ? EchoPanelPalette.consoleTitle : EchoPanelPalette.consoleInk)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 4)
 
-                Toggle("启用\(source.displayName)", isOn: enabledBinding)
+                Toggle(L10n.tr("启用%@", source.displayName), isOn: enabledBinding)
                     .toggleStyle(EchoSwitchStyle.menuBar)
                     .fixedSize()
             }
@@ -211,12 +184,12 @@ struct SourceCardView: View {
         if app != nil || speaker != nil {
             VStack(alignment: .leading, spacing: 3) {
                 if let app {
-                    sourceDetail("仅采集 \(app)", symbol: "macwindow")
+                    sourceDetail(L10n.tr("仅采集 %@", app), symbol: "macwindow")
                 }
 
                 if let speaker {
                     sourceDetail(speaker, symbol: "person")
-                        .accessibilityLabel("发言者 \(speaker)")
+                        .accessibilityLabel(L10n.tr("发言者 %@", speaker))
                 }
             }
         }
@@ -240,57 +213,52 @@ struct SourceCardView: View {
     private var directionMenu: some View {
         let tint = EchoPanelPalette.consoleInk
         return InlineValueMenu(
-            "\(source.displayName)翻译方向",
+            L10n.tr("%@翻译方向", source.displayName),
             selection: directionTitle,
-            detail: currentSourceSelection.isAutomatic ? .inline("自动", tint: tint) : nil,
+            detail: currentSourceSelection.isAutomatic ? .inline(L10n.tr("自动"), tint: tint) : nil,
             tint: EchoPanelPalette.consoleTitle,
             leadingPadding: 0
         ) {
-        if requiresEngineSwitchFromDoubao {
-            Button {
-                switchToOnDeviceAndTextTranslation()
-            } label: {
-                Label("切换兼容引擎", systemImage: "arrow.triangle.2.circlepath")
+            if requiresEngineSwitchFromDoubao {
+                Button {
+                    switchToOnDeviceAndTextTranslation()
+                } label: {
+                    Label(L10n.tr("切换兼容引擎"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                Divider()
             }
-            Divider()
-        }
 
-        Section("自动识别") {
-            ForEach(Self.primaryBilingualPresets, id: \.pair) { item in
-                menuOption(item.title, isSelected: isBilingualSelected(item.pair)) {
-                    applyDirection(source: .bilingual(item.pair), target: .auto)
+            Section(L10n.tr("自动识别")) {
+                ForEach(Self.primaryBilingualPresets) { pair in
+                    menuOption(pair.displayName, isSelected: isBilingualSelected(pair)) {
+                        applyDirection(source: .bilingual(pair), target: .auto)
+                    }
+                }
+
+                Menu(L10n.tr("更多…")) {
+                    ForEach(Self.moreBilingualPresets) { pair in
+                        menuOption(pair.compactPairTitle, isSelected: isBilingualSelected(pair)) {
+                            applyDirection(source: .bilingual(pair), target: .auto)
+                        }
+                    }
                 }
             }
 
-            Menu("更多…") {
-                ForEach(Self.moreBilingualPresets, id: \.pair) { item in
-                    menuOption(item.title, isSelected: isBilingualSelected(item.pair)) {
-                        applyDirection(source: .bilingual(item.pair), target: .auto)
+            ForEach([SpeechLanguage.chinese, .english]) { target in
+                Section(L10n.tr("译为%@", target.displayName)) {
+                    ForEach(SpeechLanguage.tier1LiveLanguages.filter { $0 != target }) { language in
+                        let title = "\(language.displayName) → \(target.displayName)"
+                        menuOption(title, isSelected: isDirectedSelected(from: language, to: target)) {
+                            applyDirection(source: LanguageSelection(language: language), target: LanguageSelection(language: target))
+                        }
                     }
                 }
             }
         }
-
-        Section("译为中文") {
-            ForEach(Self.directedToChinese, id: \.language) { item in
-                menuOption(item.title, isSelected: isDirectedSelected(from: item.language, to: .chinese)) {
-                    applyDirection(source: LanguageSelection(language: item.language), target: .chinese)
-                }
-            }
-        }
-
-        Section("译为 English") {
-            ForEach(Self.directedToEnglish, id: \.language) { item in
-                menuOption(item.title, isSelected: isDirectedSelected(from: item.language, to: .english)) {
-                    applyDirection(source: LanguageSelection(language: item.language), target: .english)
-                }
-            }
-        }
-        }
         .help(
             requiresEngineSwitchFromDoubao
-                ? "豆包同传仅支持中英，点击切换兼容引擎"
-                : (currentSourceSelection.isAutomatic ? "自动识别\n\(directionTitle)" : directionTitle)
+                ? L10n.tr("豆包同传仅支持中英，点击切换兼容引擎")
+                : (currentSourceSelection.isAutomatic ? L10n.tr("自动识别\n%@", directionTitle) : directionTitle)
         )
     }
 

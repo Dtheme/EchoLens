@@ -234,14 +234,14 @@ final class TranscriptionPipeline: @unchecked Sendable {
                     EchoLog.speech.warning(
                         "(\(self.source.rawValue, privacy: .public)) secondary \(pair.secondary.rawValue, privacy: .public) analyzer failed to start, degrading to \(pair.primary.rawValue, privacy: .public) single-model auto detection: \(error.localizedDescription, privacy: .public)"
                     )
-                    onError?("「\(pair.secondary.displayName)」语音模型未能并行启动，自动检测已降级为单模型模式")
+                    onError?(L10n.tr("「%@」语音模型未能并行启动，自动检测已降级为单模型模式", pair.secondary.displayName))
                 }
 
                 if let primaryFailure, !startedTracks.isEmpty {
                     EchoLog.speech.warning(
                         "(\(self.source.rawValue, privacy: .public)) primary \(pair.primary.rawValue, privacy: .public) analyzer failed to start, degrading to \(pair.secondary.rawValue, privacy: .public) single-model auto detection: \(primaryFailure.localizedDescription, privacy: .public)"
                     )
-                    onError?("「\(pair.primary.displayName)」语音模型未能并行启动，自动检测已降级为单模型模式")
+                    onError?(L10n.tr("「%@」语音模型未能并行启动，自动检测已降级为单模型模式", pair.primary.displayName))
                 }
             }
 
@@ -1126,12 +1126,12 @@ final class TranscriptionPipeline: @unchecked Sendable {
             return s.tracks.count
         }
         guard let remaining else { return }
-        let reason = error ?? "结果流意外结束"
+        let reason = error ?? L10n.tr("结果流意外结束")
         EchoLog.speech.error("(\(self.source.rawValue, privacy: .public))[\(language.rawValue, privacy: .public)] recognition ended: \(reason, privacy: .public)")
         if remaining == 0 {
             onFailure?(reason)
         } else {
-            onError?("「\(language.displayName)」语音识别已退回单模型模式：\(reason)")
+            onError?(L10n.tr("「%@」语音识别已退回单模型模式：%@", language.displayName, reason))
         }
     }
 
@@ -1280,13 +1280,13 @@ final class TranscriptionPipeline: @unchecked Sendable {
         var errorDescription: String? {
             switch self {
             case .speechUnavailable:
-                return "当前设备不支持设备端语音识别。"
+                return L10n.tr("当前设备不支持设备端语音识别。")
             case .unsupportedLanguage(let name):
-                return "当前设备不支持「\(name)」的设备端语音识别。"
+                return L10n.tr("当前设备不支持「%@」的设备端语音识别。", name)
             case .modelNotInstalled(let name):
-                return "「\(name)」语音识别模型尚未安装，请先下载完成。"
+                return L10n.tr("「%@」语音识别模型尚未安装，请先下载完成。", name)
             case .noCompatibleAudioFormat(let name):
-                return "无法为「\(name)」获取兼容的语音识别音频格式，请检查模型是否已完整下载。"
+                return L10n.tr("无法为「%@」获取兼容的语音识别音频格式，请检查模型是否已完整下载。", name)
             }
         }
     }

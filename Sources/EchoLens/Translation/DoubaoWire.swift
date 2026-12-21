@@ -38,13 +38,13 @@ enum DoubaoWire {
 
         var errorDescription: String? {
             switch self {
-            case .unreadableMessage: return "无法解析豆包同传的服务响应。"
-            case .connectionTimeout: return "连接豆包同传超时。"
-            case .connectionEnded: return "豆包同传连接已断开。"
-            case .audioBackpressure: return "同传连接跟不上音频。请检查网络后重新开始。"
+            case .unreadableMessage: return L10n.tr("无法解析豆包同传的服务响应。")
+            case .connectionTimeout: return L10n.tr("连接豆包同传超时。")
+            case .connectionEnded: return L10n.tr("豆包同传连接已断开。")
+            case .audioBackpressure: return L10n.tr("同传连接跟不上音频。请检查网络后重新开始。")
             case .rejected(let status):
-                return status.map { "豆包同传拒绝此会话（错误 \($0)）。请检查 API Key 与服务权限。" }
-                    ?? "豆包同传拒绝此会话。请检查 API Key 与服务权限。"
+                return status.map { L10n.tr("豆包同传拒绝此会话（错误 %@）。请检查 API Key 与服务权限。", String($0)) }
+                    ?? L10n.tr("豆包同传拒绝此会话。请检查 API Key 与服务权限。")
             }
         }
     }

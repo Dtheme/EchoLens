@@ -47,7 +47,7 @@ struct HistoryView: View {
         let matchingLive = live.flatMap { session in
             (filter == .all || session.starredCount > 0)
                 && (displayedQuery.isEmpty || results.hits[session.id] != nil || matchesSearch(session)
-                    || "进行中".localizedCaseInsensitiveContains(displayedQuery))
+                    || L10n.tr("进行中").localizedCaseInsensitiveContains(displayedQuery))
                 ? session : nil
         }
         let visibleIDs = [matchingLive?.id].compactMap { $0 } + matches.map(\.id)
@@ -122,48 +122,52 @@ struct HistoryView: View {
         .onExitCommand {
             if isSelecting, !isExporting { isSelecting = false }
         }
-        .alert("导出完成", isPresented: Binding(
+        .alert(L10n.tr("导出完成"), isPresented: Binding(
             get: { exportNotice != nil },
             set: { if !$0 { exportNotice = nil } }
         )) {
-            Button("好", role: .cancel) {}
+            Button(L10n.tr("好"), role: .cancel) {}
         } message: {
             Text(exportNotice ?? "")
         }
-        .alert("导出失败", isPresented: Binding(
+        .alert(L10n.tr("导出失败"), isPresented: Binding(
             get: { exportError != nil },
             set: { if !$0 { exportError = nil } }
         )) {
-            Button("好", role: .cancel) {}
+            Button(L10n.tr("好"), role: .cancel) {}
         } message: {
             Text(exportError ?? "")
         }
         .onChange(of: log.retentionRevision) { _, _ in reloadGeneration += 1 }
         .confirmationDialog(
-            "删除这场会话？",
+            L10n.tr("删除这场会话？"),
             isPresented: $showsDeleteConfirmation,
             titleVisibility: .visible,
             presenting: pendingDelete
         ) { summary in
-            Button("删除会话", role: .destructive) { deleteSession(summary) }
-            Button("取消", role: .cancel) { pendingDelete = nil }
+            Button(L10n.tr("删除会话"), role: .destructive) { deleteSession(summary) }
+            Button(L10n.tr("取消"), role: .cancel) { pendingDelete = nil }
         } message: { _ in
-            Text("删除后无法恢复。")
+            Text(L10n.tr("删除后无法恢复。"))
         }
-        .confirmationDialog("清理已保存会话？", isPresented: Binding(
+        .confirmationDialog(L10n.tr("清理已保存会话？"), isPresented: Binding(
             get: { pendingCleanup != nil },
             set: { if !$0 { pendingCleanup = nil } }
         ), titleVisibility: .visible, presenting: pendingCleanup) { request in
-            Button("删除 \(request.summaries.count) 场会话", role: .destructive) { cleanArchives(request) }
-            Button("取消", role: .cancel) {}
+            Button(L10n.tr("删除 %@ 场会话", "\(request.summaries.count)"), role: .destructive) { cleanArchives(request) }
+            Button(L10n.tr("取消"), role: .cancel) {}
         } message: { request in
-            Text("将删除\(request.period.title)的已保存会话，删除后无法恢复。")
+            if let days = request.period.policy.days {
+                Text(L10n.tr("将删除 %@ 天前的已保存会话，删除后无法恢复。", "\(days)"))
+            } else {
+                Text(L10n.tr("将删除全部已保存会话，删除后无法恢复。"))
+            }
         }
-        .alert("删除会话失败", isPresented: Binding(
+        .alert(L10n.tr("删除会话失败"), isPresented: Binding(
             get: { deleteError != nil },
             set: { if !$0 { deleteError = nil } }
         )) {
-            Button("关闭", role: .cancel) {}
+            Button(L10n.tr("关闭"), role: .cancel) {}
         } message: {
             Text(deleteError ?? "")
         }
@@ -199,33 +203,33 @@ struct HistoryView: View {
             )
             .id(record.id)
         } else if !query.isEmpty, displayedQuery != query, hasSessions {
-            HistoryPlaceholder(title: "正在搜索会话")
+            HistoryPlaceholder(title: L10n.tr("正在搜索会话"))
         } else if filter == .starred, query.isEmpty, hasSessions {
             HistoryPlaceholder(
-                title: "还没有重点",
-                actionTitle: "显示全部会话",
+                title: L10n.tr("还没有重点"),
+                actionTitle: L10n.tr("显示全部会话"),
                 action: { filter = .all }
             )
         } else if !query.isEmpty, hasSessions {
             HistoryPlaceholder(
-                title: "没有匹配的会话",
-                actionTitle: "清除搜索",
+                title: L10n.tr("没有匹配的会话"),
+                actionTitle: L10n.tr("清除搜索"),
                 action: { searchText = "" }
             )
         } else if isLoading {
-            HistoryPlaceholder(title: "正在读取会话")
+            HistoryPlaceholder(title: L10n.tr("正在读取会话"))
         } else if readError != nil || unreadableCount > 0 {
             HistoryPlaceholder(
-                title: "暂时无法读取会话",
-                actionTitle: "重新读取",
+                title: L10n.tr("暂时无法读取会话"),
+                actionTitle: L10n.tr("重新读取"),
                 action: refresh
             )
         } else if state.saveTranscripts {
-            HistoryPlaceholder(title: "暂无会话记录")
+            HistoryPlaceholder(title: L10n.tr("暂无会话记录"))
         } else {
             HistoryPlaceholder(
-                title: "会话自动保存已关闭",
-                actionTitle: "打开设置",
+                title: L10n.tr("会话自动保存已关闭"),
+                actionTitle: L10n.tr("打开设置"),
                 action: { showWorkspaceWindow(WindowID.settings, with: openWindow) }
             )
         }
@@ -234,7 +238,7 @@ struct HistoryView: View {
     private var statusMessage: String? {
         if let message = log.persistenceError { return message }
         if let readError { return readError }
-        if unreadableCount > 0 { return "\(unreadableCount) 个会话文件无法读取。" }
+        if unreadableCount > 0 { return L10n.tr("%@ 个会话文件无法读取。", "\(unreadableCount)") }
         return nil
     }
 
@@ -247,7 +251,7 @@ struct HistoryView: View {
                     .foregroundStyle(HistoryPalette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Button(log.unsavedSessions.isEmpty ? "重新读取" : "重试保存", action: refresh)
+                Button(log.unsavedSessions.isEmpty ? L10n.tr("重新读取") : L10n.tr("重试保存"), action: refresh)
                     .buttonStyle(HistoryArchiveActionStyle())
                     .disabled(isLoading)
             }
@@ -320,7 +324,7 @@ struct HistoryView: View {
             selectedID = liveID ?? archive.first?.id
         } catch {
             guard !Task.isCancelled, reloadGeneration == generation else { return }
-            readError = "读取会话记录失败。\(error.localizedDescription)"
+            readError = L10n.tr("读取会话记录失败。%@", error.localizedDescription)
         }
     }
 
@@ -377,7 +381,7 @@ struct HistoryView: View {
             do {
                 guard let result = try await BatchSessionExporter.presentExport(sessions, format: format, asZip: asZip) else { return }
                 if result.skippedCount > 0 {
-                    exportNotice = "\(result.skippedCount) 场会话没有字幕，未生成\(format.title)。"
+                    exportNotice = L10n.tr("%@ 场会话没有字幕，未生成%@。", "\(result.skippedCount)", format.title)
                 }
                 isSelecting = false
             } catch {
@@ -387,7 +391,7 @@ struct HistoryView: View {
     }
 
     private func updateRecord(_ session: TranscriptSession, summary: TranscriptSessionSummary) {
-        let updatedPreview = session.entries.first.map { "\(session.participant(for: $0).name)：\($0.original)" }
+        let updatedPreview = session.entries.first.map { L10n.tr("%@：%@", session.participant(for: $0).name, $0.original) }
             ?? session.interruptions?.first?.message ?? ""
         let updatedSummary = TranscriptSessionSummary(
             id: summary.id,
@@ -434,7 +438,7 @@ struct HistoryView: View {
             if isLoading { reloadGeneration += 1 }
             if let selectedID, deleted.contains(selectedID) { self.selectedID = nil }
         } catch {
-            deleteError = "清理未完成。\(error.localizedDescription)"
+            deleteError = L10n.tr("清理未完成。%@", error.localizedDescription)
             reloadGeneration += 1
         }
     }
@@ -484,8 +488,8 @@ private enum HistoryCleanupPeriod: CaseIterable, Hashable {
     }
 
     var title: String {
-        if let days = policy.days { return "\(days) 天前" }
-        return "全部已保存会话"
+        if let days = policy.days { return L10n.tr("%@ 天前", "\(days)") }
+        return L10n.tr("全部已保存会话")
     }
 }
 
@@ -604,7 +608,7 @@ private struct HistoryArchiveRail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("会话记录")
+            Text(L10n.tr("会话记录"))
                 .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(HistoryPalette.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -630,15 +634,15 @@ private struct HistoryArchiveRail: View {
 
     private var filterPills: some View {
         HStack(spacing: 6) {
-            HistoryFilterPill(title: "全部", count: totalCount, symbol: nil, tint: HistoryPalette.accent,
+            HistoryFilterPill(title: L10n.tr("全部"), count: totalCount, symbol: nil, tint: HistoryPalette.accent,
                               wash: HistoryPalette.accentWash, isSelected: filter == .all) { filter = .all }
-            HistoryFilterPill(title: "重点", count: starredCount, symbol: "star.fill", tint: HistoryPalette.bookmark,
+            HistoryFilterPill(title: L10n.tr("重点"), count: starredCount, symbol: "star.fill", tint: HistoryPalette.bookmark,
                               wash: HistoryPalette.bookmarkWash, isSelected: filter == .starred) { filter = .starred }
                 .disabled(starredCount == 0 && filter != .starred)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("筛选会话")
+        .accessibilityLabel(L10n.tr("筛选会话"))
     }
 
     private var search: some View {
@@ -659,15 +663,15 @@ private struct HistoryArchiveRail: View {
             }
             .buttonStyle(.plain)
             .keyboardShortcut("f", modifiers: .command)
-            .accessibilityLabel("聚焦会话搜索")
-            .accessibilityValue(isSearching ? "正在搜索" : "")
+            .accessibilityLabel(L10n.tr("聚焦会话搜索"))
+            .accessibilityValue(isSearching ? L10n.tr("正在搜索") : "")
             .task(id: isSearching) {
                 guard isSearching else { showsSearchProgress = false; return }
                 try? await Task.sleep(for: .milliseconds(250))
                 if !Task.isCancelled { showsSearchProgress = true }
             }
 
-            TextField("搜索会话", text: $searchText, prompt: Text("搜索字幕、发言者或日期"))
+            TextField(L10n.tr("搜索会话"), text: $searchText, prompt: Text(L10n.tr("搜索字幕、发言者或日期")))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundStyle(HistoryPalette.ink)
@@ -696,7 +700,7 @@ private struct HistoryArchiveRail: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清除搜索")
+                .accessibilityLabel(L10n.tr("清除搜索"))
             }
         }
         .padding(.horizontal, 8)
@@ -720,7 +724,7 @@ private struct HistoryArchiveRail: View {
                 LazyVStack(alignment: .leading, spacing: 15) {
                     if let live {
                         row(id: live.id, time: live.startedAt, preview: live.entries.last?.original ?? live.interruptions?.last?.message,
-                            count: live.entries.count, duration: nil, status: "进行中", starCount: live.starredCount)
+                            count: live.entries.count, duration: nil, status: .live, starCount: live.starredCount)
                     }
                     ForEach(archivedDays) { day in
                         VStack(alignment: .leading, spacing: 3) {
@@ -752,21 +756,21 @@ private struct HistoryArchiveRail: View {
         let end = session.endedAtForDisplay
         let duration = end.map { EchoFormatters.durationString(from: session.startedAt, to: $0) }
         let archiveRow = row(id: record.id, time: session.startedAt, preview: record.preview,
-                            count: session.entries.count, duration: duration, status: record.summary == nil ? "待保存" : nil,
+                            count: session.entries.count, duration: duration, status: record.summary == nil ? .unsaved : nil,
                             starCount: record.starredCount)
         if let summary = record.summary {
             archiveRow
                 .contextMenu {
-                    Button("在访达中显示") { SessionExporter.reveal(url: summary.url) }
+                    Button(L10n.tr("在访达中显示")) { SessionExporter.reveal(url: summary.url) }
                     Divider()
-                    Button("删除会话", role: .destructive) { onDelete(summary) }
+                    Button(L10n.tr("删除会话"), role: .destructive) { onDelete(summary) }
                 }
         } else {
             archiveRow
         }
     }
 
-    private func row(id: UUID, time: Date, preview: String?, count: Int, duration: String?, status: String?,
+    private func row(id: UUID, time: Date, preview: String?, count: Int, duration: String?, status: HistoryArchiveRow.Status?,
                      starCount: Int) -> some View {
         HistoryArchiveRow(
             time: time,
@@ -826,18 +830,20 @@ private struct HistoryArchiveRail: View {
         let selectedCount = ids.count { batchSelection.contains($0) }
         let allSelected = !ids.isEmpty && selectedCount == ids.count
         return VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 12) {
-                Button(allSelected ? "取消全选" : "全选") {
+            let selectionTitle = allSelected ? L10n.tr("取消全选") : L10n.tr("全选")
+            let actions = HStack(spacing: 12) {
+                Button(selectionTitle, systemImage: allSelected ? "minus.square" : "checkmark.square") {
                     if allSelected { batchSelection.subtract(ids) } else { batchSelection.formUnion(ids) }
                 }
                 .disabled(ids.isEmpty || isSearching)
-                Menu("导出所选") {
-                    Section("压缩包") {
+                .help(selectionTitle)
+                Menu(L10n.tr("导出所选"), systemImage: "square.and.arrow.up") {
+                    Section(L10n.tr("压缩包")) {
                         ForEach(TranscriptExportFormat.allCases) { format in
                             Button(format.title) { onExportSelection(format, true) }
                         }
                     }
-                    Section("文件夹") {
+                    Section(L10n.tr("文件夹")) {
                         ForEach(TranscriptExportFormat.allCases) { format in
                             Button(format.title) { onExportSelection(format, false) }
                         }
@@ -846,13 +852,18 @@ private struct HistoryArchiveRail: View {
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .disabled(selectedCount == 0 || isSearching)
+                .help(L10n.tr("导出所选"))
                 Spacer(minLength: 0)
-                Button("完成") { isSelecting = false }
+                Button(L10n.tr("完成")) { isSelecting = false }
                     .keyboardShortcut(.cancelAction)
             }
             .buttonStyle(HistoryArchiveActionStyle())
+            ViewThatFits(in: .horizontal) {
+                actions.labelStyle(.titleOnly)
+                actions.labelStyle(.iconOnly)
+            }
 
-            Text(isExporting ? "正在导出…" : "已选 \(selectedCount) 场")
+            Text(isExporting ? L10n.tr("正在导出…") : L10n.tr("已选 %@ 场", "\(selectedCount)"))
                 .font(.system(size: 11))
                 .monospacedDigit()
                 .foregroundStyle(HistoryPalette.muted)
@@ -865,17 +876,19 @@ private struct HistoryArchiveRail: View {
     private var browseFooter: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Button(isLoading ? "正在读取" : "刷新", action: onRefresh)
+                let actions = HStack(spacing: 8) {
+                    Button(isLoading ? L10n.tr("正在读取") : L10n.tr("刷新"), systemImage: "arrow.clockwise", action: onRefresh)
+                        .help(L10n.tr("刷新会话"))
                         .disabled(isLoading)
                         .keyboardShortcut("r", modifiers: .command)
-                        .accessibilityLabel(isLoading ? "正在读取会话" : "刷新会话")
-                    Button("选择") { isSelecting = true }
+                        .accessibilityLabel(isLoading ? L10n.tr("正在读取会话") : L10n.tr("刷新会话"))
+                    Button(L10n.tr("选择"), systemImage: "checklist") { isSelecting = true }
                         .disabled(orderedIDs.isEmpty)
-                        .help("选择多场会话并批量导出")
-                    Button("文件夹", action: onOpenFolder)
-                        .accessibilityLabel("在访达中打开记录文件夹")
-                    Menu("清理") {
+                        .help(L10n.tr("选择多场会话并批量导出"))
+                    Button(L10n.tr("文件夹"), systemImage: "folder", action: onOpenFolder)
+                        .help(L10n.tr("在访达中打开记录文件夹"))
+                        .accessibilityLabel(L10n.tr("在访达中打开记录文件夹"))
+                    Menu(L10n.tr("清理"), systemImage: "trash") {
                         ForEach(cleanupRequests, id: \.period) { request in
                             Button(request.period.title) { onCleanup(request) }
                                 .disabled(request.summaries.isEmpty)
@@ -884,14 +897,20 @@ private struct HistoryArchiveRail: View {
                     .menuStyle(.button)
                     .menuIndicator(.hidden)
                     .disabled(cleanupRequests.allSatisfy { $0.summaries.isEmpty })
+                    .help(L10n.tr("清理"))
                     Spacer(minLength: 0)
-                    Button("设置", action: onOpenSettings)
-                        .accessibilityLabel("打开设置")
+                    Button(L10n.tr("设置"), systemImage: "gearshape", action: onOpenSettings)
+                        .help(L10n.tr("打开设置"))
+                        .accessibilityLabel(L10n.tr("打开设置"))
                 }
                 .buttonStyle(HistoryArchiveActionStyle())
+                ViewThatFits(in: .horizontal) {
+                    actions.labelStyle(.titleOnly)
+                    actions.labelStyle(.iconOnly)
+                }
 
                 if !automaticSaving {
-                    Button("开启自动保存", action: onOpenSettings)
+                    Button(L10n.tr("开启自动保存"), action: onOpenSettings)
                         .buttonStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(HistoryPalette.muted)
@@ -914,21 +933,23 @@ private struct HistoryDay: Identifiable {
 private enum HistoryDayLabel {
     static func text(for date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "今天" }
-        if calendar.isDateInYesterday(date) { return "昨天" }
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let day = "\(components.month ?? 1)月\(components.day ?? 1)日"
-        guard let year = components.year, year != calendar.component(.year, from: Date()) else { return day }
-        return "\(year)年\(day)"
+        if calendar.isDateInToday(date) { return L10n.tr("今天") }
+        if calendar.isDateInYesterday(date) { return L10n.tr("昨天") }
+        if calendar.isDate(date, equalTo: Date(), toGranularity: .year) {
+            return date.formatted(.dateTime.month().day())
+        }
+        return date.formatted(.dateTime.year().month().day())
     }
 }
 
 private struct HistoryArchiveRow: View {
+    enum Status { case live, unsaved }
+
     let time: Date
     let preview: String?
     let count: Int
     let duration: String?
-    let status: String?
+    let status: Status?
     var starCount = 0
     var hit: TranscriptSearchHit? = nil
     /// `nil` outside batch selection; otherwise whether this row is checked.
@@ -983,7 +1004,7 @@ private struct HistoryArchiveRow: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(preview ?? "暂无字幕")
+            Text(preview ?? L10n.tr("暂无字幕"))
                 .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(preview == nil ? HistoryPalette.muted : HistoryPalette.ink)
                 .lineSpacing(2)
@@ -997,18 +1018,18 @@ private struct HistoryArchiveRow: View {
                     .lineSpacing(2)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("匹配片段：\(hit.snippet)")
+                    .accessibilityLabel(L10n.tr("匹配片段：%@", hit.snippet))
             }
 
             HStack(spacing: 9) {
                 if let status {
-                    let tint = status == "进行中" ? HistoryPalette.accent : EchoPanelPalette.warning
+                    let tint = status == .live ? HistoryPalette.accent : EchoPanelPalette.warning
                     HStack(spacing: 4) {
                         Circle()
                             .fill(tint)
                             .frame(width: 5, height: 5)
                             .accessibilityHidden(true)
-                        Text(status).fontWeight(.medium)
+                        Text(status == .live ? L10n.tr("进行中") : L10n.tr("待保存")).fontWeight(.medium)
                     }
                     .foregroundStyle(tint)
                 }
@@ -1020,15 +1041,15 @@ private struct HistoryArchiveRow: View {
                         Text("\(starCount)")
                     }
                     .foregroundStyle(HistoryPalette.bookmark)
-                    .accessibilityLabel("\(starCount) 条重点")
+                    .accessibilityLabel(L10n.tr("%@ 条重点", "\(starCount)"))
                 }
                 Spacer(minLength: 0)
                 if let hit, hit.matchCount > 1 {
-                    Text("\(hit.matchCount) 处")
+                    Text(L10n.tr("%@ 处", "\(hit.matchCount)"))
                         .foregroundStyle(HistoryPalette.accent)
-                        .accessibilityLabel("\(hit.matchCount) 处匹配")
+                        .accessibilityLabel(L10n.tr("%@ 处匹配", "\(hit.matchCount)"))
                 }
-                Text("\(count) 条")
+                Text(L10n.tr("%@ 条", "\(count)"))
             }
             .font(.system(size: 11))
             .monospacedDigit()
@@ -1084,7 +1105,7 @@ private struct HistoryFilterPill: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = isEnabled && $0 }
-        .accessibilityLabel("\(title)，\(count) 场")
+        .accessibilityLabel(L10n.tr("%@，%@ 场", title, "\(count)"))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -58,9 +58,9 @@ enum AudioSourceIssue: LocalizedError, Equatable {
 
     var message: String {
         switch self {
-        case .microphoneAccess(.restricted): "麦克风访问受系统限制，请联系设备管理员。"
-        case .microphoneAccess: "请在「隐私与安全性 › 麦克风」中允许 EchoLens，然后重试。"
-        case .systemAudioAccess: "无法访问系统音频，请在「隐私与安全性 › 录屏与系统录音」中检查 EchoLens 的录音权限。"
+        case .microphoneAccess(.restricted): L10n.tr("麦克风访问受系统限制，请联系设备管理员。")
+        case .microphoneAccess: L10n.tr("请在「隐私与安全性 › 麦克风」中允许 EchoLens，然后重试。")
+        case .systemAudioAccess: L10n.tr("无法访问系统音频，请在「隐私与安全性 › 录屏与系统录音」中检查 EchoLens 的录音权限。")
         case .failure(let message): message
         }
     }

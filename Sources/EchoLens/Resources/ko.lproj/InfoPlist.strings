@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "EchoLens는 사용자의 말을 실시간으로 텍스트로 변환하고 번역하기 위해 마이크를 사용합니다.";
+"NSAudioCaptureUsageDescription" = "EchoLens는 상대방의 말을 실시간으로 텍스트로 변환하고 번역하기 위해 스피커나 헤드폰으로 재생되는 시스템 오디오를 녹음합니다.";
+"NSLocalNetworkUsageDescription" = "로컬 네트워크의 번역 서비스를 설정하면 EchoLens가 해당 서비스에 연결해 모델 목록과 번역 결과를 가져옵니다.";
+"NSScreenCaptureUsageDescription" = "EchoLens에서 화면 번역을 시작할 때 선택한 영역의 텍스트를 인식하려면 화면 기록 권한이 필요합니다.";

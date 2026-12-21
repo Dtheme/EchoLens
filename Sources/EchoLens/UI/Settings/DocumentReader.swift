@@ -105,7 +105,7 @@ struct DocumentReader: View {
                                let hoveringID, let i = index.position(for: hoveringID),
                                let translated = segments[i].translatedText {
                                 glance(mode == .original ? translated : segments[i].sourceText,
-                                       title: mode == .original ? "译文" : "原文", ordinal: segments[i].ordinal)
+                                       title: mode == .original ? L10n.tr("译文") : L10n.tr("原文"), ordinal: segments[i].ordinal)
                             }
                         }
                 }.frame(minWidth: 300)
@@ -186,20 +186,20 @@ struct DocumentReader: View {
                         HStack(spacing: 6) {
                             if isTranslating {
                                 ProgressView(value: document.progressFraction).progressViewStyle(.circular).controlSize(.mini)
-                                Text("翻译中 \(document.completedSegments) / \(segments.count)")
+                                Text(L10n.tr("翻译中 %@ / %@", "\(document.completedSegments)", "\(segments.count)"))
                                 if let eta = document.estimatedRemainingSeconds, eta >= 1 {
-                                    Text(eta < 60 ? "约 \(Int(ceil(eta))) 秒" : "约 \(Int(ceil(eta / 60))) 分钟")
+                                    Text(eta < 60 ? L10n.tr("约 %@ 秒", "\(Int(ceil(eta)))") : L10n.tr("约 %@ 分钟", "\(Int(ceil(eta / 60)))"))
                                 }
                             } else {
                                 if document.isTranslated {
                                     Image(systemName: "checkmark.circle.fill").foregroundStyle(EchoPanelPalette.liveDot)
                                 }
                                 if let pair = document.resolvedPairLabel { Text(pair) }
-                                if let pages = document.ast?.pageCount { Text("\(pages) 页") }
+                                if let pages = document.ast?.pageCount { Text(L10n.tr("%@ 页", "\(pages)")) }
                                 if document.canExport && !document.isTranslated {
-                                    Text("已译 \(document.completedSegments) / \(segments.count)")
+                                    Text(L10n.tr("已译 %@ / %@", "\(document.completedSegments)", "\(segments.count)"))
                                 } else {
-                                    Text("\(segments.count) \(document.format.isSubtitle ? "条" : "段")")
+                                    Text(document.format.isSubtitle ? L10n.tr("%@ 条字幕", "\(segments.count)") : L10n.tr("%@ 段", "\(segments.count)"))
                                 }
                             }
                         }
@@ -208,7 +208,7 @@ struct DocumentReader: View {
                 }.lineLimit(1).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("目录与文件操作 (⌘⇧O)")
+            .help(L10n.tr("目录与文件操作 (⌘⇧O)"))
             .frame(minWidth: 126, alignment: .leading)
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .popover(isPresented: $showsOutline, arrowEdge: .bottom) { outline }
@@ -222,7 +222,7 @@ struct DocumentReader: View {
             }
             HStack(spacing: 14) {
                 if document.format == .pdf {
-                    icon("doc.richtext", label: "对照 PDF 原稿", active: showsPDF) {
+                    icon("doc.richtext", label: L10n.tr("对照 PDF 原稿"), active: showsPDF) {
                         showsPDF.toggle()
                         if showsPDF, let topID, let position = index.position(for: topID) {
                             page = segments[position].pageNumber ?? 1
@@ -230,10 +230,10 @@ struct DocumentReader: View {
                     }
                 }
                 if document.canExport {
-                    icon("checklist", label: "核对译文", active: tool == .review) { toggle(.review) }
+                    icon("checklist", label: L10n.tr("核对译文"), active: tool == .review) { toggle(.review) }
                         .disabled(isBusy)
                 }
-                icon("magnifyingglass", label: "查找原文和译文 (⌘F)", active: tool == .search) {
+                icon("magnifyingglass", label: L10n.tr("查找原文和译文 (⌘F)"), active: tool == .search) {
                     if tool == .search { searchFocused = true }
                     else { toggle(.search) }
                 }
@@ -265,7 +265,7 @@ struct DocumentReader: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: option.symbol)
-                        if !iconsOnly { Text(option == .parallel && narrowColumns ? "自动" : option.rawValue) }
+                        if !iconsOnly { Text(option == .parallel && narrowColumns ? L10n.tr("自动") : option.title) }
                     }
                     .font(.system(size: 12, weight: .medium))
                     .padding(.horizontal, iconsOnly ? 7 : 10)
@@ -275,8 +275,8 @@ struct DocumentReader: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .help(option == .parallel ? "左右对照，窄窗自动切换为逐段对照" : option.rawValue)
-                .accessibilityLabel(option.rawValue)
+                .help(option == .parallel ? L10n.tr("左右对照，窄窗自动切换为逐段对照") : option.title)
+                .accessibilityLabel(option.title)
                 .accessibilityAddTraits(readingMode == option ? .isSelected : [])
             }
         }
@@ -286,27 +286,27 @@ struct DocumentReader: View {
 
     private var typeMenu: some View {
         Menu {
-            Button("放大文字") { fontSize += 1 }
+            Button(L10n.tr("放大文字")) { fontSize += 1 }
                 .keyboardShortcut("=", modifiers: .command).disabled(fontSize >= 26)
-            Button("缩小文字") { fontSize -= 1 }
+            Button(L10n.tr("缩小文字")) { fontSize -= 1 }
                 .keyboardShortcut("-", modifiers: .command).disabled(fontSize <= 13)
-            Button("恢复默认字号（当前 \(Int(fontSize))）") { fontSize = 17 }
+            Button(L10n.tr("恢复默认字号（当前 %@）", "\(Int(fontSize))")) { fontSize = 17 }
                 .keyboardShortcut("0", modifiers: .command)
             Divider()
-            Toggle("衬线字体", isOn: $serif)
-            Toggle("宽松行距", isOn: $spacious)
-            Toggle("逐段对照时译文在上", isOn: $translationFirst)
+            Toggle(L10n.tr("衬线字体"), isOn: $serif)
+            Toggle(L10n.tr("宽松行距"), isOn: $spacious)
+            Toggle(L10n.tr("逐段对照时译文在上"), isOn: $translationFirst)
         } label: {
             Image(systemName: "textformat").font(.system(size: 16, weight: .medium))
                 .frame(width: 26, height: 28)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("阅读排版").accessibilityLabel("阅读排版")
+        .help(L10n.tr("阅读排版")).accessibilityLabel(L10n.tr("阅读排版"))
     }
 
     private var outline: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("文档目录").font(.headline)
+            Text(L10n.tr("文档目录")).font(.headline)
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
@@ -338,9 +338,9 @@ struct DocumentReader: View {
             }
             Divider()
             HStack {
-                Button("在访达中显示") { showsOutline = false; onReveal() }
+                Button(L10n.tr("在访达中显示")) { showsOutline = false; onReveal() }
                 Spacer()
-                Button("移除文件", role: .destructive) { showsOutline = false; onRemove() }.disabled(isBusy)
+                Button(L10n.tr("移除文件"), role: .destructive) { showsOutline = false; onRemove() }.disabled(isBusy)
             }
         }.padding(16).frame(width: 312)
     }
@@ -348,14 +348,14 @@ struct DocumentReader: View {
     private func toolBar(_ tool: Tool) -> some View {
         HStack(spacing: 10) {
             if tool == .search {
-                TextField("查找原文和译文", text: $query)
+                TextField(L10n.tr("查找原文和译文"), text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($searchFocused)
                     .onAppear { searchFocused = true }
                     .onSubmit { advance(1) }
                     .onExitCommand { closeTool(returnToOrigin: true) }
             } else {
-                Label("核对译文", systemImage: "checklist")
+                Label(L10n.tr("核对译文"), systemImage: "checklist")
                 Spacer(minLength: 5)
             }
             if tool == .review && review == nil || tool == .search && searching {
@@ -363,20 +363,20 @@ struct DocumentReader: View {
             } else if resultCount > 0 {
                 Text("\(cursor + 1) / \(resultCount)").monospacedDigit()
             } else if tool == .review || !term.isEmpty {
-                Text(tool == .review ? "未发现差异" : "无匹配结果")
+                Text(tool == .review ? L10n.tr("未发现差异") : L10n.tr("无匹配结果"))
             }
             HStack(spacing: 4) {
-                Button { advance(-1) } label: { Label("上一处", systemImage: "chevron.up") }
+                Button { advance(-1) } label: { Label(L10n.tr("上一处"), systemImage: "chevron.up") }
                     .keyboardShortcut("g", modifiers: [.command, .shift])
-                Button { advance(1) } label: { Label("下一处", systemImage: "chevron.down") }
+                Button { advance(1) } label: { Label(L10n.tr("下一处"), systemImage: "chevron.down") }
                     .keyboardShortcut("g", modifiers: .command)
             }.labelStyle(.iconOnly).disabled(resultCount == 0)
-            Button("返回原处") { closeTool(returnToOrigin: true) }
-                .help("关闭并回到进入前的位置")
+            Button(L10n.tr("返回原处")) { closeTool(returnToOrigin: true) }
+                .help(L10n.tr("关闭并回到进入前的位置"))
             Button { closeTool(returnToOrigin: false) } label: {
-                Label("留在当前位置", systemImage: "xmark").labelStyle(.iconOnly)
+                Label(L10n.tr("留在当前位置"), systemImage: "xmark").labelStyle(.iconOnly)
             }
-            .buttonStyle(.plain).help("关闭并留在当前位置")
+            .buttonStyle(.plain).help(L10n.tr("关闭并留在当前位置"))
         }
         .controlSize(.small).font(.callout)
         .padding(.horizontal, 20).frame(height: 44)
@@ -473,8 +473,8 @@ struct DocumentReader: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if mode == .parallel {
                 HStack(spacing: 64) {
-                    columnTitle("原文", color: EchoPanelPalette.detailInk)
-                    columnTitle("译文", color: EchoPanelPalette.liveDot)
+                    columnTitle(L10n.tr("原文"), color: EchoPanelPalette.detailInk)
+                    columnTitle(L10n.tr("译文"), color: EchoPanelPalette.liveDot)
                 }
                 .padding(.horizontal, 34).frame(maxWidth: width).padding(.horizontal, 12)
                 .frame(maxWidth: .infinity).frame(height: 42)
@@ -528,7 +528,7 @@ private struct DocumentScrubber: View {
         HStack(spacing: 16) {
             HStack(spacing: 7) {
                 Image(systemName: "book")
-                Text(index.entry(for: segments[current].id)?.title ?? "阅读位置")
+                Text(index.entry(for: segments[current].id)?.title ?? L10n.tr("阅读位置"))
                     .lineLimit(1)
             }
             .frame(maxWidth: 205, alignment: .leading)
@@ -560,7 +560,7 @@ private struct DocumentScrubber: View {
                         let segment = segments[preview]
                         let boxWidth = min(340, width + 110)
                         VStack(alignment: .leading, spacing: 7) {
-                            Text("第 \(segment.ordinal) \(segment.kind == .subtitleCue ? "条" : "段")")
+                            Text(segment.kind == .subtitleCue ? L10n.tr("第 %@ 条", "\(segment.ordinal)") : L10n.tr("第 %@ 段", "\(segment.ordinal)"))
                                 .font(.caption.monospacedDigit()).foregroundStyle(EchoPanelPalette.liveDot)
                             Text(segment.sourceText).foregroundStyle(EchoPanelPalette.consoleInk)
                             if let translation = segment.translatedText {
@@ -577,8 +577,8 @@ private struct DocumentScrubber: View {
                     }
                 }
                 .accessibilityElement()
-                .accessibilityLabel("阅读位置")
-                .accessibilityValue("第 \(current + 1) 段，共 \(segments.count) 段")
+                .accessibilityLabel(L10n.tr("阅读位置"))
+                .accessibilityValue(L10n.tr("第 %@ 段，共 %@ 段", "\(current + 1)", "\(segments.count)"))
                 .accessibilityAdjustableAction { direction in
                     topID = segments[min(segments.count - 1, max(0, current + (direction == .increment ? 1 : -1)))].id
                 }
@@ -586,7 +586,7 @@ private struct DocumentScrubber: View {
             .frame(minWidth: 90).frame(height: 26)
             Text("\(current + 1) / \(segments.count)").monospacedDigit().fixedSize()
             if let pinned {
-                Button("回到第 \(pinned + 1) 段") { topID = pinned }.buttonStyle(.plain).foregroundStyle(EchoPanelPalette.liveDot)
+                Button(L10n.tr("回到第 %@ 段", "\(pinned + 1)")) { topID = pinned }.buttonStyle(.plain).foregroundStyle(EchoPanelPalette.liveDot)
             }
         }
         .font(.system(size: 12))

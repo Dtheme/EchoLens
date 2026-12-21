@@ -76,7 +76,7 @@ struct TranslationWorkflowTests {
         #expect(region.result?.text == quick.result?.text)
         quick.clear()
         #expect(quick.undoClear())
-        #expect(quick.result?.providerLabel == "常用译法")
+        #expect(quick.result?.providerLabel == L10n.tr("常用译法"))
         quick.clear()
         try state.quickPhrasebook.save(request, translation: "推送更新")
         #expect(quick.undoClear())
@@ -95,7 +95,7 @@ struct TranslationWorkflowTests {
     @Test func documentReviewSurfacesDroppedSubtitleTags() async throws {
         var segment = TranslationSegment(id: 42, ordinal: 1, sourceText: "<i>Hello</i>", translatedText: "你好", kind: .subtitleCue)
         var review = try await DocumentReview.scan([segment])
-        #expect(review.warnings[42] == "字幕标记差异")
+        #expect(review.warnings[42] == L10n.tr("字幕标记差异"))
         segment.translatedText = "<i>你好</i>"
         review.recheck(segment)
         #expect(review.flagged.isEmpty)
@@ -108,7 +108,7 @@ struct TranslationWorkflowTests {
         var report = try await DocumentReview.scan([good, bad, missing])
         #expect(report.flagged.map(\.id) == [3, 19])
         #expect(report.warnings[3]?.contains("25%") == true)
-        #expect(report.warnings[19] == "缺少译文")
+        #expect(report.warnings[19] == L10n.tr("缺少译文"))
         bad.translatedText = "节省 60%"
         report.recheck(bad)
         #expect(report.warnings[3]?.contains("60%") == true)

@@ -26,15 +26,15 @@ enum MenuBarSessionStatus {
 
     var title: String {
         switch self {
-        case .idle: "待机"
-        case .starting: "启动中…"
-        case .openingSystemAudio: "启动音频中…"
-        case .running: "翻译中"
-        case .paused: "已暂停"
-        case .interrupted: "音频中断"
-        case .recovering: "恢复音频中…"
-        case .noInput: "未启用音频"
-        case .stopping: "停止中…"
+        case .idle: L10n.tr("待机")
+        case .starting: L10n.tr("启动中…")
+        case .openingSystemAudio: L10n.tr("启动音频中…")
+        case .running: L10n.tr("翻译中")
+        case .paused: L10n.tr("已暂停")
+        case .interrupted: L10n.tr("音频中断")
+        case .recovering: L10n.tr("恢复音频中…")
+        case .noInput: L10n.tr("未启用音频")
+        case .stopping: L10n.tr("停止中…")
         }
     }
 
@@ -120,15 +120,17 @@ struct MenuBarSessionControl: View {
         VStack(spacing: 11) {
             VStack(spacing: 11) {
                 HStack(spacing: 8) {
-                    Text("实时翻译")
+                    Text(L10n.tr("实时翻译"))
                         .font(.system(size: 17, weight: .semibold))
                         .tracking(-0.3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundStyle(EchoPanelPalette.consoleTitle)
                         .accessibilityAddTraits(.isHeader)
 
                     Spacer(minLength: 8)
 
-                    actionControls
+                    actionControls.fixedSize()
                 }
                 .padding(.horizontal, 1)
 
@@ -150,10 +152,10 @@ struct MenuBarSessionControl: View {
         let needsAudio = phase == .idle && !state.micEnabled && !state.systemEnabled
         let shortcut = HotkeyManager.shared.shortcut(for: .startStopTranslation).display
         let presentation: (title: String, symbol: String?) = switch phase {
-        case .idle: ("开始翻译", "play.fill")
-        case .starting: ("取消启动", nil)
-        case .running: ("停止", "stop.fill")
-        case .stopping: ("停止中", nil)
+        case .idle: (L10n.tr("开始翻译"), "play.fill")
+        case .starting: (L10n.tr("取消启动"), nil)
+        case .running: (L10n.tr("停止"), "stop.fill")
+        case .stopping: (L10n.tr("停止中"), nil)
         }
 
         return HStack(spacing: 5) {
@@ -164,12 +166,12 @@ struct MenuBarSessionControl: View {
                     HStack(spacing: 5) {
                         actionIcon(paused ? "play.fill" : "pause.fill")
                             .frame(width: 12)
-                        Text(paused ? "继续" : "暂停")
+                        Text(paused ? L10n.tr("继续") : L10n.tr("暂停"))
                     }
                 }
                 .buttonStyle(SessionButtonStyle(prominent: paused))
-                .help(paused ? "继续当前会话采集" : "暂停采集并保留当前会话")
-                .accessibilityLabel(paused ? "继续" : "暂停")
+                .help(paused ? L10n.tr("继续当前会话采集") : L10n.tr("暂停采集并保留当前会话"))
+                .accessibilityLabel(paused ? L10n.tr("继续") : L10n.tr("暂停"))
                 .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
 
@@ -186,8 +188,8 @@ struct MenuBarSessionControl: View {
             }
             .buttonStyle(SessionButtonStyle(prominent: phase == .idle))
             .disabled(phase == .stopping || needsAudio)
-            .help(needsAudio ? "请先启用麦克风或系统音频" : actionHelp(for: phase, shortcut: shortcut))
-            .accessibilityHint(needsAudio ? "请先启用麦克风或系统音频" : "")
+            .help(needsAudio ? L10n.tr("请先启用麦克风或系统音频") : actionHelp(for: phase, shortcut: shortcut))
+            .accessibilityHint(needsAudio ? L10n.tr("请先启用麦克风或系统音频") : "")
         }
         .animation(reduceMotion ? nil : PanelMotion.change, value: phase)
     }
@@ -200,9 +202,9 @@ struct MenuBarSessionControl: View {
 
     private func actionHelp(for phase: ActionState, shortcut: String) -> String {
         switch phase {
-        case .idle: "开始翻译（\(shortcut)）"
-        case .starting: "取消启动（\(shortcut)）"
-        case .running: "停止翻译（\(shortcut)）"
+        case .idle: L10n.tr("开始翻译（%@）", shortcut)
+        case .starting: L10n.tr("取消启动（%@）", shortcut)
+        case .running: L10n.tr("停止翻译（%@）", shortcut)
         case .stopping: ""
         }
     }
@@ -290,14 +292,14 @@ private struct MenuBarLiveMonitor: View {
         .padding(.vertical, 11)
         .background(EchoPanelPalette.transcript, in: shape)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("实时字幕")
+        .accessibilityLabel(L10n.tr("实时字幕"))
         .animation(reduceMotion ? nil : PanelMotion.change, value: status)
         .animation(reduceMotion ? nil : PanelMotion.release, value: caption != nil)
         .animation(reduceMotion ? nil : PanelMotion.release, value: hasTranslation)
     }
 
     private func listeningPlaceholder(_ status: MenuBarSessionStatus) -> some View {
-        let title = status == .running ? "正在聆听…" : status.title
+        let title = status == .running ? L10n.tr("正在聆听…") : status.title
 
         return HStack(spacing: 7) {
             Image(systemName: status == .paused ? "pause.circle" : "waveform")
@@ -385,14 +387,14 @@ private struct MenuBarChannels: View {
                 HStack(spacing: 5) {
                     Spacer(minLength: 0)
                     if !isBothAuto {
-                        Button("恢复自动") {
+                        Button(L10n.tr("恢复自动")) {
                             withAnimation(EchoTheme.spring(reduceMotion: reduceMotion)) {
                                 state.resetSourceLanguageSelections()
                             }
                             SessionController.shared.applySettingsChange()
                         }
                         .buttonStyle(PanelFooterButtonStyle())
-                        .help("两路均恢复为自动识别")
+                        .help(L10n.tr("两路均恢复为自动识别"))
                     }
 
                     if canSwapSourceLanguages {
@@ -402,10 +404,10 @@ private struct MenuBarChannels: View {
                             }
                             SessionController.shared.applySettingsChange()
                         } label: {
-                            Label("互换方向", systemImage: "arrow.left.arrow.right")
+                            Label(L10n.tr("互换方向"), systemImage: "arrow.left.arrow.right")
                         }
                         .buttonStyle(PanelFooterButtonStyle())
-                        .help("互换两路翻译方向")
+                        .help(L10n.tr("互换两路翻译方向"))
                     }
                 }
             }
@@ -421,27 +423,28 @@ struct MenuBarInlineSettings: View {
     let onSelectEngine: (TranslationEngineChoice) -> Void
 
     private var routeDeviceName: String? {
+        guard state.currentRoute != .unknown else { return nil }
         let name = state.currentRoute.deviceName
-        return name.isEmpty || name == "未知设备" ? nil : name
+        return name.isEmpty || name == L10n.tr("未知设备") ? nil : name
     }
 
     var body: some View {
         @Bindable var bindableState = state
-        let historyAction = state.subtitleInteractive ? "退出字幕历史" : "浏览字幕历史"
-        let layoutAction = state.isLayoutEditing ? "完成字幕条布局调整" : "调整字幕条位置、宽度或高度"
+        let historyAction = state.subtitleInteractive ? L10n.tr("退出字幕历史") : L10n.tr("浏览字幕历史")
+        let layoutAction = state.isLayoutEditing ? L10n.tr("完成字幕条布局调整") : L10n.tr("调整字幕条位置、宽度或高度")
         let historyShortcut = HotkeyManager.shared.shortcut(for: .toggleSubtitleHistory).display
         let layoutShortcut = HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display
 
         return VStack(spacing: 0) {
-            settingRow("屏幕字幕", symbol: "captions.bubble") {
+            settingRow(L10n.tr("屏幕字幕"), symbol: "captions.bubble") {
                 HStack(spacing: 5) {
                     if state.displayMode == .subtitleBar {
                         HStack(spacing: 0) {
                             MicroIconToggle(
                                 symbol: state.subtitlePinned ? "pin.fill" : "pin",
                                 isOn: state.subtitlePinned,
-                                help: state.subtitlePinned ? "取消固定后可拖动字幕条" : "固定位置并点击穿透",
-                                accessibilityLabel: state.subtitlePinned ? "取消固定字幕条" : "固定字幕条"
+                                help: state.subtitlePinned ? L10n.tr("取消固定后可拖动字幕条") : L10n.tr("固定位置并点击穿透"),
+                                accessibilityLabel: state.subtitlePinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条")
                             ) {
                                 OverlayController.shared.setSubtitlePinned(!state.subtitlePinned)
                             }
@@ -449,7 +452,7 @@ struct MenuBarInlineSettings: View {
                             MicroIconToggle(
                                 symbol: state.subtitleInteractive ? "lock.open.fill" : "scroll",
                                 isOn: state.subtitleInteractive,
-                                help: "\(historyAction)（\(historyShortcut)）",
+                                help: L10n.tr("%@（%@）", historyAction, historyShortcut),
                                 accessibilityLabel: historyAction
                             ) {
                                 OverlayController.shared.toggleInteractive()
@@ -458,7 +461,7 @@ struct MenuBarInlineSettings: View {
                             MicroIconToggle(
                                 symbol: state.isLayoutEditing ? "checkmark" : "arrow.up.left.and.arrow.down.right",
                                 isOn: state.isLayoutEditing,
-                                help: state.subtitlePinned ? "取消固定后可调整尺寸" : "\(layoutAction)（\(layoutShortcut)）",
+                                help: state.subtitlePinned ? L10n.tr("取消固定后可调整尺寸") : L10n.tr("%@（%@）", layoutAction, layoutShortcut),
                                 accessibilityLabel: layoutAction
                             ) {
                                 OverlayController.shared.toggleLayoutEditing()
@@ -471,7 +474,7 @@ struct MenuBarInlineSettings: View {
                         }
                     }
 
-                    InlineValueMenu("屏幕字幕", selection: state.displayMode.displayName) {
+                    InlineValueMenu(L10n.tr("屏幕字幕"), selection: state.displayMode.displayName) {
                         ForEach(DisplayMode.allCases) { mode in
                             Button {
                                 if state.displayMode != mode { state.displayMode = mode }
@@ -487,11 +490,11 @@ struct MenuBarInlineSettings: View {
                 }
             }
 
-            settingRow("翻译引擎", symbol: "cpu", hasSecondaryValue: missingAPIKey) {
+            settingRow(L10n.tr("翻译引擎"), symbol: "cpu", hasSecondaryValue: missingAPIKey) {
                 InlineValueMenu(
-                    "翻译引擎",
+                    L10n.tr("翻译引擎"),
                     selection: state.translationEngineChoice.displayName,
-                    detail: missingAPIKey ? .below("未配置", tint: EchoPanelPalette.warning) : nil
+                    detail: missingAPIKey ? .below(L10n.tr("未配置"), tint: EchoPanelPalette.warning) : nil
                 ) {
                     ForEach(TranslationEngineChoice.allCases) { choice in
                         Button {
@@ -507,9 +510,9 @@ struct MenuBarInlineSettings: View {
                 }
             }
 
-            settingRow("音频输出", symbol: "headphones", hasSecondaryValue: routeDeviceName != nil) {
+            settingRow(L10n.tr("音频输出"), symbol: "headphones", hasSecondaryValue: routeDeviceName != nil) {
                 InlineValueMenu(
-                    "音频输出",
+                    L10n.tr("音频输出"),
                     selection: state.routeMode.displayName,
                     detail: routeDeviceName.map { .below($0) }
                 ) {
@@ -528,15 +531,15 @@ struct MenuBarInlineSettings: View {
                         }
                     }
                 }
-                .help(routeDeviceName.map { "\($0)\n按听音方式调整回声抑制" } ?? "按听音方式调整回声抑制")
+                .help(routeDeviceName.map { L10n.tr("%@\n按听音方式调整回声抑制", $0) } ?? L10n.tr("按听音方式调整回声抑制"))
             }
 
             settingRow(
-                "翻译时静音",
+                L10n.tr("翻译时静音"),
                 symbol: "speaker.slash",
-                note: (state.outputIsMuted && !state.muteSystemOutputWhileRunning) ? "已静音" : nil
+                note: (state.outputIsMuted && !state.muteSystemOutputWhileRunning) ? L10n.tr("已静音") : nil
             ) {
-                Toggle("翻译时静音", isOn: $bindableState.muteSystemOutputWhileRunning)
+                Toggle(L10n.tr("翻译时静音"), isOn: $bindableState.muteSystemOutputWhileRunning)
                     .toggleStyle(EchoSwitchStyle.menuBar)
                     .fixedSize()
                     .padding(.trailing, 5)
@@ -544,7 +547,7 @@ struct MenuBarInlineSettings: View {
                         SessionController.shared.applyCaptureSettingsChange()
                     }
             }
-            .help("翻译时静音，继续采集系统音频")
+            .help(L10n.tr("翻译时静音，继续采集系统音频"))
         }
         .padding(.horizontal, 6)
         .animation(EchoTheme.gentleEase(reduceMotion: reduceMotion), value: state.displayMode)
@@ -595,8 +598,8 @@ struct MenuBarBluetoothWarningBanner: View {
         PanelNotice(
             symbol: "exclamationmark.triangle",
             tint: EchoPanelPalette.warning,
-            message: "蓝牙麦克风处于通话模式，音质会降低。",
-            actionTitle: builtInUID == nil ? nil : "切到内置",
+            message: L10n.tr("蓝牙麦克风处于通话模式，音质会降低。"),
+            actionTitle: builtInUID == nil ? nil : L10n.tr("切到内置"),
             action: builtInUID.map { uid in
                 {
                     state.micDeviceUID = uid

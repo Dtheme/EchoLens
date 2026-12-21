@@ -12,18 +12,21 @@ enum TranslatorError: LocalizedError {
     case languageNotInstalled(String)
     case unsupportedLanguagePair(String)
     case temporarilyUnavailable(String)
+    case networkFailure(String, isTemporary: Bool)
     case http(Int, String)
     case badResponse(String)
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey(let engine): return "请在「设置 › 翻译」中填写 \(engine) 的 API Key。"
+        case .missingAPIKey(let engine): return L10n.tr("请在「设置 › 翻译」中填写 %@ 的 API Key。", engine)
         case .languageNotInstalled(let pair):
-            return "请在「设置 › 语言」查看 \(pair) 离线语言包。\n未下载请点「下载」，下载中请等待。"
-        case .unsupportedLanguagePair(let pair): return "Apple 翻译不支持 \(pair)，请更换翻译方向。"
+            return L10n.tr("请在「设置 › 语言」查看 %@ 离线语言包。\n未下载请点「下载」，下载中请等待。", pair)
+        case .unsupportedLanguagePair(let pair): return L10n.tr("Apple 翻译不支持 %@，请更换翻译方向。", pair)
         case .temporarilyUnavailable(let message): return message
-        case .http(let code, let msg): return "翻译服务错误 \(code)：\(msg)"
-        case .badResponse(let msg): return "翻译服务返回异常：\(msg)"
+        case .networkFailure(let message, let isTemporary):
+            return isTemporary ? message : L10n.tr("翻译服务返回异常：%@", message)
+        case .http(let code, let msg): return L10n.tr("翻译服务错误 %@：%@", String(code), msg)
+        case .badResponse(let msg): return L10n.tr("翻译服务返回异常：%@", msg)
         }
     }
 }

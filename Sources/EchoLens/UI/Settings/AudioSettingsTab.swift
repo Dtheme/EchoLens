@@ -31,10 +31,10 @@ struct AudioSettingsTab: View {
             SettingsGroup {
                 audioSourceToggle(.microphone, selection: $bindableState.micEnabled)
 
-                LabeledContent("输入设备") {
+                LabeledContent(L10n.tr("输入设备")) {
                     HStack(spacing: 8) {
                         EchoMenuPicker(
-                            "输入设备",
+                            L10n.tr("输入设备"),
                             selection: $bindableState.micDeviceUID,
                             options: inputOptions,
                             optionTitle: inputDeviceName
@@ -49,8 +49,8 @@ struct AudioSettingsTab: View {
                         } label: {
                             Image(systemName: "arrow.clockwise")
                         }
-                        .help("刷新输入设备")
-                        .accessibilityLabel("刷新输入设备")
+                        .help(L10n.tr("刷新输入设备"))
+                        .accessibilityLabel(L10n.tr("刷新输入设备"))
                         .fixedSize()
                     }
                 }
@@ -58,7 +58,7 @@ struct AudioSettingsTab: View {
                 if state.inputIsBluetoothHFP {
                     HStack(spacing: 12) {
                         Label {
-                            Text("耳机麦克风处于通话模式，音质受限。")
+                            Text(L10n.tr("耳机麦克风处于通话模式，音质受限。"))
                         } icon: {
                             Image(systemName: "exclamationmark.triangle")
                                 .foregroundStyle(.orange)
@@ -69,7 +69,7 @@ struct AudioSettingsTab: View {
                         Spacer(minLength: 4)
 
                         if let builtInUID = builtInMicUID {
-                            Button("使用内置麦克风") {
+                            Button(L10n.tr("使用内置麦克风")) {
                                 state.micDeviceUID = builtInUID
                                 SessionController.shared.applyCaptureSettingsChange(for: .microphone)
                             }
@@ -85,7 +85,7 @@ struct AudioSettingsTab: View {
             SettingsGroup {
                 audioSourceToggle(.system, selection: $bindableState.systemEnabled)
 
-                LabeledContent("采集范围") {
+                LabeledContent(L10n.tr("采集范围")) {
                     captureScopeControls
                 }
 
@@ -97,17 +97,17 @@ struct AudioSettingsTab: View {
                 }
                 audioSourceStatus(.system)
                 if state.isRunning {
-                    Button(state.isCapturePaused ? "继续采集" : "暂停采集") {
+                    Button(state.isCapturePaused ? L10n.tr("继续采集") : L10n.tr("暂停采集")) {
                         SessionController.shared.toggleCapturePause()
                     }
                     .buttonStyle(EchoButtonStyle(.quiet))
                 }
             }
 
-            SettingsGroup("输出与回声") {
-                LabeledContent("输出模式") {
+            SettingsGroup(L10n.tr("输出与回声")) {
+                LabeledContent(L10n.tr("输出模式")) {
                     EchoSegmentedPicker(
-                        "输出模式",
+                        L10n.tr("输出模式"),
                         selection: $bindableState.routeMode,
                         options: RouteMode.allCases,
                         optionTitle: \.displayName
@@ -117,20 +117,20 @@ struct AudioSettingsTab: View {
                     SessionController.shared.applyCaptureSettingsChange()
                 }
 
-                LabeledContent("当前输出") {
+                LabeledContent(L10n.tr("当前输出")) {
                     VStack(alignment: .trailing, spacing: 2) {
                         Label(state.currentRoute.deviceName, systemImage: state.effectiveRoute.symbolName)
                             .fixedSize(horizontal: false, vertical: true)
                         if state.outputIsMuted {
-                            Text("已静音")
+                            Text(L10n.tr("已静音"))
                                 .font(.subheadline)
                         }
                     }
                 }
 
-                Toggle("翻译时静音播放", isOn: $bindableState.muteSystemOutputWhileRunning)
+                Toggle(L10n.tr("翻译时静音播放"), isOn: $bindableState.muteSystemOutputWhileRunning)
                     .toggleStyle(EchoSwitchStyle())
-                    .help("静音时仍识别系统声音")
+                    .help(L10n.tr("静音时仍识别系统声音"))
                     .onChange(of: state.muteSystemOutputWhileRunning) { _, _ in
                         SessionController.shared.applyCaptureSettingsChange()
                     }
@@ -138,7 +138,7 @@ struct AudioSettingsTab: View {
                 VStack(alignment: .leading, spacing: 6) {
                     let suppressionValue = "\(Int((state.echoSuppression * 100).rounded()))%"
                     HStack {
-                        Text("回声抑制强度")
+                        Text(L10n.tr("回声抑制强度"))
                         Spacer()
                         Text(suppressionValue)
                             .font(.subheadline.monospacedDigit())
@@ -147,26 +147,26 @@ struct AudioSettingsTab: View {
                     .accessibilityHidden(true)
 
                     EchoSlider(value: $bindableState.echoSuppression, in: 0...1, step: 0.05,
-                               label: "回声抑制强度", accessibilityValue: suppressionValue)
+                               label: L10n.tr("回声抑制强度"), accessibilityValue: suppressionValue)
                     .onChange(of: state.echoSuppression) { _, _ in
                         SessionController.shared.applyLiveTuning()
                     }
                 }
-                .help("仅在外放且未静音时生效")
+                .help(L10n.tr("仅在外放且未静音时生效"))
 
-                Toggle("语音增强", isOn: $bindableState.autoGainControl)
+                Toggle(L10n.tr("语音增强"), isOn: $bindableState.autoGainControl)
                     .toggleStyle(EchoSwitchStyle())
-                    .help("降低底噪，增强轻声")
+                    .help(L10n.tr("降低底噪，增强轻声"))
                     .onChange(of: state.autoGainControl) { _, _ in
                         SessionController.shared.applyLiveTuning()
                     }
             }
 
-            SettingsGroup("字幕") {
+            SettingsGroup(L10n.tr("字幕")) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("自动区分发言者", isOn: $bindableState.automaticallyDetectSpeakers)
+                    Toggle(L10n.tr("自动区分发言者"), isOn: $bindableState.automaticallyDetectSpeakers)
                         .toggleStyle(EchoSwitchStyle())
-                        .help("区分同一音源内的多位发言者")
+                        .help(L10n.tr("区分同一音源内的多位发言者"))
 
                     if let note = state.speakerDiarizationNote {
                         Text(note)
@@ -176,7 +176,7 @@ struct AudioSettingsTab: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Toggle("双人重叠补译", isOn: $bindableState.overlapTranslationEnabled)
+                    Toggle(L10n.tr("双人重叠补译"), isOn: $bindableState.overlapTranslationEnabled)
                         .toggleStyle(EchoSwitchStyle())
 
                     if let note = state.overlapTranslationNote {
@@ -187,12 +187,12 @@ struct AudioSettingsTab: View {
                 }
 
                 if state.isRunning || state.isStarting {
-                    Text("更改将在下次会话生效")
+                    Text(L10n.tr("更改将在下次会话生效"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                DisclosureGroup("来源标签") {
+                DisclosureGroup(L10n.tr("来源标签")) {
                     sourceLabelField(.microphone, text: $bindableState.micSpeakerName)
                     sourceLabelField(.system, text: $bindableState.systemSpeakerName)
                 }
@@ -225,15 +225,15 @@ struct AudioSettingsTab: View {
     }
 
     private var permissionsSection: some View {
-        SettingsGroup("权限") {
+        SettingsGroup(L10n.tr("权限")) {
             SettingsValueRowLayout {
-                Text("麦克风")
+                Text(L10n.tr("麦克风"))
                 HStack(spacing: 10) {
                     switch micStatus {
                     case .authorized:
-                        Label("已授权", systemImage: "checkmark")
+                        Label(L10n.tr("已授权"), systemImage: "checkmark")
                     case .notDetermined:
-                        Button("请求授权") {
+                        Button(L10n.tr("请求授权")) {
                             requestingMicrophone = true
                             Task {
                                 _ = await Permissions.requestMicrophone()
@@ -242,47 +242,47 @@ struct AudioSettingsTab: View {
                                 requestingMicrophone = false
                             }
                         }
-                        .accessibilityLabel("请求麦克风权限")
+                        .accessibilityLabel(L10n.tr("请求麦克风权限"))
                         .disabled(requestingMicrophone || state.isStarting || state.isCheckingAudio)
                     case .restricted:
-                        Text("受系统限制").foregroundStyle(.orange)
+                        Text(L10n.tr("受系统限制")).foregroundStyle(.orange)
                     default:
-                        Text("未授权").foregroundStyle(.orange)
+                        Text(L10n.tr("未授权")).foregroundStyle(.orange)
                     }
-                    Button("系统设置…") { Permissions.openPrivacySettings(.microphone) }
-                        .accessibilityLabel("打开麦克风权限设置")
+                    Button(L10n.tr("系统设置…")) { Permissions.openPrivacySettings(.microphone) }
+                        .accessibilityLabel(L10n.tr("打开麦克风权限设置"))
                 }
             }
             .accessibilityElement(children: .contain)
 
             SettingsValueRowLayout {
-                Text("系统音频录制")
+                Text(L10n.tr("系统音频录制"))
                 HStack(spacing: 10) {
-                    Text("首次采集时请求").foregroundStyle(.secondary)
-                    Button("会前检查…") { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
-                    Button("系统设置…") { Permissions.openPrivacySettings(.systemAudio) }
-                        .accessibilityLabel("打开系统音频权限设置")
+                    Text(L10n.tr("首次采集时请求")).foregroundStyle(.secondary)
+                    Button(L10n.tr("会前检查…")) { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
+                    Button(L10n.tr("系统设置…")) { Permissions.openPrivacySettings(.systemAudio) }
+                        .accessibilityLabel(L10n.tr("打开系统音频权限设置"))
                 }
             }
             .accessibilityElement(children: .contain)
 
             SettingsValueRowLayout {
-                Text("屏幕录制")
+                Text(L10n.tr("屏幕录制"))
                 HStack(spacing: 10) {
                     if screenCaptureGranted {
-                        Label("已授权", systemImage: "checkmark")
+                        Label(L10n.tr("已授权"), systemImage: "checkmark")
                     } else {
-                        Text("未授权").foregroundStyle(.orange)
-                        Button("请求授权") {
+                        Text(L10n.tr("未授权")).foregroundStyle(.orange)
+                        Button(L10n.tr("请求授权")) {
                             screenCaptureGranted = Permissions.requestScreenCapture()
                             if !screenCaptureGranted {
                                 RegionCaptureController.shared.showScreenCaptureGuide()
                             }
                         }
-                        .accessibilityLabel("请求屏幕录制权限")
+                        .accessibilityLabel(L10n.tr("请求屏幕录制权限"))
                     }
-                    Button("系统设置…") { RegionCaptureController.shared.openScreenCaptureSettings() }
-                        .accessibilityLabel("打开屏幕录制权限设置")
+                    Button(L10n.tr("系统设置…")) { RegionCaptureController.shared.openScreenCaptureSettings() }
+                        .accessibilityLabel(L10n.tr("打开屏幕录制权限设置"))
                 }
             }
             .accessibilityElement(children: .contain)
@@ -305,12 +305,12 @@ struct AudioSettingsTab: View {
         ))
         .font(.system(size: 15, weight: .semibold))
         .toggleStyle(EchoSwitchStyle())
-        .accessibilityLabel("启用\(source.displayName)")
+        .accessibilityLabel(L10n.tr("启用%@", source.displayName))
     }
 
     private func sourceLabelField(_ source: AudioSource, text: Binding<String>) -> some View {
         LabeledContent(source.displayName) {
-            TextField("\(source.displayName)字幕来源标签", text: text, prompt: Text(source.defaultSpeakerName))
+            TextField(L10n.tr("%@字幕来源标签", source.displayName), text: text, prompt: Text(source.defaultSpeakerName))
                 .labelsHidden()
                 .echoTextField()
                 .frame(maxWidth: 320)
@@ -326,14 +326,14 @@ struct AudioSettingsTab: View {
     }
 
     private func inputDeviceName(_ uid: String?) -> String {
-        guard let uid else { return "系统默认" }
-        return devices.first(where: { $0.uid == uid })?.name ?? "上次选择（未连接）"
+        guard let uid else { return L10n.tr("系统默认") }
+        return devices.first(where: { $0.uid == uid })?.name ?? L10n.tr("上次选择（未连接）")
     }
 
     private var captureScopeControls: some View {
         let isGlobal = state.systemAudioAppBundleID == nil
         return HStack(spacing: 8) {
-            Button("所有 App") { selectAudioApp(nil) }
+            Button(L10n.tr("所有 App")) { selectAudioApp(nil) }
                 .buttonStyle(EchoButtonStyle(isGlobal ? .selected : .filled))
                 .accessibilityAddTraits(isGlobal ? .isSelected : [])
                 .fixedSize()
@@ -375,8 +375,8 @@ struct AudioSettingsTab: View {
                 .menuIndicator(.hidden)
                 .menuStyle(.button)
                 .buttonStyle(EchoButtonStyle())
-                .accessibilityLabel("选择运行中的 App")
-                .help("从运行中的 App 中选择")
+                .accessibilityLabel(L10n.tr("选择运行中的 App"))
+                .help(L10n.tr("从运行中的 App 中选择"))
                 .disabled(audioAppOptions.isEmpty)
                 .fixedSize()
             }
@@ -391,9 +391,9 @@ struct AudioSettingsTab: View {
     }
 
     private var audioAppButtonTitle: String {
-        guard let bundleID = state.systemAudioAppBundleID else { return "选择 App…" }
+        guard let bundleID = state.systemAudioAppBundleID else { return L10n.tr("选择 App…") }
         let name = audioAppName(bundleID)
-        return name.lowercased().hasSuffix(" app") ? name : "\(name) App"
+        return name.lowercased().hasSuffix(" app") ? name : L10n.tr("%@ App", name)
     }
 
     private func audioAppName(_ bundleID: String, showsInactiveStatus: Bool = false) -> String {
@@ -404,7 +404,7 @@ struct AudioSettingsTab: View {
         let name = (chosenAudioApp?.bundleID == bundleID ? chosenAudioApp?.name : nil)
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map(appDisplayName)
             ?? bundleID
-        return showsInactiveStatus ? "\(name)（未运行）" : name
+        return showsInactiveStatus ? L10n.tr("%@（未运行）", name) : name
     }
 
     private func appDisplayName(_ url: URL) -> String {
@@ -420,7 +420,7 @@ struct AudioSettingsTab: View {
         appSelectionError = nil
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.prompt = "选择"
+        panel.prompt = L10n.tr("选择")
         panel.allowedContentTypes = [.applicationBundle]
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -444,11 +444,11 @@ struct AudioSettingsTab: View {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard let bundleID = Bundle(url: url)?.bundleIdentifier, !bundleID.isEmpty else {
-            appSelectionError = "无法读取所选 App 的标识。"
+            appSelectionError = L10n.tr("无法读取所选 App 的标识。")
             return
         }
         guard bundleID != (Bundle.main.bundleIdentifier ?? "com.echolens.app") else {
-            appSelectionError = "请选择要采集声音的其他 App。"
+            appSelectionError = L10n.tr("请选择要采集声音的其他 App。")
             return
         }
         selectAudioApp(bundleID, name: appDisplayName(url))
@@ -456,7 +456,7 @@ struct AudioSettingsTab: View {
 
     private func selectAudioApp(_ bundleID: String?, name: String? = nil) {
         guard canChangeCaptureScope else {
-            appSelectionError = "采集状态正在切换，请稍后再选。"
+            appSelectionError = L10n.tr("采集状态正在切换，请稍后再选。")
             return
         }
         appSelectionError = nil
@@ -480,13 +480,13 @@ struct AudioSettingsTab: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let pane = issue.privacyPane {
-                    Button("检查权限") { Permissions.openPrivacySettings(pane) }
+                    Button(L10n.tr("检查权限")) { Permissions.openPrivacySettings(pane) }
                         .controlSize(.small)
                         .fixedSize()
                 }
                 if state.isRunning, !state.isCapturePaused, !state.audioSourcesRecovering.contains(source),
                    source == .system || micStatus == .authorized {
-                    Button("重试") { SessionController.shared.retryAudioSource(source) }
+                    Button(L10n.tr("重试")) { SessionController.shared.retryAudioSource(source) }
                         .buttonStyle(EchoButtonStyle(.quiet))
                         .controlSize(.small)
                         .fixedSize()
@@ -497,7 +497,7 @@ struct AudioSettingsTab: View {
 
     private var diagnosticsSection: some View {
         SettingsGroup {
-            DisclosureGroup("实时采集与翻译诊断", isExpanded: $showDiagnostics) {
+            DisclosureGroup(L10n.tr("实时采集与翻译诊断"), isExpanded: $showDiagnostics) {
                 if showDiagnostics {
                     AudioDiagnosticsContentView(
                         copiedDiagnostics: $copiedDiagnostics,
@@ -551,32 +551,32 @@ private struct AudioDiagnosticsContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             diagnosticRow(
-                "当前发声应用",
+                L10n.tr("当前发声应用"),
                 value: diagnostics.activeOutputApps.isEmpty
-                    ? "未检测到"
-                    : diagnostics.activeOutputApps.joined(separator: "、")
+                    ? L10n.tr("未检测到")
+                    : diagnostics.activeOutputApps.formatted(.list(type: .and))
             )
 
-            diagnosticRow("系统音频格式", value: diagnostics.tapFormatSummary)
+            diagnosticRow(L10n.tr("系统音频格式"), value: diagnostics.tapFormatSummary)
 
             diagnosticRow(
-                "麦克风状态",
-                value: "\(diagnostics.micBuffersReceived) 个缓冲区，\(diagnostics.micEventsEmitted) 条事件，\(diagnostics.micFinalsEmitted) 条终稿，\(String(format: "%.1f", diagnostics.lastMicDB)) dBFS"
+                L10n.tr("麦克风状态"),
+                value: L10n.tr("%@ 个缓冲区，%@ 条事件，%@ 条终稿，%@ dBFS", "\(diagnostics.micBuffersReceived)", "\(diagnostics.micEventsEmitted)", "\(diagnostics.micFinalsEmitted)", String(format: "%.1f", diagnostics.lastMicDB))
             )
 
             diagnosticRow(
-                "系统音频状态",
-                value: "\(diagnostics.sysBuffersReceived) 个缓冲区，\(diagnostics.sysEventsEmitted) 条事件，\(diagnostics.sysFinalsEmitted) 条终稿，\(String(format: "%.1f", diagnostics.lastSysDB)) dBFS"
+                L10n.tr("系统音频状态"),
+                value: L10n.tr("%@ 个缓冲区，%@ 条事件，%@ 条终稿，%@ dBFS", "\(diagnostics.sysBuffersReceived)", "\(diagnostics.sysEventsEmitted)", "\(diagnostics.sysFinalsEmitted)", String(format: "%.1f", diagnostics.lastSysDB))
             )
 
             if let timing = diagnostics.lastFinalTranslation {
-                diagnosticRow("终稿翻译耗时", value: "\(timing.requestMs) ms（\(timing.model)）")
-                diagnosticRow("识别定稿至显示", value: "\(timing.recognitionToPublishedMs) ms")
+                diagnosticRow(L10n.tr("终稿翻译耗时"), value: "\(timing.requestMs) ms (\(timing.model))")
+                diagnosticRow(L10n.tr("识别定稿至显示"), value: "\(timing.recognitionToPublishedMs) ms")
                 if let lead = timing.prefetchLeadMs {
-                    diagnosticRow("提前精译", value: "已复用，提前 \(lead) ms")
+                    diagnosticRow(L10n.tr("提前精译"), value: L10n.tr("已复用，提前 %@ ms", "\(lead)"))
                 }
             } else {
-                diagnosticRow("最近终稿", value: "暂无")
+                diagnosticRow(L10n.tr("最近终稿"), value: L10n.tr("暂无"))
             }
 
             if let warning = diagnostics.tapSilentWarning {
@@ -592,7 +592,7 @@ private struct AudioDiagnosticsContentView: View {
 
                     Spacer(minLength: 4)
 
-                    Button("检查权限") {
+                    Button(L10n.tr("检查权限")) {
                         Permissions.openPrivacySettings(.systemAudio)
                     }
                     .controlSize(.small)
@@ -616,9 +616,9 @@ private struct AudioDiagnosticsContentView: View {
             HStack {
                 Button(action: onCopy) {
                     if copiedDiagnostics {
-                        Label("已复制", systemImage: "checkmark")
+                        Label(L10n.tr("已复制"), systemImage: "checkmark")
                     } else {
-                        Label("复制诊断报告", systemImage: "doc.on.doc")
+                        Label(L10n.tr("复制诊断报告"), systemImage: "doc.on.doc")
                     }
                 }
                 .controlSize(.small)

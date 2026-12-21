@@ -130,18 +130,18 @@ struct SessionReadinessView: View {
     private var engineStatus: String? {
         let engine = state.translationEngine
         if isDoubao && hasDoubaoIncompatibleDirection {
-            return "豆包同传仅支持中英互译"
+            return L10n.tr("豆包同传仅支持中英互译")
         }
         guard engine.isCloud else { return nil }
         let config = state.cloudConfig(for: engine)
         let ready = config.isReady(for: engine, apiKey: KeychainStore.apiKey(for: engine, baseURL: config.baseURL))
-        return ready ? "已就绪" : "未配置密钥"
+        return ready ? L10n.tr("已就绪") : L10n.tr("未配置密钥")
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("会前检查")
+                Text(L10n.tr("会前检查"))
                     .font(.system(size: 25, weight: .semibold))
                     .tracking(-0.4)
                     .accessibilityAddTraits(.isHeader)
@@ -166,7 +166,7 @@ struct SessionReadinessView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(state.translationEngine.displayName)
                             .font(.headline)
-                            .accessibilityLabel("翻译引擎，\(state.translationEngine.displayName)")
+                            .accessibilityLabel(L10n.tr("翻译引擎，%@", state.translationEngine.displayName))
                         if let engineStatus {
                             Text(engineStatus)
                                 .font(.caption)
@@ -175,13 +175,13 @@ struct SessionReadinessView: View {
                     }
                     Spacer()
                     if hasDoubaoIncompatibleDirection {
-                        Button("切换引擎") {
+                        Button(L10n.tr("切换引擎")) {
                             switchToMultilingualEngine()
                         }
                         .buttonStyle(EchoButtonStyle())
                     }
-                    Button("语言设置") { showSettings(.language) }.buttonStyle(EchoButtonStyle(.quiet))
-                    Button("翻译设置") { showSettings(.translation) }.buttonStyle(EchoButtonStyle(.quiet))
+                    Button(L10n.tr("语言设置")) { showSettings(.language) }.buttonStyle(EchoButtonStyle(.quiet))
+                    Button(L10n.tr("翻译设置")) { showSettings(.translation) }.buttonStyle(EchoButtonStyle(.quiet))
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +191,7 @@ struct SessionReadinessView: View {
                     let spec = sampleSpec
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isDoubao ? "豆包同传连接" : (sampleEngine.isCloud ? "云端试译" : "离线试译"))
+                            Text(isDoubao ? L10n.tr("豆包同传连接") : (sampleEngine.isCloud ? L10n.tr("云端试译") : L10n.tr("离线试译")))
                                 .font(.headline)
                             if !isDoubao {
                                 Text("\(spec.source.displayName) → \(spec.target.displayName)")
@@ -202,15 +202,15 @@ struct SessionReadinessView: View {
                         Spacer()
                         Button(
                             isDoubao
-                                ? (sampleTask == nil ? "测试连接" : "测试中…")
-                                : (sampleTask == nil ? "试译" : "试译中…"),
+                                ? (sampleTask == nil ? L10n.tr("测试连接") : L10n.tr("测试中…"))
+                                : (sampleTask == nil ? L10n.tr("试译") : L10n.tr("试译中…")),
                             action: testSample
                         )
                         .disabled(sampleTask != nil)
                         .buttonStyle(EchoButtonStyle())
                     }
                     if isDoubao && hasDoubaoIncompatibleDirection {
-                        Text("当前语向使用本地识别")
+                        Text(L10n.tr("当前语向使用本地识别"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else if !isDoubao {
@@ -229,7 +229,7 @@ struct SessionReadinessView: View {
                             Text(sampleError).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             if let sampleErrorSection {
-                                Button(sampleErrorSection == .translation ? "接口设置" : "语言设置") {
+                                Button(sampleErrorSection == .translation ? L10n.tr("接口设置") : L10n.tr("语言设置")) {
                                     showSettings(sampleErrorSection)
                                 }
                                 .buttonStyle(EchoButtonStyle(.quiet))
@@ -241,17 +241,17 @@ struct SessionReadinessView: View {
                 .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
 
                 HStack {
-                    Button("预览诊断报告") { showsReport = true }.buttonStyle(EchoButtonStyle(.quiet))
+                    Button(L10n.tr("预览诊断报告")) { showsReport = true }.buttonStyle(EchoButtonStyle(.quiet))
                     Spacer()
                     if !state.isRunning {
-                        Button(state.isStarting ? "正在启动…" : "开始翻译") {
+                        Button(state.isStarting ? L10n.tr("正在启动…") : L10n.tr("开始翻译")) {
                             dismissWindow(id: WindowID.readiness)
                             SessionController.shared.toggle()
                         }
                         .disabled(state.isStarting || state.isStopping || state.isCheckingAudio || (!state.micEnabled && !state.systemEnabled))
                         .buttonStyle(EchoButtonStyle(.prominent))
                     }
-                    Button("完成") { dismissWindow(id: WindowID.readiness) }
+                    Button(L10n.tr("完成")) { dismissWindow(id: WindowID.readiness) }
                         .keyboardShortcut(.defaultAction)
                         .buttonStyle(EchoButtonStyle())
                 }
@@ -317,7 +317,7 @@ struct SessionReadinessView: View {
         guard state.isEnabled(source), !state.isRunning, !state.isStarting, !state.isStopping, !state.isCheckingAudio else { return }
         state.isCheckingAudio = true
         checkingSource = source
-        audioStatus[source] = (source == .microphone ? "请对麦克风说话" : "请播放一段声音", nil)
+        audioStatus[source] = (source == .microphone ? L10n.tr("请对麦克风说话") : L10n.tr("请播放一段声音"), nil)
         audioTask = Task { @MainActor in
             defer {
                 state.isCheckingAudio = false
@@ -341,11 +341,11 @@ struct SessionReadinessView: View {
                     guard micStatus == .authorized else { throw AudioSourceIssue.microphoneAccess(micStatus) }
                 }
                 if signal {
-                    audioStatus[source] = ("检测到音频", nil)
+                    audioStatus[source] = (L10n.tr("检测到音频"), nil)
                 } else if source == .system {
-                    audioStatus[source] = ("未检测到声音，请检查播放和系统录音权限", .systemAudio)
+                    audioStatus[source] = (L10n.tr("未检测到声音，请检查播放和系统录音权限"), .systemAudio)
                 } else {
-                    audioStatus[source] = ("未检测到声音，请检查麦克风后重试", nil)
+                    audioStatus[source] = (L10n.tr("未检测到声音，请检查麦克风后重试"), nil)
                 }
             } catch is CancellationError {
                 audioStatus[source] = nil
@@ -364,14 +364,14 @@ struct SessionReadinessView: View {
             guard let key = KeychainStore.apiKey(for: .doubao, baseURL: config.baseURL)?
                 .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
                 sampleErrorSection = .translation
-                sampleError = "豆包同传缺少 API Key。"
+                sampleError = L10n.tr("豆包同传缺少 API Key。")
                 return
             }
             sampleTask = Task { @MainActor in
                 defer { sampleTask = nil }
                 do {
                     try await DoubaoInterpretation.checkConnection(apiKey: key)
-                    sampleResult = "豆包同传连接正常"
+                    sampleResult = L10n.tr("豆包同传连接正常")
                 } catch is CancellationError {
                     return
                 } catch {
@@ -425,7 +425,7 @@ private struct ReadinessAudioSourceRow: View {
                 return pair.displayName
             }
             if let explicit = tgt.concrete {
-                return "自动 (\(pair.primary.compactSymbol)/\(pair.secondary.compactSymbol)) → \(explicit.displayName)"
+                return L10n.tr("自动 (%@/%@) → %@", pair.primary.compactSymbol, pair.secondary.compactSymbol, explicit.displayName)
             }
         }
         if let concrete = src.concrete {
@@ -439,7 +439,7 @@ private struct ReadinessAudioSourceRow: View {
         let enabled = state.isEnabled(source)
         let running = state.isRunning || state.isStarting || state.isStopping
         let hasLiveSignal = enabled && running && (source == .microphone ? state.micLevel : state.systemLevel) > 0.025
-        let audioState = !enabled ? "已关闭" : (hasLiveSignal ? "检测到音频" : (statusText ?? "等待检测"))
+        let audioState = !enabled ? L10n.tr("已关闭") : (hasLiveSignal ? L10n.tr("检测到音频") : (statusText ?? L10n.tr("等待检测")))
 
         HStack(spacing: 9) {
             Image(systemName: source.symbolName)
@@ -463,7 +463,7 @@ private struct ReadinessAudioSourceRow: View {
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
             if !enabled {
-                Button("启用") {
+                Button(L10n.tr("启用")) {
                     if source == .microphone {
                         state.micEnabled = true
                     } else {
@@ -474,12 +474,12 @@ private struct ReadinessAudioSourceRow: View {
                 .buttonStyle(EchoButtonStyle())
             }
             if enabled, !running, let privacyPane {
-                Button("检查权限") { Permissions.openPrivacySettings(privacyPane) }
+                Button(L10n.tr("检查权限")) { Permissions.openPrivacySettings(privacyPane) }
                     .buttonStyle(EchoButtonStyle(.quiet))
             } else {
-                Button("音频设置", action: onOpenAudioSettings).buttonStyle(EchoButtonStyle(.quiet))
+                Button(L10n.tr("音频设置"), action: onOpenAudioSettings).buttonStyle(EchoButtonStyle(.quiet))
             }
-            Button(isCheckingThisSource ? "检测中…" : "检测音频", action: onCheckAudio)
+            Button(isCheckingThisSource ? L10n.tr("检测中…") : L10n.tr("检测音频"), action: onCheckAudio)
                 .disabled(!enabled || running || state.isCheckingAudio)
                 .buttonStyle(EchoButtonStyle())
         }
@@ -502,8 +502,8 @@ private struct DiagnosticReportPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("诊断报告").font(.headline)
-            Toggle("包含设备名称、发声应用和运行事件", isOn: $includeDetails)
+            Text(L10n.tr("诊断报告")).font(.headline)
+            Toggle(L10n.tr("包含设备名称、发声应用和运行事件"), isOn: $includeDetails)
             ScrollView {
                 Text(report).font(.system(size: 11, design: .monospaced))
                     .textSelection(.enabled)
@@ -513,14 +513,14 @@ private struct DiagnosticReportPreview: View {
             .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.tileRadius))
             if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
             HStack {
-                Button("关闭") { dismiss() }
+                Button(L10n.tr("关闭")) { dismiss() }
                 Spacer()
-                Button("复制") {
+                Button(L10n.tr("复制")) {
                     let clipboard = NSPasteboard.general
                     clipboard.clearContents()
-                    status = clipboard.setString(report, forType: .string) ? "已复制" : "复制失败"
+                    status = clipboard.setString(report, forType: .string) ? L10n.tr("已复制") : L10n.tr("复制失败")
                 }
-                Button("导出…", action: export)
+                Button(L10n.tr("导出…"), action: export)
             }
             .buttonStyle(EchoButtonStyle())
         }
@@ -535,6 +535,6 @@ private struct DiagnosticReportPreview: View {
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do { try report.write(to: url, atomically: true, encoding: .utf8) }
-        catch { status = "导出失败：\(error.localizedDescription)" }
+        catch { status = L10n.tr("导出失败：%@", error.localizedDescription) }
     }
 }

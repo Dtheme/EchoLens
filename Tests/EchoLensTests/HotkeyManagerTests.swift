@@ -12,8 +12,8 @@ struct HotkeyManagerTests {
                 ShortcutSection.results(for: query, hotkeys: hotkeys).flatMap(\.actions)
             }
             #expect(actions("  ") == HotkeyManager.Action.allCases)
-            #expect(actions("截屏") == [.regionQuickTranslation])
-            #expect(actions("echo 快译") == [.quickTranslation])
+            #expect(actions(L10n.tr("截屏翻译")) == [.regionQuickTranslation])
+            #expect(actions(L10n.tr("Echo 快译").lowercased()) == [.quickTranslation])
             #expect(actions("⌥") == [
                 .startStopTranslation, .adjustSubtitleLayout, .toggleSubtitleHistory, .quickTranslation
             ])
@@ -39,7 +39,7 @@ struct HotkeyManagerTests {
             let shortcut = QuickTranslationShortcut(keyCode: UInt32(kVK_F18), modifiers: UInt32(controlKey | shiftKey))
             #expect(hotkeys.changeShortcut(for: .quickTranslation, to: shortcut) == nil)
             #expect(actions("⌃⇧F18") == [.quickTranslation])
-            #expect(actions("⌥空格").isEmpty)
+            #expect(actions("⌥" + L10n.tr("空格")).isEmpty)
             #expect(actions("⌃⇧F1").isEmpty)
         }
     }
@@ -50,12 +50,12 @@ struct HotkeyManagerTests {
             @MainActor func sections(_ query: String) -> [ShortcutSection] {
                 ShortcutSection.results(for: query, hotkeys: hotkeys)
             }
-            #expect(sections("cmd+f").map(\.title) == ["文档翻译 · 阅读与编辑", "翻译记录"])
+            #expect(sections("cmd+f").map(\.title) == [L10n.tr("文档翻译 · 阅读与编辑"), L10n.tr("翻译记录")])
             #expect(sections("⌘↩").flatMap(\.commands).count == 5)
             #expect(sections("cmd+return").map(\.title) == sections("⌘回车").map(\.title))
-            #expect(sections("⌘-").flatMap(\.commands).map(\.title) == ["缩小文字"])
-            #expect(sections("对照原图").first?.title == "截屏翻译 · 结果")
-            #expect(sections("截屏翻译").count == 3)
+            #expect(sections("⌘-").flatMap(\.commands).map(\.title) == [L10n.tr("缩小文字")])
+            #expect(sections(L10n.tr("对照原图")).first?.title == L10n.tr("截屏翻译 · 结果"))
+            #expect(sections(L10n.tr("截屏翻译")).count == 3)
             #expect(sections("不存在的功能").isEmpty)
             for section in ShortcutSection.all {
                 #expect(Set(section.commands.map(\.id)).count == section.commands.count)

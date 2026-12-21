@@ -12,9 +12,9 @@ struct ScreenCapturePermissionGuide: View {
 
     private var instruction: String {
         switch access {
-        case .needed: "已在列表中？打开 EchoLens 旁的开关。"
-        case .waiting: "打开 EchoLens 旁的开关。无法拖入时，用「＋」添加。"
-        case .checkFailed: "未检测到权限。若已开启，请确认授权的是当前版本，再重启 EchoLens。"
+        case .needed: L10n.tr("已在列表中？打开 EchoLens 旁的开关。")
+        case .waiting: L10n.tr("打开 EchoLens 旁的开关。无法拖入时，用「＋」添加。")
+        case .checkFailed: L10n.tr("未检测到权限。若已开启，请确认授权的是当前版本，再重启 EchoLens。")
         case .granted: ""
         }
     }
@@ -22,14 +22,14 @@ struct ScreenCapturePermissionGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if granted {
-                Label("已允许 EchoLens 录屏", systemImage: "checkmark.circle.fill")
+                Label(L10n.tr("已允许 EchoLens 录屏"), systemImage: "checkmark.circle.fill")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.liveDot)
                     .padding(.horizontal, 6)
             } else if let applicationURL {
                 applicationRow(applicationURL)
             } else {
-                Text("在「隐私与安全性 › 录屏与系统录音」中打开 EchoLens。")
+                Text(L10n.tr("在「隐私与安全性 › 录屏与系统录音」中打开 EchoLens。"))
                     .font(.system(size: 13))
                     .padding(.horizontal, 6)
             }
@@ -45,11 +45,11 @@ struct ScreenCapturePermissionGuide: View {
             HStack(spacing: 6) {
                 Spacer()
                 if !granted {
-                    Button("打开系统设置…", action: openSettings)
+                    Button(L10n.tr("打开系统设置…"), action: openSettings)
                         .buttonStyle(QuickTranslationCommand(appearance: openedSettings ? .quiet : .prominent))
                 }
                 if granted || openedSettings {
-                    Button(granted ? "开始截屏" : "重新检测", action: retry)
+                    Button(granted ? L10n.tr("开始截屏") : L10n.tr("重新检测"), action: retry)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 }
             }
@@ -66,7 +66,7 @@ struct ScreenCapturePermissionGuide: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("EchoLens")
                     .font(.system(size: 14, weight: .semibold))
-                Text("拖到「录屏与系统录音」列表")
+                Text(L10n.tr("拖到「录屏与系统录音」列表"))
                     .font(.system(size: 12))
                     .foregroundStyle(EchoPanelPalette.detailInk)
             }
@@ -88,13 +88,13 @@ struct ScreenCapturePermissionGuide: View {
         .onHover { hovering = $0 }
         .help(url.path)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("EchoLens，可拖到录屏与系统录音列表")
+        .accessibilityLabel(L10n.tr("EchoLens，可拖到录屏与系统录音列表"))
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("打开系统设置")
+        .accessibilityHint(L10n.tr("打开系统设置"))
         .accessibilityAction { openSettings() }
-        .accessibilityAction(named: "在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        .accessibilityAction(named: L10n.tr("在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         .contextMenu {
-            Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button(L10n.tr("在访达中显示")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
 }

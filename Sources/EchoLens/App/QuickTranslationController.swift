@@ -260,7 +260,7 @@ final class QuickTranslationPanel: TranslationPanel {
     var onPasteWithoutEditor: (() -> Bool)?
 
     init(size: NSSize) {
-        super.init(size: size, title: "Echo快译")
+        super.init(size: size, title: L10n.tr("Echo快译"))
         collectionBehavior.insert(.canJoinAllApplications)
     }
 

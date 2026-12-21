@@ -186,7 +186,7 @@ struct TranscriptTests {
         let renamed = try log.editSpeaker(in: archived.summary, change: .rename(id: originalIDs[0], name: " 主持人 "))
         #expect(renamed.participants.map(\.id) == originalIDs)
         #expect(renamed.participant(for: first).name == "主持人")
-        #expect(renamed.nextParticipantName == "发言者C")
+        #expect(renamed.nextParticipantName == CaptionSpeaker(ordinal: 3).name)
 
         let added = try log.editSpeaker(in: archived.summary, change: .add(captionID: third.id, name: renamed.nextParticipantName))
         let thirdID = try #require(added.participants.last?.id)
@@ -229,12 +229,12 @@ struct TranscriptTests {
         let (summary, session) = try #require(TranscriptLog.listHistory(in: folder).first)
         #expect(session.usesAudioSourceLabels == true)
         #expect(session.participants.allSatisfy { $0.isSourceLabel })
-        #expect(session.nextParticipantName == "发言者A")
+        #expect(session.nextParticipantName == CaptionSpeaker(ordinal: 1).name)
         #expect(session.participant(for: first).name == sourceAlias)
         let sourceID = session.participant(for: first).id
         let firstNamed = try log.editSpeaker(in: summary, change: .add(captionID: first.id, name: session.nextParticipantName))
         let firstSpeaker = firstNamed.participant(for: first)
-        #expect(firstNamed.nextParticipantName == "发言者B")
+        #expect(firstNamed.nextParticipantName == CaptionSpeaker(ordinal: 2).name)
         let bothNamed = try log.editSpeaker(in: summary, change: .add(captionID: second.id, name: firstNamed.nextParticipantName))
         let secondSpeaker = bothNamed.participant(for: second)
         #expect(firstSpeaker.id != secondSpeaker.id)
@@ -258,14 +258,14 @@ struct TranscriptTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let initial = AppState(defaults: defaults)
-        #expect(initial.speakerName(for: .microphone) == "麦克风")
-        #expect(initial.speakerName(for: .system) == "系统音频")
+        #expect(initial.speakerName(for: .microphone) == AudioSource.microphone.displayName)
+        #expect(initial.speakerName(for: .system) == AudioSource.system.displayName)
 
         defaults.set("发言者A", forKey: "micSpeakerName")
         defaults.set("发言者B", forKey: "systemSpeakerName")
         let migrated = AppState(defaults: defaults)
-        #expect(migrated.speakerName(for: .microphone) == "麦克风")
-        #expect(migrated.speakerName(for: .system) == "系统音频")
+        #expect(migrated.speakerName(for: .microphone) == AudioSource.microphone.displayName)
+        #expect(migrated.speakerName(for: .system) == AudioSource.system.displayName)
 
         defaults.set("桌面麦克风", forKey: "micSpeakerName")
         defaults.set("会议", forKey: "systemSpeakerName")
@@ -304,7 +304,7 @@ struct TranscriptTests {
         #expect(session.entries.first?.translation == "开场")
         let firstSaved = try #require(session.entries.first)
         let firstParticipant = session.participant(for: firstSaved)
-        #expect(firstParticipant.name == "发言者A")
+        #expect(firstParticipant.name == speakerA.name)
         #expect(firstParticipant.id == session.participant(for: third).id)
         #expect(firstParticipant.id != session.participant(for: second).id)
         #expect(!firstParticipant.isSourceLabel)
@@ -312,7 +312,7 @@ struct TranscriptTests {
 
         let renamed = try log.editSpeaker(in: summary, change: .rename(id: firstParticipant.id, name: "主持人"))
         let known = renamed.participantsByID
-        #expect(renamed.entries.map { renamed.participant(for: $0, using: known).name } == ["主持人", "发言者B", "主持人", sourceAlias])
+        #expect(renamed.entries.map { renamed.participant(for: $0, using: known).name } == ["主持人", speakerB.name, "主持人", sourceAlias])
         #expect(renamed.entries.map(\.speaker) == Array(repeating: sourceAlias, count: 4))
         #expect(known[firstParticipant.id]?.detectedSpeaker == speakerA)
         #expect(TranscriptLog.markdown(for: renamed).contains("主持人**"))
@@ -342,9 +342,9 @@ struct TranscriptTests {
         #expect(session.entries.map(\.id) == [primary.id, supplement.id])
         #expect(session.entries.map(\.translation) == ["主译文", "补译文"])
         #expect(session.entries.map(\.isOverlapSupplement) == [false, true])
-        #expect(TranscriptLog.plainText(for: session).contains("重叠补译 · 待核对：Supplement"))
-        #expect(TranscriptLog.markdown(for: session).contains("重叠补译 · 待核对"))
-        #expect(TranscriptLog.srt(for: session).contains("重叠补译 · 待核对：补译文"))
+        #expect(TranscriptLog.plainText(for: session).contains("\(TranscriptLog.supplementReviewLabel)：Supplement"))
+        #expect(TranscriptLog.markdown(for: session).contains(TranscriptLog.supplementReviewLabel))
+        #expect(TranscriptLog.srt(for: session).contains("\(TranscriptLog.supplementReviewLabel)：补译文"))
     }
 
     @Test func unresolvedTranslationStateSurvivesStopAndClearsWhenTextIsAvailable() throws {
@@ -369,7 +369,7 @@ struct TranscriptTests {
         #expect(live.translationStatus(for: finished) == .pending)
         #expect(live.translationStatus(for: failed) == .unavailable)
         #expect(live.translationStatus(for: sameLanguage) == nil)
-        #expect(TranscriptLog.markdown(for: live).contains("等待翻译"))
+        #expect(TranscriptLog.markdown(for: live).contains(TranscriptTranslationStatus.pending.title))
 
         finished.translation = "已返回的译文"
         log.updateTranslation(for: finished)
@@ -379,10 +379,10 @@ struct TranscriptTests {
         let (summary, archived) = try #require(TranscriptLog.listHistory(in: folder).first)
         #expect(archived.entries.map { archived.translationStatus(for: $0) } == [nil, .unavailable, .unavailable, nil])
         #expect(archived.entries.map(\.translation) == ["已返回的译文", nil, nil, nil])
-        #expect(TranscriptLog.markdown(for: archived).contains("翻译未完成"))
-        #expect(!TranscriptLog.markdown(for: archived).contains("等待翻译"))
-        #expect(TranscriptLog.plainText(for: archived).contains("This phrase had an error\n　　（翻译未完成）"))
-        #expect(TranscriptLog.srt(for: archived).contains("This phrase was unfinished\n（翻译未完成）"))
+        #expect(TranscriptLog.markdown(for: archived).contains(TranscriptTranslationStatus.unavailable.title))
+        #expect(!TranscriptLog.markdown(for: archived).contains(TranscriptTranslationStatus.pending.title))
+        #expect(TranscriptLog.plainText(for: archived).contains("This phrase had an error\n　　（\(TranscriptTranslationStatus.unavailable.title)）"))
+        #expect(TranscriptLog.srt(for: archived).contains("This phrase was unfinished\n（\(TranscriptTranslationStatus.unavailable.title)）"))
 
         let originalFailed = try #require(archived.entries.first { $0.id == failed.id })
         let corrected = try log.editArchive(in: summary, change: .segment(
@@ -416,8 +416,8 @@ struct TranscriptTests {
         let time = DateFormatter()
         time.dateFormat = "HH:mm:ss"
         let timeRange = "\(time.string(from: gapStart)) 至 \(time.string(from: gapEnd))"
-        #expect(TranscriptLog.markdown(for: session).contains("\(timeRange)] 系统音频 · \(message)"))
-        #expect(TranscriptLog.plainText(for: session).contains("\(timeRange)] 系统音频 · \(message)"))
+        #expect(TranscriptLog.markdown(for: session).contains("\(timeRange)] \(AudioSource.system.displayName) · \(message)"))
+        #expect(TranscriptLog.plainText(for: session).contains("\(timeRange)] \(AudioSource.system.displayName) · \(message)"))
         #expect(TranscriptLog.srt(for: session).isEmpty)
     }
 
@@ -440,7 +440,7 @@ struct TranscriptTests {
         #expect(session.translationStatus(for: draft) == .unavailable)
         for exported in [TranscriptLog.markdown(for: session), TranscriptLog.plainText(for: session), TranscriptLog.srt(for: session)] {
             #expect(exported.components(separatedBy: Caption.recognitionIncompleteLabel).count == 2)
-            #expect(exported.contains("翻译未完成"))
+            #expect(exported.contains(TranscriptTranslationStatus.unavailable.title))
             #expect(exported.contains("This was interrupted"))
         }
     }
@@ -732,7 +732,7 @@ struct TranscriptTests {
         #expect(result.trashedCount == 1)
         #expect(result.failedCount == 2)
         #expect(result.partialCount == 1)
-        #expect(result.failureMessage?.contains("JSON 仍在归档中") == true)
+        #expect(result.failureMessage?.hasPrefix(L10n.tr("Markdown 已移到废纸篓，JSON 仍在归档中。%@", "")) == true)
         #expect(Set(try FileManager.default.contentsOfDirectory(atPath: archive.path)) == ["restore.md", "restore.json", "partial.json"])
         #expect(Set(try FileManager.default.contentsOfDirectory(atPath: trash.path)) == ["done.md", "done.json", "partial.md"])
     }
@@ -758,7 +758,7 @@ struct TranscriptTests {
 
         await #expect(throws: CocoaError.self) { try await log.applyRetention(.sevenDays) }
         #expect(log.lastRetentionResult?.trashedCount == 0)
-        #expect(log.lastRetentionResult?.failureMessage?.contains("无法读取会话归档") == true)
+        #expect(log.lastRetentionResult?.failureMessage?.hasPrefix(L10n.tr("无法读取会话归档。%@", "")) == true)
         #expect(try String(contentsOf: file, encoding: .utf8) == "keep")
     }
 

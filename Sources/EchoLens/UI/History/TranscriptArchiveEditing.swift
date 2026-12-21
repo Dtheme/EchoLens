@@ -15,10 +15,10 @@ struct TranscriptTitleEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text("会话标题")
+            Text(L10n.tr("会话标题"))
                 .font(.system(size: 21, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            TextField("会话标题", text: $draft)
+            TextField(L10n.tr("会话标题"), text: $draft)
                 .textFieldStyle(.roundedBorder)
 
             if let errorMessage {
@@ -27,10 +27,10 @@ struct TranscriptTitleEditor: View {
 
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }
+                Button(L10n.tr("取消")) { dismiss() }
                     .buttonStyle(EchoButtonStyle(.quiet))
                     .keyboardShortcut(.cancelAction)
-                Button("保存") { save() }
+                Button(L10n.tr("保存")) { save() }
                     .buttonStyle(EchoButtonStyle(.prominent))
                     .keyboardShortcut(.defaultAction)
             }
@@ -84,7 +84,7 @@ struct TranscriptInlineEditor: View {
     enum Field: Hashable {
         case original, translation
 
-        fileprivate var title: String { self == .original ? "原文" : "译文" }
+        fileprivate var title: String { self == .original ? L10n.tr("原文") : L10n.tr("译文") }
 
         fileprivate func text(in caption: Caption) -> String {
             self == .original ? caption.original : caption.translation ?? ""
@@ -123,7 +123,7 @@ struct TranscriptInlineEditor: View {
                             if edit.isRetranslating {
                                 ProgressView().controlSize(.small)
                             }
-                            Text(edit.isRetranslating ? "正在重译…" : "重译并保存")
+                            Text(edit.isRetranslating ? L10n.tr("正在重译…") : L10n.tr("重译并保存"))
                         }
                     }
                     .buttonStyle(EchoButtonStyle())
@@ -139,10 +139,10 @@ struct TranscriptInlineEditor: View {
                 .focusable(false)
                 .accessibilityHidden(true)
 
-                Button("取消", action: close)
+                Button(L10n.tr("取消"), action: close)
                     .buttonStyle(EchoButtonStyle(.quiet))
                     .keyboardShortcut(.cancelAction)
-                Button("保存", action: save)
+                Button(L10n.tr("保存"), action: save)
                     .buttonStyle(EchoButtonStyle(.prominent))
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!hasOriginal || !edit.hasChanges || edit.isRetranslating)
@@ -351,22 +351,22 @@ struct TranscriptFindBar: View {
         HStack(spacing: 9) {
             HistoryGlyph(.search, size: 13)
                 .foregroundStyle(HistoryPalette.muted)
-            TextField("在此会话中查找", text: $text)
+            TextField(L10n.tr("在此会话中查找"), text: $text)
                 .textFieldStyle(.plain)
                 .focused($isFocused)
                 .onSubmit { onMove(1) }
             if !text.isEmpty {
-                Text(position.map { "\($0 + 1) / \(count)" } ?? "无匹配")
+                Text(position.map { "\($0 + 1) / \(count)" } ?? L10n.tr("无匹配"))
                     .monospacedDigit()
                     .foregroundStyle(HistoryPalette.muted)
-                    .accessibilityLabel(position.map { "第 \($0 + 1) 处匹配，共 \(count) 处" } ?? "无匹配")
+                    .accessibilityLabel(position.map { L10n.tr("第 %@ 处匹配，共 %@ 处", "\($0 + 1)", "\(count)") } ?? L10n.tr("无匹配"))
             }
-            Button("上一处") { onMove(-1) }
+            Button(L10n.tr("上一处")) { onMove(-1) }
                 .disabled(count == 0)
-            Button("下一处") { onMove(1) }
+            Button(L10n.tr("下一处")) { onMove(1) }
                 .disabled(count == 0)
             Button(action: onClose) { HistoryGlyph(.close, size: 11) }
-                .accessibilityLabel("关闭会话查找")
+                .accessibilityLabel(L10n.tr("关闭会话查找"))
         }
         .buttonStyle(EchoButtonStyle(.quiet))
         .font(.system(size: 12))
@@ -391,7 +391,7 @@ struct TranscriptInterruptions: View {
     }
 
     var body: some View {
-        let heading = events.contains { $0.endTimestamp != nil } ? "采集与翻译状态" : "采集状态"
+        let heading = events.contains { $0.endTimestamp != nil } ? L10n.tr("采集与翻译状态") : L10n.tr("采集状态")
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(events) { event in
@@ -411,7 +411,7 @@ struct TranscriptInterruptions: View {
                 Text(heading)
                     .fontWeight(.semibold)
                     .foregroundStyle(HistoryPalette.ink)
-                Text("\(events.count) 次")
+                Text(L10n.tr("%@ 次", "\(events.count)"))
                     .monospacedDigit()
             }
         }
@@ -423,6 +423,6 @@ struct TranscriptInterruptions: View {
     private func timeRange(for event: TranscriptInterruption) -> String {
         let start = EchoFormatters.timeString(from: event.timestamp)
         guard let end = event.endTimestamp else { return start }
-        return "\(start) 至 \(EchoFormatters.timeString(from: end))"
+        return L10n.tr("%@ 至 %@", start, EchoFormatters.timeString(from: end))
     }
 }

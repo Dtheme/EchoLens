@@ -15,7 +15,7 @@ struct RegionCaptureLayoutAndOCRTests {
         let shortcut = action.defaultShortcut
 
         #expect(action.rawValue == 6)
-        #expect(action.title == "截屏翻译")
+        #expect(action.title == L10n.tr("截屏翻译"))
         #expect(shortcut == QuickTranslationShortcut(
             keyCode: UInt32(kVK_ANSI_A),
             modifiers: UInt32(cmdKey | shiftKey)

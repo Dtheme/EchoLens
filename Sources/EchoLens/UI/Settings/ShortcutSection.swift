@@ -20,91 +20,91 @@ struct ShortcutSection: Identifiable {
     var id: String { title }
 
     static let all: [Self] = [
-        .init(title: "实时翻译", actions: [
+        .init(title: L10n.tr("实时翻译"), actions: [
             .startStopTranslation, .adjustSubtitleLayout, .cycleDisplayMode, .toggleSubtitleHistory
         ], commands: [
-            .init("悬停回看未固定的字幕条", "⌥", hold: true)
+            .init(L10n.tr("悬停回看未固定的字幕条"), "⌥", hold: true)
         ]),
-        .init(title: "翻译工具", actions: [
+        .init(title: L10n.tr("翻译工具"), actions: [
             .quickTranslation, .regionQuickTranslation, .documentTranslation, .translationHistory
         ]),
-        .init(title: "Echo 快译", commands: [
-            .init("翻译或复制译文并关闭", "↩"),
-            .init("重新翻译", "⌘ ↩"),
-            .init("原文换行", "⇧ ↩"),
-            .init("拖动选取原文", "⇧", hold: true),
-            .init("选中译文", "↑", "↓"),
-            .init("复制译文并保留窗口", "⇧⌘ C"),
-            .init("粘贴文字或图片", "⌘ V"),
-            .init("移除图片", "⌫", "⌦"),
-            .init("撤销清除", "⌘ Z"),
-            .init("关闭快译", "Esc"),
-            .init("保存常用译法", "↩"),
-            .init("取消常用译法编辑", "Esc")
+        .init(title: L10n.tr("Echo 快译"), commands: [
+            .init(L10n.tr("翻译或复制译文并关闭"), "↩"),
+            .init(L10n.tr("重新翻译"), "⌘ ↩"),
+            .init(L10n.tr("原文换行"), "⇧ ↩"),
+            .init(L10n.tr("拖动选取原文"), "⇧", hold: true),
+            .init(L10n.tr("选中译文"), "↑", "↓"),
+            .init(L10n.tr("复制译文并保留窗口"), "⇧⌘ C"),
+            .init(L10n.tr("粘贴文字或图片"), "⌘ V"),
+            .init(L10n.tr("移除图片"), "⌫", "⌦"),
+            .init(L10n.tr("撤销清除"), "⌘ Z"),
+            .init(L10n.tr("关闭快译"), "Esc"),
+            .init(L10n.tr("保存常用译法"), "↩"),
+            .init(L10n.tr("取消常用译法编辑"), "Esc")
         ]),
-        .init(title: "截屏翻译 · 取景", commands: [
-            .init("暂停窗口吸附", "⌥", hold: true),
-            .init("拖动时移动选区", "空格", hold: true),
-            .init("取消截屏", "Esc")
+        .init(title: L10n.tr("截屏翻译 · 取景"), commands: [
+            .init(L10n.tr("暂停窗口吸附"), "⌥", hold: true),
+            .init(L10n.tr("拖动时移动选区"), L10n.tr("空格"), hold: true),
+            .init(L10n.tr("取消截屏"), "Esc")
         ]),
-        .init(title: "截屏翻译 · 结果", commands: [
-            .init("选择译图", "↑"),
-            .init("选择译文", "↓"),
-            .init("复制所选并关闭", "↩"),
-            .init("复制所选并保留窗口", "⌘ C"),
-            .init("直接复制译文", "⇧⌘ C"),
-            .init("切换大图预览", "空格"),
-            .init("对照原图", "⌥", hold: true),
-            .init("展开或收起原文", "⌘ E"),
-            .init("立即重译或应用译文修改", "⌘ ↩"),
-            .init("编辑时换行", "⇧ ↩"),
-            .init("返回或关闭截屏结果", "Esc")
+        .init(title: L10n.tr("截屏翻译 · 结果"), commands: [
+            .init(L10n.tr("选择译图"), "↑"),
+            .init(L10n.tr("选择译文"), "↓"),
+            .init(L10n.tr("复制所选并关闭"), "↩"),
+            .init(L10n.tr("复制所选并保留窗口"), "⌘ C"),
+            .init(L10n.tr("直接复制译文"), "⇧⌘ C"),
+            .init(L10n.tr("切换大图预览"), L10n.tr("空格")),
+            .init(L10n.tr("对照原图"), "⌥", hold: true),
+            .init(L10n.tr("展开或收起原文"), "⌘ E"),
+            .init(L10n.tr("立即重译或应用译文修改"), "⌘ ↩"),
+            .init(L10n.tr("编辑时换行"), "⇧ ↩"),
+            .init(L10n.tr("返回或关闭截屏结果"), "Esc")
         ]),
-        .init(title: "文档翻译 · 文件", commands: [
-            .init("添加文件", "⌘ O"),
-            .init("显示或隐藏文件列表", "⌃⌘ S"),
-            .init("移除列表中选定的文件", "⌫"),
-            .init("开始翻译", "⌘ ↩"),
-            .init("停止翻译", "⌘ ."),
-            .init("导出", "⌘ S")
+        .init(title: L10n.tr("文档翻译 · 文件"), commands: [
+            .init(L10n.tr("添加文件"), "⌘ O"),
+            .init(L10n.tr("显示或隐藏文件列表"), "⌃⌘ S"),
+            .init(L10n.tr("移除列表中选定的文件"), "⌫"),
+            .init(L10n.tr("开始翻译"), "⌘ ↩"),
+            .init(L10n.tr("停止翻译"), "⌘ ."),
+            .init(L10n.tr("导出"), "⌘ S")
         ]),
-        .init(title: "文档翻译 · 阅读与编辑", commands: [
-            .init("目录与文件操作", "⇧⌘ O"),
-            .init("查找原文和译文", "⌘ F"),
-            .init("上一处匹配或差异", "⇧⌘ G"),
-            .init("下一处匹配或差异", "⌘ G"),
-            .init("查找下一处", "↩"),
-            .init("关闭查找并返回原处", "Esc"),
-            .init("放大文字", "⌘ ="),
-            .init("缩小文字", "⌘ -"),
-            .init("恢复默认字号", "⌘ 0"),
-            .init("完成译文编辑", "⌘ ↩"),
-            .init("取消译文编辑", "Esc")
+        .init(title: L10n.tr("文档翻译 · 阅读与编辑"), commands: [
+            .init(L10n.tr("目录与文件操作"), "⇧⌘ O"),
+            .init(L10n.tr("查找原文和译文"), "⌘ F"),
+            .init(L10n.tr("上一处匹配或差异"), "⇧⌘ G"),
+            .init(L10n.tr("下一处匹配或差异"), "⌘ G"),
+            .init(L10n.tr("查找下一处"), "↩"),
+            .init(L10n.tr("关闭查找并返回原处"), "Esc"),
+            .init(L10n.tr("放大文字"), "⌘ ="),
+            .init(L10n.tr("缩小文字"), "⌘ -"),
+            .init(L10n.tr("恢复默认字号"), "⌘ 0"),
+            .init(L10n.tr("完成译文编辑"), "⌘ ↩"),
+            .init(L10n.tr("取消译文编辑"), "Esc")
         ]),
-        .init(title: "翻译记录", commands: [
-            .init("搜索会话", "⌘ F"),
-            .init("刷新会话", "⌘ R"),
-            .init("切换会话", "↑", "↓"),
-            .init("在当前会话中查找", "⇧⌘ F"),
-            .init("查找下一处", "↩"),
-            .init("标记或取消重点", "⌘ D"),
-            .init("切换阅读模式", "←", "→"),
-            .init("保存字幕修改", "⌘ ↩"),
-            .init("保存会话标题或发言者姓名", "↩"),
-            .init("清空搜索、关闭查找或退出多选", "Esc"),
-            .init("取消编辑", "Esc")
+        .init(title: L10n.tr("翻译记录"), commands: [
+            .init(L10n.tr("搜索会话"), "⌘ F"),
+            .init(L10n.tr("刷新会话"), "⌘ R"),
+            .init(L10n.tr("切换会话"), "↑", "↓"),
+            .init(L10n.tr("在当前会话中查找"), "⇧⌘ F"),
+            .init(L10n.tr("查找下一处"), "↩"),
+            .init(L10n.tr("标记或取消重点"), "⌘ D"),
+            .init(L10n.tr("切换阅读模式"), "←", "→"),
+            .init(L10n.tr("保存字幕修改"), "⌘ ↩"),
+            .init(L10n.tr("保存会话标题或发言者姓名"), "↩"),
+            .init(L10n.tr("清空搜索、关闭查找或退出多选"), "Esc"),
+            .init(L10n.tr("取消编辑"), "Esc")
         ]),
-        .init(title: "通用", commands: [
-            .init("打开设置", "⌘ ,"),
-            .init("切换设置侧栏页面", "↑", "↓"),
-            .init("完成会前检查", "↩"),
-            .init("保存术语库", "↩"),
-            .init("取消保存术语库", "Esc"),
-            .init("保存快捷键", "↩"),
-            .init("保存并切换快捷键焦点", "Tab", "⇧ Tab"),
-            .init("取消快捷键录入", "Esc"),
-            .init("清空或退出快捷键搜索", "Esc"),
-            .init("退出 EchoLens", "⌘ Q")
+        .init(title: L10n.tr("通用"), commands: [
+            .init(L10n.tr("打开设置"), "⌘ ,"),
+            .init(L10n.tr("切换设置侧栏页面"), "↑", "↓"),
+            .init(L10n.tr("完成会前检查"), "↩"),
+            .init(L10n.tr("保存术语库"), "↩"),
+            .init(L10n.tr("取消保存术语库"), "Esc"),
+            .init(L10n.tr("保存快捷键"), "↩"),
+            .init(L10n.tr("保存并切换快捷键焦点"), "Tab", "⇧ Tab"),
+            .init(L10n.tr("取消快捷键录入"), "Esc"),
+            .init(L10n.tr("清空或退出快捷键搜索"), "Esc"),
+            .init(L10n.tr("退出 EchoLens"), "⌘ Q")
         ])
     ]
 
@@ -134,6 +134,11 @@ private struct ShortcutSearch {
     private let modifiers: Set<Character>
     private let key: String
     private static let symbols = "⌃⌥⇧⌘"
+    private static let localizedKeys = [
+        compact(L10n.tr("空格")): "space",
+        compact(L10n.tr("回车")): "↩",
+        compact(L10n.tr("退格")): "⌫"
+    ]
 
     init(_ query: String) {
         text = Self.compact(query)
@@ -151,9 +156,9 @@ private struct ShortcutSearch {
         }
         modifiers = flags
         key = [
-            "up": "↑", "down": "↓", "left": "←", "right": "→", "space": "空格",
+            "up": "↑", "down": "↓", "left": "←", "right": "→", "空格": "space",
             "return": "↩", "enter": "↩", "escape": "esc", "backspace": "⌫", "delete": "⌫"
-        ][keys] ?? keys
+        ][keys] ?? Self.localizedKeys[keys] ?? keys
     }
 
     func matchesText(_ value: String) -> Bool {
@@ -165,8 +170,8 @@ private struct ShortcutSearch {
         let flags = keys.prefix(while: Self.symbols.contains)
         if key.isEmpty { return modifiers.isSubset(of: flags) }
         guard modifiers.isEmpty || modifiers == Set(flags) else { return false }
-        let label = keys.dropFirst(flags.count)
-        return label == key || (label == "delete" && key == "⌫")
+        let label = String(keys.dropFirst(flags.count))
+        return (Self.localizedKeys[label] ?? label) == key || (label == "delete" && key == "⌫")
     }
 
     private static func compact(_ value: String) -> String {

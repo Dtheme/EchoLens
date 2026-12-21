@@ -38,7 +38,7 @@ struct QuickTranslationView: View {
         }
         .onChange(of: [model.source, model.target]) { model.invalidateIfDirectionChanged() }
         .onChange(of: model.configuredEngine) { model.invalidateIfEngineChanged() }
-        .accessibilityAction(named: Text("关闭 Echo快译")) { onClose() }
+        .accessibilityAction(named: Text(L10n.tr("关闭 Echo快译"))) { onClose() }
     }
 
     private var inputRow: some View {
@@ -47,7 +47,7 @@ struct QuickTranslationView: View {
             QuickTranslationGrip(height: toolbarHeight)
 
             if let image = model.image {
-                Image(image.previewCGImage, scale: 1, label: Text("剪贴板图片"))
+                Image(image.previewCGImage, scale: 1, label: Text(L10n.tr("剪贴板图片")))
                     .resizable()
                     .scaledToFit()
                     .frame(height: 96)
@@ -56,24 +56,24 @@ struct QuickTranslationView: View {
                     .padding(.vertical, 4)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("quick-translation-image")
-                    .accessibilityAction(named: "删除图片") { model.clear() }
-                    .accessibilityAction(named: "粘贴") { model.didPasteClipboard() }
+                    .accessibilityAction(named: L10n.tr("删除图片")) { model.clear() }
+                    .accessibilityAction(named: L10n.tr("粘贴")) { model.didPasteClipboard() }
             } else {
                 textInput
                     .padding(.vertical, 8)
                     .accessibilityActions {
                         if model.canUndoClear {
-                            Button("撤销清空") { _ = model.undoClear() }
+                            Button(L10n.tr("撤销清空")) { _ = model.undoClear() }
                         }
                     }
             }
 
             HStack(spacing: 6) {
                 if model.needsManualTranslation {
-                    Button("立即翻译", systemImage: "arrow.right", action: model.translate)
+                    Button(L10n.tr("立即翻译"), systemImage: "arrow.right", action: model.translate)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                         .labelStyle(.iconOnly)
-                        .help("立即翻译")
+                        .help(L10n.tr("立即翻译"))
                 }
 
                 QuickTranslationDirectionMenu(
@@ -105,7 +105,7 @@ struct QuickTranslationView: View {
             .frame(height: model.input.isEmpty ? QuickTranslationInput.minimumHeight : inputHeight)
 
             if model.input.isEmpty {
-                Text("输入或粘贴原文")
+                Text(L10n.tr("输入或粘贴原文"))
                     .font(.system(size: 17))
                     .foregroundStyle(contrast == .increased ? EchoPanelPalette.detailInk : EchoPanelPalette.placeholderInk)
                     .padding(.top, 1)
@@ -119,8 +119,8 @@ struct QuickTranslationView: View {
     @ViewBuilder
     private var output: some View {
         if model.isImportingImage {
-            status("正在读取图片…", color: EchoPanelPalette.detailInk) {
-                Button("停止", action: model.stop)
+            status(L10n.tr("正在读取图片…"), color: EchoPanelPalette.detailInk) {
+                Button(L10n.tr("停止"), action: model.stop)
             }
         } else if let result = model.result {
             VStack(alignment: .leading, spacing: 0) {
@@ -134,8 +134,8 @@ struct QuickTranslationView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("quick-translation-result")
                             .accessibilityAddTraits(model.resultSelectionCount > 0 ? .isSelected : [])
-                            .accessibilityHint(model.didCopy ? "已复制" : "")
-                            .accessibilityAction(named: "复制译文") { _ = model.copyResult() }
+                            .accessibilityHint(model.didCopy ? L10n.tr("已复制") : "")
+                            .accessibilityAction(named: L10n.tr("复制译文")) { _ = model.copyResult() }
                             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resultHeight = $0 }
                     }
                     .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, 22)))
@@ -143,10 +143,10 @@ struct QuickTranslationView: View {
 
                     HStack(spacing: 0) {
                         if result.isSavedPhrase {
-                            Button("重新翻译", systemImage: "arrow.clockwise", action: model.retranslate)
+                            Button(L10n.tr("重新翻译"), systemImage: "arrow.clockwise", action: model.retranslate)
                                 .labelStyle(.iconOnly)
                                 .buttonStyle(QuickTranslationCommand())
-                                .help("用\(model.configuredEngine.displayName)重新翻译（⌘回车）")
+                                .help(L10n.tr("用%@重新翻译（⌘回车）", model.configuredEngine.displayName))
                         }
                         SavedPhraseButton(book: model.phrasebook, original: model.original, result: result,
                                           onFailure: model.reportPhraseError)
@@ -174,8 +174,8 @@ struct QuickTranslationView: View {
                     .accessibilityHidden(true)
             }
         } else if model.isRecognizingImage {
-            status("正在识别图片文字…", color: EchoPanelPalette.detailInk) {
-                Button("停止", action: model.cancelTranslation)
+            status(L10n.tr("正在识别图片文字…"), color: EchoPanelPalette.detailInk) {
+                Button(L10n.tr("停止"), action: model.cancelTranslation)
             }
         } else if model.isTranslating {
             if let partial = model.streamingText {
@@ -186,19 +186,19 @@ struct QuickTranslationView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
             }
-            status("正在翻译…", color: EchoPanelPalette.detailInk) {
-                Button("停止", action: model.cancelTranslation)
+            status(L10n.tr("正在翻译…"), color: EchoPanelPalette.detailInk) {
+                Button(L10n.tr("停止"), action: model.cancelTranslation)
             }
         } else if let failure = model.failure {
             status(failure, color: EchoPanelPalette.warning) {
                 if let destination = model.configurationDestination, let onOpenSettings {
-                    Button(destination == .languagePacks ? "语言设置" : "打开设置", action: onOpenSettings)
+                    Button(destination == .languagePacks ? L10n.tr("语言设置") : L10n.tr("打开设置"), action: onOpenSettings)
                 } else if model.canRetry {
-                    Button("重试", action: model.retranslate)
+                    Button(L10n.tr("重试"), action: model.retranslate)
                 }
             }
         } else if model.exceedsLimit {
-            status("原文超过 \(QuickTextTranslation.maximumCharacters) 字，请分段翻译。", color: EchoPanelPalette.warning) {
+            status(L10n.tr("原文超过 %@ 字，请分段翻译。", "\(QuickTextTranslation.maximumCharacters)"), color: EchoPanelPalette.warning) {
                 EmptyView()
             }
         } else if let clipboardFeedback = model.clipboardFeedback {
@@ -267,10 +267,10 @@ struct QuickTranslationDirectionMenu: View {
         }
         .background(anchor)
         .buttonStyle(QuickTranslationCommand(appearance: .selected))
-        .accessibilityLabel("翻译方向")
+        .accessibilityLabel(L10n.tr("翻译方向"))
         .accessibilityValue(label)
         .accessibilityAction(.showMenu, showMenu)
-        .help("翻译方向")
+        .help(L10n.tr("翻译方向"))
         .task(id: [source.rawValue, engine.rawValue]) {
             let catalog = await LanguageCapabilities.catalog()
             guard !Task.isCancelled else { return }
@@ -297,22 +297,22 @@ struct QuickTranslationDirectionMenu: View {
     }
 
     @ViewBuilder private var directions: some View {
-        Button("自动中英互译") { setDirection(.auto, .auto) }
+        Button(L10n.tr("自动中英互译")) { setDirection(.auto, .auto) }
             .disabled(source == .auto && target == .auto)
-        Button("自动中日互译") { setDirection(.bilingual(.chineseJapanese), .auto) }
+        Button(L10n.tr("自动中日互译")) { setDirection(.bilingual(.chineseJapanese), .auto) }
             .disabled(source == .bilingual(.chineseJapanese) && target == .auto)
-        Button("英译中") { setDirection(.english, .chinese) }
+        Button(L10n.tr("英译中")) { setDirection(.english, .chinese) }
             .disabled(source == .english && target == .chinese)
-        Button("中译英") { setDirection(.chinese, .english) }
+        Button(L10n.tr("中译英")) { setDirection(.chinese, .english) }
             .disabled(source == .chinese && target == .english)
-        Button("日译中") { setDirection(.japanese, .chinese) }
+        Button(L10n.tr("日译中")) { setDirection(.japanese, .chinese) }
             .disabled(source == .japanese && target == .chinese)
 
         Divider()
 
-        Menu("原语言") {
+        Menu(L10n.tr("原语言")) {
             languageOption(
-                target == .auto ? "自动识别（中⇄英）" : "自动识别",
+                target == .auto ? L10n.tr("自动识别（中⇄英）") : L10n.tr("自动识别"),
                 selected: source == .auto
             ) {
                 setDirection(.auto, target)
@@ -335,8 +335,8 @@ struct QuickTranslationDirectionMenu: View {
             }
         }
 
-        Menu("目标语言") {
-            languageOption("自动目标", selected: target == .auto) {
+        Menu(L10n.tr("目标语言")) {
+            languageOption(L10n.tr("自动目标"), selected: target == .auto) {
                 setDirection(source, .auto)
             }
             ForEach(targets) { language in

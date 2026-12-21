@@ -19,7 +19,7 @@ enum QuickTextTranslation {
         let engine: TranslationEngine
         var isSavedPhrase = false
 
-        var providerLabel: String { isSavedPhrase ? "常用译法" : engine.displayName }
+        var providerLabel: String { isSavedPhrase ? L10n.tr("常用译法") : engine.displayName }
 
         func request(for original: String) -> Request {
             Request(text: original.trimmingCharacters(in: .whitespacesAndNewlines), source: source, target: target)
@@ -44,13 +44,13 @@ enum QuickTextTranslation {
 
         var errorDescription: String? {
             switch self {
-            case .emptyText: "请输入或粘贴要翻译的文字。"
-            case .inputTooLong: "文本过长。每次最多翻译 \(QuickTextTranslation.maximumCharacters) 个字符，请分段提交。"
-            case .undetectedLanguage: "无法判断原文语言，请手动选择。"
-            case .unsupportedLanguage: "原文不在当前互译语种内，请切换语种或手动选择原文语言。"
-            case .unavailableDetectedLanguage: "当前引擎不支持识别到的语言，请手动选择原文语言或切换引擎。"
-            case .sameLanguage: "原文与译文语言相同，请切换翻译方向。"
-            case .emptyTranslation: "翻译服务未返回译文，请重试。"
+            case .emptyText: L10n.tr("请输入或粘贴要翻译的文字。")
+            case .inputTooLong: L10n.tr("文本过长。每次最多翻译 %@ 个字符，请分段提交。", String(QuickTextTranslation.maximumCharacters))
+            case .undetectedLanguage: L10n.tr("无法判断原文语言，请手动选择。")
+            case .unsupportedLanguage: L10n.tr("原文不在当前互译语种内，请切换语种或手动选择原文语言。")
+            case .unavailableDetectedLanguage: L10n.tr("当前引擎不支持识别到的语言，请手动选择原文语言或切换引擎。")
+            case .sameLanguage: L10n.tr("原文与译文语言相同，请切换翻译方向。")
+            case .emptyTranslation: L10n.tr("翻译服务未返回译文，请重试。")
             }
         }
     }
@@ -74,28 +74,28 @@ enum QuickTextTranslation {
             return ProviderFailure(message: error.localizedDescription, destination: .cloud)
         case .languageNotInstalled:
             return ProviderFailure(message: error.localizedDescription, destination: .languagePacks)
-        case .temporarilyUnavailable(let message):
+        case .temporarilyUnavailable(let message), .networkFailure(let message, isTemporary: true):
             return ProviderFailure(message: message, canRetry: true)
         case .http(let status, _):
             switch status {
             case 401, 403:
-                return ProviderFailure(message: "翻译服务拒绝访问，请检查 API Key 或模型权限。", destination: .cloud)
+                return ProviderFailure(message: L10n.tr("翻译服务拒绝访问，请检查 API Key 或模型权限。"), destination: .cloud)
             case 402:
-                return ProviderFailure(message: "翻译服务额度不足，请检查账户或切换引擎。", destination: .cloud)
+                return ProviderFailure(message: L10n.tr("翻译服务额度不足，请检查账户或切换引擎。"), destination: .cloud)
             case 300...399, 400, 404, 405, 415, 422:
-                return ProviderFailure(message: "请检查翻译接口地址和模型。", destination: .cloud)
+                return ProviderFailure(message: L10n.tr("请检查翻译接口地址和模型。"), destination: .cloud)
             case 413:
-                return ProviderFailure(message: "内容超过服务限制，请分段翻译。")
+                return ProviderFailure(message: L10n.tr("内容超过服务限制，请分段翻译。"))
             case 408:
-                return ProviderFailure(message: "翻译请求超时，请重试。", canRetry: true)
+                return ProviderFailure(message: L10n.tr("翻译请求超时，请重试。"), canRetry: true)
             case 429:
-                return ProviderFailure(message: "翻译请求过于频繁，请稍后重试。", canRetry: true)
+                return ProviderFailure(message: L10n.tr("翻译请求过于频繁，请稍后重试。"), canRetry: true)
             case 500, 502, 503, 504:
-                return ProviderFailure(message: "翻译服务暂时不可用，请稍后重试。", canRetry: true)
+                return ProviderFailure(message: L10n.tr("翻译服务暂时不可用，请稍后重试。"), canRetry: true)
             default:
-                return ProviderFailure(message: "翻译请求失败（HTTP \(status)），请检查接口设置或切换翻译引擎。")
+                return ProviderFailure(message: L10n.tr("翻译请求失败（HTTP %@），请检查接口设置或切换翻译引擎。", String(status)))
             }
-        case .badResponse, .unsupportedLanguagePair:
+        case .badResponse, .unsupportedLanguagePair, .networkFailure:
             return nil
         }
     }
@@ -217,7 +217,7 @@ enum QuickTextTranslation {
 
     static func validateCloudEndpoint(_ baseURL: String) throws {
         guard (try? CloudTranslator.endpointURL(baseURL: baseURL, path: "chat/completions")) != nil else {
-            throw ProviderFailure(message: "翻译接口地址无效，请检查 Base URL。", destination: .cloud)
+            throw ProviderFailure(message: L10n.tr("翻译接口地址无效，请检查 Base URL。"), destination: .cloud)
         }
     }
 

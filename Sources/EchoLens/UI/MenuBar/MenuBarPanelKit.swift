@@ -212,6 +212,7 @@ struct InlineValueMenu<Content: View>: View {
                         .font(.system(size: 13))
                         .foregroundStyle(tint ?? (hovered ? EchoPanelPalette.liveDot : EchoPanelPalette.consoleTitle))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .truncationMode(.middle)
                         .layoutPriority(1)
 
@@ -242,7 +243,7 @@ struct InlineValueMenu<Content: View>: View {
         .menuIndicator(.hidden)
         .onHover { isHovered = $0 }
         .accessibilityLabel(title)
-        .accessibilityValue(detail.map { "\(selection)，\($0.text)" } ?? selection)
+        .accessibilityValue(detail.map { L10n.tr("%@，%@", selection, $0.text) } ?? selection)
     }
 
     private func detailText(_ text: String, tint: Color?) -> some View {
@@ -289,13 +290,13 @@ struct MicroLevelMeter: View {
             if unavailable {
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(EchoPanelPalette.warning)
-                    .accessibilityLabel("音频不可用")
-                    .help("音频不可用")
+                    .accessibilityLabel(L10n.tr("音频不可用"))
+                    .help(L10n.tr("音频不可用"))
             } else if gated && !state.isCapturePaused {
                 Image(systemName: "waveform.slash")
                     .foregroundStyle(EchoPanelPalette.consoleInk)
-                    .accessibilityLabel("回声抑制中")
-                    .help("回声抑制中")
+                    .accessibilityLabel(L10n.tr("回声抑制中"))
+                    .help(L10n.tr("回声抑制中"))
             } else {
                 meter
             }
@@ -368,7 +369,7 @@ struct PanelNotice: View {
                         .padding(3)
                 }
                 .buttonStyle(PanelControlButtonStyle(cornerRadius: 4))
-                .accessibilityLabel("关闭提示")
+                .accessibilityLabel(L10n.tr("关闭提示"))
             }
         }
         .padding(.horizontal, 8)

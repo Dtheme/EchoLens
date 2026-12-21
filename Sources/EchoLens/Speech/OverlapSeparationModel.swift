@@ -288,11 +288,11 @@ final class OverlapSeparationModel: @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .runtimeUnavailable: "本地语音分离引擎不可用。"
-            case .downloadFailed: "无法下载本地语音分离模型。"
-            case .verificationFailed: "本地语音分离模型校验失败。"
-            case .invalidInput: "语音分离需要 2.56 秒的 16 kHz 单声道音频。"
-            case .invalidOutput: "本地语音分离模型返回了无效音频。"
+            case .runtimeUnavailable: L10n.tr("本地语音分离引擎不可用。")
+            case .downloadFailed: L10n.tr("无法下载本地语音分离模型。")
+            case .verificationFailed: L10n.tr("本地语音分离模型校验失败。")
+            case .invalidInput: L10n.tr("语音分离需要 2.56 秒的 16 kHz 单声道音频。")
+            case .invalidOutput: L10n.tr("本地语音分离模型返回了无效音频。")
             case .inference(let message): message
             }
         }

@@ -129,7 +129,7 @@ struct RegionTranslationImageTests {
         #expect(layout.paragraphs.map(\.text) == ["Choose a plan", "Basic $18", "Pro $80"])
         let swapped = "选择订阅方案\n基础版 $80\n专业版 $18"
         #expect(TranslationReview.warning(source: layout.text, translation: swapped) == nil)
-        await #expect(throws: RegionTranslationImage.Failure.review("数字差异 $18 → $80")) {
+        await #expect(throws: RegionTranslationImage.Failure.review(L10n.tr("数字差异") + " $18 → $80")) {
             try await RegionTranslationImage.prepare(
                 image: image, paragraphs: layout.paragraphs, source: layout.text, translation: swapped
             )

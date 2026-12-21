@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "EchoLens benötigt Zugriff auf das Mikrofon, um Ihre Worte in Echtzeit zu transkribieren und zu übersetzen.";
+"NSAudioCaptureUsageDescription" = "EchoLens nimmt den Ton auf, den Sie über Lautsprecher oder Kopfhörer hören, um die Beiträge anderer Personen in Echtzeit zu transkribieren und zu übersetzen.";
+"NSLocalNetworkUsageDescription" = "Wenn Sie einen Übersetzungsdienst im lokalen Netzwerk einrichten, verbindet sich EchoLens mit diesem Dienst, um die Modellliste und Übersetzungen abzurufen.";
+"NSScreenCaptureUsageDescription" = "EchoLens benötigt die Erlaubnis zur Bildschirmaufnahme, um Text in dem Bereich zu erkennen, den Sie zum Übersetzen auswählen.";
