@@ -26,7 +26,7 @@
 
 以下截图使用测试替身刻意把 18% 写成 80%，展示本地核对提示。
 
-<img src="assets/screenshots/quick-review-light.png" width="620" alt="快译在结果下方提示核对原文 18% 和译文 80%" />
+<img src="assets/screenshots/mochi/quick-review-light.png" width="620" alt="快译在结果下方提示核对原文 18% 和译文 80%" />
 
 ## 首轮优化与性能基线
 
