@@ -191,14 +191,14 @@ struct QuickTranslationView: View {
             }
         } else if let failure = model.failure {
             status(failure, color: EchoPanelPalette.warning) {
-                if model.canFixInSettings, let onOpenSettings {
-                    Button("打开设置", action: onOpenSettings)
-                } else if model.canTranslate {
-                    Button("重试", action: model.translate)
+                if let destination = model.configurationDestination, let onOpenSettings {
+                    Button(destination == .languagePacks ? "语言设置" : "打开设置", action: onOpenSettings)
+                } else if model.canRetry {
+                    Button("重试", action: model.retranslate)
                 }
             }
         } else if model.exceedsLimit {
-            status("原文超过 \(QuickTextTranslation.maximumCharacters) 字", color: EchoPanelPalette.warning) {
+            status("原文超过 \(QuickTextTranslation.maximumCharacters) 字，请分段翻译。", color: EchoPanelPalette.warning) {
                 EmptyView()
             }
         } else if let clipboardFeedback = model.clipboardFeedback {
@@ -237,6 +237,7 @@ struct QuickTranslationView: View {
             Spacer(minLength: 0)
             actions()
                 .buttonStyle(QuickTranslationCommand(appearance: .selected))
+                .fixedSize()
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 12)

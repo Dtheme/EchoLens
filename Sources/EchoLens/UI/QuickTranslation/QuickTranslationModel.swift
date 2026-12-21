@@ -16,8 +16,7 @@ final class QuickTranslationModel {
         let target: LanguageSelection
         let engine: TranslationEngine
         let result: QuickTextTranslation.Result?
-        let failure: String?
-        let configurationDestination: QuickTextTranslation.ConfigurationDestination?
+        let failure: QuickTextTranslation.ProviderFailure?
         let wasTranslating: Bool
     }
 
@@ -57,8 +56,14 @@ final class QuickTranslationModel {
     private(set) var streamingText: String?
     var phrasebook: QuickPhrasebook { state.quickPhrasebook }
     var original: String { recognizedImageText ?? input }
-    private(set) var failure: String?
-    private(set) var configurationDestination: QuickTextTranslation.ConfigurationDestination?
+    private var translationFailure: QuickTextTranslation.ProviderFailure?
+    var failure: String? {
+        guard let translationFailure else { return nil }
+        guard translationFailure.destination == .languagePacks else { return translationFailure.message }
+        let nextStep = retention == .clear ? "安装后请重新输入或粘贴原文。" : "已安装请按 ⌘ + 回车重试。"
+        return translationFailure.message + nextStep
+    }
+    var configurationDestination: QuickTextTranslation.ConfigurationDestination? { translationFailure?.destination }
     private(set) var clipboardFeedback: String?
     private(set) var image: QuickTranslationImage?
     private(set) var isImportingImage = false
@@ -103,7 +108,7 @@ final class QuickTranslationModel {
     var exceedsLimit: Bool { QuickTextTranslation.exceedsLimit(input) }
     var canUndoClear: Bool { clearedDraft != nil && input.isEmpty && image == nil && !isComposing }
     var hasDraft: Bool { image != nil || input.contains { !$0.isWhitespace } }
-    var canFixInSettings: Bool { configurationDestination != nil }
+    var canRetry: Bool { translationFailure?.canRetry == true && canTranslate }
     var canTranslate: Bool {
         !isImportingImage && !isRecognizingImage && !isTranslating && !isComposing && !exceedsLimit && hasDraft
     }
@@ -124,6 +129,7 @@ final class QuickTranslationModel {
         resetCopyFeedback()
         clipboardFeedback = nil
         focusRequest &+= 1
+        if configurationDestination == .languagePacks, configuredEngine == .apple { retranslate() }
     }
 
     func didHide() {
@@ -343,8 +349,8 @@ final class QuickTranslationModel {
         cancelClipboardImport()
         if image != nil || !input.isEmpty {
             clearedDraft = ClearedDraft(input: input, image: image, recognizedImageText: recognizedImageText,
-                                        source: source, target: target, engine: configuredEngine, result: result, failure: failure,
-                                        configurationDestination: configurationDestination,
+                                        source: source, target: target, engine: configuredEngine, result: result,
+                                        failure: translationFailure,
                                         wasTranslating: pendingTranslation != nil || typingTranslation != nil)
         }
         isComposing = false
@@ -367,8 +373,7 @@ final class QuickTranslationModel {
         if draft.source == source, draft.target == target, draft.engine == configuredEngine {
             if draft.result != nil || draft.failure != nil { requestedEngine = draft.engine }
             result = draft.result
-            failure = draft.failure
-            configurationDestination = draft.configurationDestination
+            translationFailure = draft.failure
         }
         if draft.engine == configuredEngine, result == nil, failure == nil,
            draft.wasTranslating || draft.result != nil { translate() }
@@ -468,13 +473,14 @@ final class QuickTranslationModel {
                 isTranslating = false
                 pendingTranslation = nil
                 guard !(error is CancellationError) else { return }
-                let providerFailure = QuickTextTranslation.providerFailure(for: error)
                 if image != nil, (error as? QuickTextTranslation.ValidationError) == .inputTooLong {
-                    failure = "图片文字太多，请裁剪后分次翻译。"
+                    translationFailure = .init(message: "图片文字太多，请裁剪后分次翻译。")
+                } else if case QuickTranslationImageRecognition.RecognitionError.failed = error {
+                    translationFailure = .init(message: error.localizedDescription, canRetry: true)
                 } else {
-                    failure = providerFailure?.errorDescription ?? error.localizedDescription
+                    translationFailure = QuickTextTranslation.providerFailure(for: error)
+                        ?? .init(message: error.localizedDescription)
                 }
-                configurationDestination = providerFailure?.destination
             }
         }
     }
@@ -495,8 +501,7 @@ final class QuickTranslationModel {
         resultSelectionCount = 0
         requestedEngine = nil
         result = nil
-        failure = nil
-        configurationDestination = nil
+        translationFailure = nil
         clipboardFeedback = nil
         resetCopyFeedback()
     }

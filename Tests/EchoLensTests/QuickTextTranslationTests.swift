@@ -222,6 +222,33 @@ struct QuickTextTranslationTests {
         #expect(QuickTextTranslation.configurationDestination(for: URLError(.notConnectedToInternet)) == nil)
     }
 
+    @Test func incompleteLanguagePackExplainsHowToDownloadAndWhenToWait() throws {
+        let error = AppleTranslator.PairStatus.downloadable.unavailableError(for: "English → 中文")
+        let failure = try #require(QuickTextTranslation.providerFailure(for: error))
+        #expect(failure.destination == .languagePacks)
+        #expect(!failure.canRetry)
+        #expect(failure.message.contains("English → 中文"))
+        #expect(failure.message.contains("设置 › 语言"))
+        #expect(failure.message.contains("下载"))
+        #expect(failure.message.contains("等待"))
+    }
+
+    @Test func unavailableAppleSessionOnlyOffersRetryForInstalledLanguages() throws {
+        let pair = "English → 中文"
+        let installed = AppleTranslator.PairStatus.installed.unavailableError(for: pair)
+        let failure = try #require(QuickTextTranslation.providerFailure(for: installed))
+        #expect(failure.destination == nil)
+        #expect(failure.canRetry)
+        #expect(failure.message.contains("已安装"))
+        #expect(failure.message.contains("稍等"))
+        #expect(!failure.message.contains("下载"))
+
+        let unsupported = AppleTranslator.PairStatus.unsupported.unavailableError(for: pair)
+        #expect(QuickTextTranslation.configurationDestination(for: unsupported) == nil)
+        #expect(QuickTextTranslation.providerFailure(for: unsupported)?.canRetry != true)
+        #expect(unsupported.localizedDescription.contains("翻译方向"))
+    }
+
     @Test func rejectsInvalidCloudEndpointsWithAnActionableError() throws {
         try QuickTextTranslation.validateCloudEndpoint("https://example.invalid/v1")
         try QuickTextTranslation.validateCloudEndpoint("http://localhost:8484/v1")

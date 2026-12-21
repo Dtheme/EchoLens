@@ -335,7 +335,7 @@ final class CloudTranslator: Translator {
 
         try Task.checkCancellation()
         guard didFinish else {
-            throw TranslatorError.badResponse("流式响应在翻译完成前中断")
+            throw TranslatorError.temporarilyUnavailable("翻译中断，请重试。")
         }
         let cleaned = try output.finish(speaker: speaker, isWrittenText: isWrittenText)
         if cleaned != lastEmittedPartial {
@@ -512,7 +512,7 @@ final class CloudTranslator: Translator {
             let raw = phase == .prefix ? pending : text
             let cleaned = CloudTranslator.cleanTranslationOutput(raw, speaker: speaker, isWrittenText: isWrittenText)
             guard !cleaned.isEmpty else {
-                throw TranslatorError.badResponse("模型返回了空译文")
+                throw TranslatorError.temporarilyUnavailable("翻译服务未返回译文，请重试。")
             }
             return cleaned
         }
@@ -985,7 +985,10 @@ final class CloudTranslator: Translator {
         if let urlError = error as? URLError {
             if urlError.code == .cancelled { return CancellationError() }
             if urlError.code == .timedOut {
-                return TranslatorError.badResponse("请求超时（超过 \(Int(timeout)) 秒）")
+                return TranslatorError.temporarilyUnavailable("翻译请求超时（超过 \(Int(timeout)) 秒），请重试。")
+            }
+            if Self.isTransientRetryable(urlError) || urlError.code == .notConnectedToInternet {
+                return TranslatorError.temporarilyUnavailable("无法连接翻译服务，请检查网络后重试。")
             }
             return TranslatorError.badResponse("无法连接翻译服务（网络错误 \(urlError.code.rawValue)）")
         }

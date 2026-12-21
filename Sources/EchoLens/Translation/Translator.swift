@@ -10,13 +10,18 @@ struct TranslationContextLine: Sendable, Equatable {
 enum TranslatorError: LocalizedError {
     case missingAPIKey(String)
     case languageNotInstalled(String)
+    case unsupportedLanguagePair(String)
+    case temporarilyUnavailable(String)
     case http(Int, String)
     case badResponse(String)
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey(let e): return "\(e) 未配置 API Key，请在设置中填写。"
-        case .languageNotInstalled(let p): return "未安装翻译语言包：\(p)。请在设置 › 语言与翻译 中下载。"
+        case .missingAPIKey(let engine): return "请在「设置 › 翻译」中填写 \(engine) 的 API Key。"
+        case .languageNotInstalled(let pair):
+            return "请在「设置 › 语言」查看 \(pair) 离线语言包。\n未下载请点「下载」，下载中请等待。"
+        case .unsupportedLanguagePair(let pair): return "Apple 翻译不支持 \(pair)，请更换翻译方向。"
+        case .temporarilyUnavailable(let message): return message
         case .http(let code, let msg): return "翻译服务错误 \(code)：\(msg)"
         case .badResponse(let msg): return "翻译服务返回异常：\(msg)"
         }
