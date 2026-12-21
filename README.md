@@ -24,10 +24,10 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
-    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="Live bilingual captions show how Mochi the cat took over a video call. Below, the menu bar panel reports that she muted the team, Quick Translate shows a coworker’s quip, and the document reader pairs the English and Chinese minutes of the tuna vote." />
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/mochi/gallery-narrow-dark.webp" />
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/mochi/gallery-narrow-light.webp" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/mochi/gallery-wide-dark.webp" />
+    <img src="docs/assets/screenshots/mochi/gallery-wide-light.webp" width="880" alt="Live bilingual captions show how Mochi the cat took over a video call. Below, the menu bar panel reports that she muted the team, Quick Translate shows a coworker’s quip, and the document reader pairs the English and Chinese minutes of the tuna vote." />
   </picture>
 </p>
 
@@ -91,10 +91,10 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
 
 <p align="center">
   <picture>
-    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-compact-dark.webp" />
-    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-compact-light.webp" />
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
-    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="A Note from HR in English and Chinese, paired by paragraph. Mochi earned a promotion on her first morning by wrapping up a meeting in three minutes." />
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/mochi/document-compact-dark.webp" />
+    <source media="(max-width: 700px)" srcset="docs/assets/screenshots/mochi/document-compact-light.webp" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/mochi/document-detail-dark.webp" />
+    <img src="docs/assets/screenshots/mochi/document-detail-light.webp" width="880" alt="A Note from HR in English and Chinese, paired by paragraph. Mochi earned a promotion on her first morning by wrapping up a meeting in three minutes." />
   </picture>
 </p>
 
@@ -119,8 +119,8 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/quick-saved-dark.png" />
-    <img src="docs/assets/screenshots/quick-saved-light.png" width="620" alt="Quick Translate uses the saved Chinese translation 首席打盹官 for Chief Napping Officer." />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/mochi/quick-saved-dark.png" />
+    <img src="docs/assets/screenshots/mochi/quick-saved-light.png" width="620" alt="Quick Translate uses the saved Chinese translation 首席打盹官 for Chief Napping Officer." />
   </picture>
 </p>
 
@@ -128,7 +128,7 @@ Press **⌃⇧F**, drop in a file, and press **⌘↩** to translate. One file o
 
 An exact match on the source and language direction returns the saved translation without contacting a translation provider. Matching ignores surrounding whitespace and respects case and punctuation. Press **⌘Return** in Quick Translate to request a fresh translation. With a cloud engine selected, this sends the source text to that service.
 
-**Check details before copying.** If the translation turns an 18% budget for tuna into 80%, EchoLens [flags the difference](docs/assets/screenshots/quick-review-light.png) below the result. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
+**Check details before copying.** If the translation turns an 18% budget for tuna into 80%, EchoLens [flags the difference](docs/assets/screenshots/mochi/quick-review-light.png) below the result. Local checks cover numbers, amounts, percentages, links, email addresses and placeholders. EchoLens leaves the translation intact. Date formats and unit conversions may need human judgment.
 
 - Automatic detection ignores URLs, email addresses and code fragments when identifying the language and keeps the original input intact. Pick a direction manually for inputs such as a URL or a number.
 - Cloud previews in Quick Translate and screen selections update as text arrives. Press Return to copy the completed translation. Document translation keeps validated segments and requests repairs for missing or malformed ones.
