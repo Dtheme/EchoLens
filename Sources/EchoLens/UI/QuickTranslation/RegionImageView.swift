@@ -21,7 +21,7 @@ struct RegionRowSurface<Content: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(type == .image ? "选择图片" : "选择译文")
+            .accessibilityLabel(type == .image ? L10n.tr("选择图片") : L10n.tr("选择译文"))
             .accessibilityAddTraits(selected ? .isSelected : [])
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -60,8 +60,8 @@ struct RegionImageRow: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("region-translated-image")
             .accessibilityLabel(model.imageTitle)
-            .accessibilityValue(model.imageNotice ?? (model.selectedRow == .image ? "已选中" : ""))
-            .accessibilityAction(named: Text("放大查看"), onTogglePreview)
+            .accessibilityValue(model.imageNotice ?? (model.selectedRow == .image ? L10n.tr("已选中") : ""))
+            .accessibilityAction(named: Text(L10n.tr("放大查看")), onTogglePreview)
             .simultaneousGesture(TapGesture(count: 2).onEnded {
                 onSelect()
                 onTogglePreview()
@@ -74,7 +74,18 @@ struct RegionImageRow: View {
 }
 
 struct RegionImageViewer: View {
-    private enum Zoom: String, CaseIterable { case fit = "适应窗口", width = "适宽", actual = "实际像素" }
+    private enum Zoom: CaseIterable {
+        case fit, width, actual
+
+        var title: String {
+            switch self {
+            case .fit: L10n.tr("适应窗口")
+            case .width: L10n.tr("适宽")
+            case .actual: L10n.tr("实际像素")
+            }
+        }
+    }
+
     @Environment(\.displayScale) private var scale
     @State private var zoom: Zoom = .fit
 
@@ -91,18 +102,18 @@ struct RegionImageViewer: View {
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("返回结果")
+                .accessibilityLabel(L10n.tr("返回结果"))
                 Text(verbatim: "\(original.width) × \(original.height)")
                     .font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(EchoPanelPalette.detailInk)
                 Spacer(minLength: 4)
                 if model.copiedRow == model.selectedRow {
-                    Text("已复制").font(.system(size: 12)).foregroundStyle(EchoPanelPalette.liveDot)
+                    Text(L10n.tr("已复制")).font(.system(size: 12)).foregroundStyle(EchoPanelPalette.liveDot)
                 } else if let message = model.feedbackMessage ?? model.imageNotice {
                     Text(message).font(.system(size: 12)).foregroundStyle(EchoPanelPalette.warning).lineLimit(1)
                 }
                 ForEach(Zoom.allCases, id: \.self) { mode in
-                    Button(mode.rawValue) { zoom = mode }
+                    Button(mode.title) { zoom = mode }
                         .buttonStyle(QuickTranslationCommand(appearance: zoom == mode ? .selected : .quiet))
                 }
             }

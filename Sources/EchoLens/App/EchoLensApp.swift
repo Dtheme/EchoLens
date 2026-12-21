@@ -64,7 +64,7 @@ private struct WorkspaceSettingsCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
-            Button("设置…") {
+            Button(L10n.tr("设置…")) {
                 showWorkspaceWindow(WindowID.settings, with: openWindow)
             }
             .keyboardShortcut(",", modifiers: .command)
@@ -77,10 +77,10 @@ enum WindowID {
     static let history = "history"
     static let readiness = "session-readiness"
     static let documentTranslation = "document-translation"
-    static let settingsTitle = "EchoLens 设置"
-    static let historyTitle = "会话记录"
-    static let readinessTitle = "会前检查"
-    static let documentTranslationTitle = "文档与字幕翻译"
+    static let settingsTitle = L10n.tr("EchoLens 设置")
+    static let historyTitle = L10n.tr("会话记录")
+    static let readinessTitle = L10n.tr("会前检查")
+    static let documentTranslationTitle = L10n.tr("文档与字幕翻译")
 
     @MainActor
     static func isSettingsWindow(_ window: NSWindow) -> Bool {
@@ -264,10 +264,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let state = AppState.shared
             if state.hasUnexportedDocumentEdits {
                 let alert = NSAlert()
-                alert.messageText = "文档译文有尚未导出的校订"
-                alert.informativeText = "退出后将丢失这些修改。"
-                alert.addButton(withTitle: "取消")
-                alert.addButton(withTitle: "放弃修改并退出")
+                alert.messageText = L10n.tr("文档译文有尚未导出的校订")
+                alert.informativeText = L10n.tr("退出后将丢失这些修改。")
+                alert.addButton(withTitle: L10n.tr("取消"))
+                alert.addButton(withTitle: L10n.tr("放弃修改并退出"))
                 guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
                 state.hasUnexportedDocumentEdits = false
             }

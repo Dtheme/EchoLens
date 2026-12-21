@@ -17,12 +17,12 @@ struct TranslationReviewAmountTests {
     }
 
     @Test(arguments: [
-        ("WWW.example.org/A", "WWW.example.org/B", "链接差异"),
-        ("｛item｝", "｛items｝", "变量差异"),
-        ("１２元", "12", "数字差异"),
-        ("12‰", "12%", "数字差异"),
-        ("−12", "12", "数字差异"),
-        ("12usd", "12", "数字差异")
+        ("WWW.example.org/A", "WWW.example.org/B", L10n.tr("链接差异")),
+        ("｛item｝", "｛items｝", L10n.tr("变量差异")),
+        ("１２元", "12", L10n.tr("数字差异")),
+        ("12‰", "12%", L10n.tr("数字差异")),
+        ("−12", "12", L10n.tr("数字差异")),
+        ("12usd", "12", L10n.tr("数字差异"))
     ])
     func nonNumericTokensStillTakePrecedence(_ original: String, _ translation: String, _ kind: String) {
         #expect(TranslationReview.warning(source: original, translation: translation)?.hasPrefix(kind) == true)

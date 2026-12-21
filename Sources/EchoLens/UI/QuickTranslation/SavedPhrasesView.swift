@@ -11,12 +11,12 @@ struct SavedPhraseButton: View {
         let request = result.request(for: original)
         let entry = book.entry(for: request)
         let identical = entry?.translation == result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = identical ? "移除常用译法" : "保存为常用译法"
+        let title = identical ? L10n.tr("移除常用译法") : L10n.tr("保存为常用译法")
         Button {
             do {
                 if let entry {
                     guard identical else {
-                        onFailure("已保存其他译法")
+                        onFailure(L10n.tr("已保存其他译法"))
                         return
                     }
                     try book.remove(entry.id)
@@ -38,7 +38,7 @@ struct SavedPhraseButton: View {
         }
         .buttonStyle(QuickTranslationCommand())
         .accessibilityLabel(title)
-        .help(identical ? title : "存入本机常用译法")
+        .help(identical ? title : L10n.tr("存入本机常用译法"))
     }
 }
 
@@ -63,10 +63,10 @@ struct SavedPhrasesSettings: View {
     @State private var presented = false
 
     var body: some View {
-        LabeledContent("常用译法") {
+        LabeledContent(L10n.tr("常用译法")) {
             HStack(spacing: 8) {
-                Button("管理（\(book.entries.count)）…") { presented = true }
-                Toggle("优先使用常用译法", isOn: $book.enabled)
+                Button(L10n.tr("管理（%@）…", "\(book.entries.count)")) { presented = true }
+                Toggle(L10n.tr("优先使用常用译法"), isOn: $book.enabled)
                     .toggleStyle(EchoSwitchStyle(showsLabel: false))
             }
         }
@@ -93,12 +93,12 @@ struct SavedPhrasesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("常用译法").font(.title2.bold()).foregroundStyle(EchoPanelPalette.consoleTitle)
+                Text(L10n.tr("常用译法")).font(.title2.bold()).foregroundStyle(EchoPanelPalette.consoleTitle)
                 Text("\(book.entries.count) / \(QuickPhrasebook.maximumCount)")
                     .font(.callout.monospacedDigit()).foregroundStyle(EchoPanelPalette.detailInk)
                 Spacer()
                 if editing == nil {
-                    Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button(L10n.tr("完成")) { dismiss() }.keyboardShortcut(.defaultAction)
                         .buttonStyle(EchoButtonStyle(.prominent))
                 }
             }
@@ -108,12 +108,12 @@ struct SavedPhrasesView: View {
             if let entry = editing {
                 editor(entry)
             } else {
-                TextField("搜索原文或译文", text: $query)
+                TextField(L10n.tr("搜索原文或译文"), text: $query)
                     .textFieldStyle(.roundedBorder).disabled(book.entries.isEmpty)
                 let results = matches
                 if results.isEmpty {
                     ContentUnavailableView(
-                        book.entries.isEmpty ? "暂无常用译法" : "无匹配结果",
+                        book.entries.isEmpty ? L10n.tr("暂无常用译法") : L10n.tr("无匹配结果"),
                         systemImage: book.entries.isEmpty ? "bookmark" : "magnifyingglass"
                     )
                 } else {
@@ -128,9 +128,9 @@ struct SavedPhrasesView: View {
                             }
                             .textSelection(.enabled)
                             Spacer()
-                            Button("编辑") { note = nil; editing = entry }
-                            Button("删除", systemImage: "trash") { removing = entry }
-                                .labelStyle(.iconOnly).help("删除这条译法")
+                            Button(L10n.tr("编辑")) { note = nil; editing = entry }
+                            Button(L10n.tr("删除"), systemImage: "trash") { removing = entry }
+                                .labelStyle(.iconOnly).help(L10n.tr("删除这条译法"))
                         }
                         .buttonStyle(.borderless)
                         .padding(.vertical, 6)
@@ -145,10 +145,10 @@ struct SavedPhrasesView: View {
         .padding(22)
         .frame(width: 540, height: 440, alignment: .topLeading)
         .echoWorkspaceStyle()
-        .alert("删除这条常用译法？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .alert(L10n.tr("删除这条常用译法？"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { entry in
-            Button("取消", role: .cancel) {}
-            Button("删除", role: .destructive) {
+            Button(L10n.tr("取消"), role: .cancel) {}
+            Button(L10n.tr("删除"), role: .destructive) {
                 do { try book.remove(entry.id) } catch { note = error.localizedDescription }
             }
         } message: { entry in Text(String(entry.original.prefix(120))) }
@@ -161,14 +161,14 @@ struct SavedPhrasesView: View {
                 Text(entry.original).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             }.frame(maxHeight: 96)
             Divider()
-            Text("编辑译文").font(.headline)
+            Text(L10n.tr("编辑译文")).font(.headline)
             TextEditor(text: Binding(get: { editing?.translation ?? "" }, set: { editing?.translation = $0 }))
-                .font(.body).accessibilityLabel("常用译文")
+                .font(.body).accessibilityLabel(L10n.tr("常用译文"))
             HStack {
                 Text("\(entry.translation.count) / 1,000").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button("取消") { note = nil; editing = nil }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(L10n.tr("取消")) { note = nil; editing = nil }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("保存")) {
                     do {
                         let request = QuickTextTranslation.Request(text: entry.original, source: entry.source, target: entry.target)
                         try book.save(request, translation: entry.translation)

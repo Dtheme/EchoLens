@@ -27,15 +27,15 @@ struct GeneralSettingsTab: View {
         SettingsPane {
             SettingsGroup {
                 if loginStatus == .requiresApproval {
-                    LabeledContent("登录时启动") {
+                    LabeledContent(L10n.tr("登录时启动")) {
                         HStack(spacing: 8) {
-                            Text("待允许").foregroundStyle(.secondary)
-                            Button("打开登录项…") { SMAppService.openSystemSettingsLoginItems() }
-                            Button("移除登录项") { updateLaunchAtLogin(enabled: false) }
+                            Text(L10n.tr("待允许")).foregroundStyle(.secondary)
+                            Button(L10n.tr("打开登录项…")) { SMAppService.openSystemSettingsLoginItems() }
+                            Button(L10n.tr("移除登录项")) { updateLaunchAtLogin(enabled: false) }
                         }
                     }
                 } else {
-                    Toggle("登录时启动", isOn: Binding(
+                    Toggle(L10n.tr("登录时启动"), isOn: Binding(
                         get: { loginStatus == .enabled },
                         set: { updateLaunchAtLogin(enabled: $0) }
                     ))
@@ -47,24 +47,24 @@ struct GeneralSettingsTab: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else if loginStatus == .notFound {
-                    Text("需从 EchoLens.app 启动")
+                    Text(L10n.tr("需从 EchoLens.app 启动"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
 
-            SettingsGroup("Echo快译") {
-                Toggle("自动读取剪贴板", isOn: $bindableState.quickTranslationAutoImport)
-                    .help("仅在快译窗口为空时导入文字或图片")
-                LabeledContent("翻译引擎") {
+            SettingsGroup(L10n.tr("Echo快译")) {
+                Toggle(L10n.tr("自动读取剪贴板"), isOn: $bindableState.quickTranslationAutoImport)
+                    .help(L10n.tr("仅在快译窗口为空时导入文字或图片"))
+                LabeledContent(L10n.tr("翻译引擎")) {
                     HStack(spacing: 8) {
                         if state.quickTranslationEngineChoice == .customAI {
-                            Button("配置接口") {
+                            Button(L10n.tr("配置接口")) {
                                 state.openQuickTranslationCloudSetup()
                                 settingsSection = .translation
                             }
                         }
-                        EchoMenuPicker("Echo快译引擎", selection: Binding(
+                        EchoMenuPicker(L10n.tr("Echo快译引擎"), selection: Binding(
                             get: { state.quickTranslationEngineChoice },
                             set: { if !state.chooseQuickTranslationEngine($0) { settingsSection = .translation } }
                         ), options: TranslationEngineChoice.allCases, optionTitle: \.displayName)
@@ -72,14 +72,14 @@ struct GeneralSettingsTab: View {
                 }
 
                 if state.quickTranslationAutoImport && state.quickTranslationEngine.isCloud {
-                    Label("剪贴板文字和图片识别结果可能发送至云端", systemImage: "icloud")
+                    Label(L10n.tr("剪贴板文字和图片识别结果可能发送至云端"), systemImage: "icloud")
                         .font(.callout)
                         .foregroundStyle(EchoPanelPalette.detailInk)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                LabeledContent("关闭窗口后") {
-                    EchoMenuPicker("Echo快译内容保留时长", selection: $draftRetention,
+                LabeledContent(L10n.tr("关闭窗口后")) {
+                    EchoMenuPicker(L10n.tr("Echo快译内容保留时长"), selection: $draftRetention,
                                    options: QuickTranslationDraftRetention.allCases) { $0.title }
                         .onChange(of: draftRetention) { _, value in
                             QuickTranslationController.shared.setDraftRetention(value)
@@ -88,31 +88,31 @@ struct GeneralSettingsTab: View {
                 SavedPhrasesSettings(book: state.quickPhrasebook)
             }
 
-            SettingsGroup("会话记录") {
-                Toggle("自动保存会话", isOn: $bindableState.saveTranscripts)
+            SettingsGroup(L10n.tr("会话记录")) {
+                Toggle(L10n.tr("自动保存会话"), isOn: $bindableState.saveTranscripts)
                     .onChange(of: state.saveTranscripts) { _, _ in
                         SessionController.shared.applyTranscriptSettingsChange()
                     }
 
                 retentionControls
 
-                LabeledContent("存储位置") {
-                    Button("在访达中显示") {
+                LabeledContent(L10n.tr("存储位置")) {
+                    Button(L10n.tr("在访达中显示")) {
                         NSWorkspace.shared.open(TranscriptLog.directory)
                     }
                     .help(TranscriptLog.directory.path(percentEncoded: false))
                 }
             }
 
-            SettingsGroup("工具与诊断") {
+            SettingsGroup(L10n.tr("工具与诊断")) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { toolActions }
                         .fixedSize(horizontal: true, vertical: false)
                     VStack(alignment: .leading, spacing: 10) { toolActions }
                 }
                 if EchoLensUpdates.isConfigured {
-                    Toggle("自动检查更新", isOn: $automaticallyCheckUpdates)
-                    Button("检查更新…", action: EchoLensUpdates.checkForUpdates)
+                    Toggle(L10n.tr("自动检查更新"), isOn: $automaticallyCheckUpdates)
+                    Button(L10n.tr("检查更新…"), action: EchoLensUpdates.checkForUpdates)
                 }
             }
         }
@@ -121,40 +121,40 @@ struct GeneralSettingsTab: View {
             refreshLoginStatus()
         }
         .onDisappear { retentionPreviewTask?.cancel() }
-        .alert("更改会话保留期限？", isPresented: Binding(
+        .alert(L10n.tr("更改会话保留期限？"), isPresented: Binding(
             get: { retentionChange != nil },
             set: { if !$0 { retentionChange = nil } }
         ), presenting: retentionChange) { change in
-            Button("确认更改") {
+            Button(L10n.tr("确认更改")) {
                 if transcriptRetention == change.previous { transcriptRetention = change.policy }
             }
-            Button("取消", role: .cancel) {}
+            Button(L10n.tr("取消"), role: .cancel) {}
         } message: { change in
-            Text("将设为\(change.policy.title)。目前有 \(change.count) 场会话超过期限，将移到废纸篓。")
+            Text(L10n.tr("将设为%@。目前有 %@ 场会话超过期限，将移到废纸篓。", change.policy.title, "\(change.count)"))
         }
     }
 
     @ViewBuilder
     private var toolActions: some View {
-        Button("会前检查…") { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
-        Button("文档与字幕翻译…") { showWorkspaceWindow(WindowID.documentTranslation, with: openWindow) }
+        Button(L10n.tr("会前检查…")) { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
+        Button(L10n.tr("文档与字幕翻译…")) { showWorkspaceWindow(WindowID.documentTranslation, with: openWindow) }
     }
 
     @ViewBuilder
     private var retentionControls: some View {
-        LabeledContent("保留期限") {
-            EchoMenuPicker("会话保留期限", selection: Binding(
+        LabeledContent(L10n.tr("保留期限")) {
+            EchoMenuPicker(L10n.tr("会话保留期限"), selection: Binding(
                 get: { transcriptRetention }, set: selectRetention
             ), options: TranscriptRetentionPolicy.allCases, optionTitle: \.title)
             .disabled(retentionPreviewTask != nil)
         }
         if retentionPreviewTask != nil {
-            Text("正在计算受影响的会话…").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.tr("正在计算受影响的会话…")).font(.caption).foregroundStyle(.secondary)
         } else if let retentionError {
             Text(retentionError).font(.caption).foregroundStyle(.secondary)
         } else if transcriptRetention != .forever, let result = TranscriptLog.shared.lastRetentionResult {
             if result.failedCount > 0 {
-                Text("已移到废纸篓 \(result.trashedCount) 场，\(result.failedCount) 场清理失败。")
+                Text(L10n.tr("已移到废纸篓 %@ 场，%@ 场清理失败。", "\(result.trashedCount)", "\(result.failedCount)"))
                     .font(.caption).foregroundStyle(.secondary)
                 if let failure = result.failureMessage {
                     Text(failure).font(.caption).foregroundStyle(.secondary)
@@ -162,7 +162,7 @@ struct GeneralSettingsTab: View {
             } else if let failure = result.failureMessage {
                 Text(failure).font(.caption).foregroundStyle(.secondary)
             } else if result.trashedCount > 0 {
-                Text("已将 \(result.trashedCount) 场过期会话移到废纸篓。")
+                Text(L10n.tr("已将 %@ 场过期会话移到废纸篓。", "\(result.trashedCount)"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -186,7 +186,7 @@ struct GeneralSettingsTab: View {
             } catch is CancellationError {
                 return
             } catch {
-                retentionError = "无法检查会话：\(error.localizedDescription)"
+                retentionError = L10n.tr("无法检查会话：%@", error.localizedDescription)
             }
         }
     }
@@ -211,7 +211,7 @@ struct GeneralSettingsTab: View {
         } catch {
             refreshLoginStatus()
             if !enabled || loginStatus != .requiresApproval {
-                loginError = "无法设置登录时启动：\(error.localizedDescription)"
+                loginError = L10n.tr("无法设置登录时启动：%@", error.localizedDescription)
             }
         }
     }

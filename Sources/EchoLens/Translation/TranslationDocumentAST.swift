@@ -16,15 +16,15 @@ enum TranslationSegmentKind: Equatable, Sendable {
         case .paragraph, .subtitleCue:
             return nil
         case .heading:
-            return "标题"
+            return L10n.tr("标题")
         case .tableCell:
-            return "表格"
+            return L10n.tr("表格")
         case .listItem:
-            return "列表"
+            return L10n.tr("列表")
         case .header:
-            return "页眉"
+            return L10n.tr("页眉")
         case .footer:
-            return "页脚"
+            return L10n.tr("页脚")
         }
     }
 
@@ -86,13 +86,13 @@ enum TranslationDocumentASTError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .unsupportedFileFormat(let ext):
-            return "暂不支持该文件格式（.\(ext)）。"
+            return L10n.tr("暂不支持该文件格式（.%@）。", ext)
         case .fileTooLarge(let maxMB):
-            return "文件过大，当前格式最大支持 \(maxMB) MB。"
+            return L10n.tr("文件过大，当前格式最大支持 %@ MB。", String(maxMB))
         case .unreadableTextEncoding:
-            return "无法识别文本编码，请使用 UTF-8 或 UTF-16 编码保存后重试。"
+            return L10n.tr("无法识别文本编码，请使用 UTF-8 或 UTF-16 编码保存后重试。")
         case .unsupportedExportConversion(let from, let to):
-            return "不支持从 \(from.badgeTitle) 导出为 \(to.badgeTitle)。"
+            return L10n.tr("不支持从 %@ 导出为 %@。", from.badgeTitle, to.badgeTitle)
         }
     }
 }

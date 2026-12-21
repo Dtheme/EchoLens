@@ -46,7 +46,7 @@ struct QuickTranslationInput: NSViewRepresentable {
         editor.isVerticallyResizable = true
         editor.isHorizontallyResizable = false
         editor.autoresizingMask = [.width]
-        editor.setAccessibilityLabel("原文输入")
+        editor.setAccessibilityLabel(L10n.tr("原文输入"))
         editor.setAccessibilityIdentifier("quick-translation-source")
         scroll.documentView = editor
         return scroll

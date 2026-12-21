@@ -101,7 +101,7 @@ enum TranslationDocumentFormat: String, CaseIterable, Codable, Hashable, Identif
         case .md:
             return "Markdown (.md)"
         case .txt:
-            return "纯文本 (.txt)"
+            return L10n.tr("纯文本 (.txt)")
         case .srt:
             return "SRT (.srt)"
         case .vtt:
@@ -154,11 +154,11 @@ enum DocumentOutputLayout: String, CaseIterable, Codable, Hashable, Identifiable
     var displayName: String {
         switch self {
         case .translationOnly:
-            return "仅译文"
+            return L10n.tr("仅译文")
         case .bilingualTranslationFirst:
-            return "译文在上"
+            return L10n.tr("译文在上")
         case .bilingualOriginalFirst:
-            return "原文在上"
+            return L10n.tr("原文在上")
         }
     }
 

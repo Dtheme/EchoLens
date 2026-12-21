@@ -187,14 +187,14 @@ struct EchoStepper: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            stepButton("minus", title: "减少\(label)", step: -1)
+            stepButton("minus", title: L10n.tr("减少%@", label), step: -1)
                 .disabled(value <= range.lowerBound)
 
             Rectangle()
                 .fill(Color.primary.opacity(0.12))
                 .frame(width: 1, height: 12)
 
-            stepButton("plus", title: "增加\(label)", step: 1)
+            stepButton("plus", title: L10n.tr("增加%@", label), step: 1)
                 .disabled(value >= range.upperBound)
         }
         .controlSize(.small)

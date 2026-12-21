@@ -136,6 +136,7 @@ struct SubtitleSpeakerLabel: View {
                 .font(.system(size: 11, weight: showsNameInColor ? .medium : .regular))
                 .foregroundStyle(nameColor)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
     }
 }

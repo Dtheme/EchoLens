@@ -104,11 +104,11 @@ struct SessionDetailView: View {
                 TranscriptTitleEditor(title: session.customTitle, onSave: onEditArchive)
             }
         }
-        .alert("会话操作失败", isPresented: Binding(
+        .alert(L10n.tr("会话操作失败"), isPresented: Binding(
             get: { actionError != nil },
             set: { if !$0 { actionError = nil } }
         )) {
-            Button("好", role: .cancel) {}
+            Button(L10n.tr("好"), role: .cancel) {}
         } message: {
             Text(actionError ?? "")
         }
@@ -128,7 +128,7 @@ struct SessionDetailView: View {
         }
         .background {
             // ⌘D stars the find selection, or else the most recent utterance.
-            Button("标记重点") {
+            Button(L10n.tr("标记重点")) {
                 guard let target = activeMatch.flatMap({ id in session.entries.first { $0.id == id } })
                     ?? session.entries.last else { return }
                 toggleStar(target)
@@ -146,7 +146,7 @@ struct SessionDetailView: View {
         do {
             try onToggleStar(entry)
         } catch {
-            actionError = "标记重点失败。\(error.localizedDescription)"
+            actionError = L10n.tr("标记重点失败。%@", error.localizedDescription)
         }
     }
 
@@ -192,7 +192,7 @@ struct SessionDetailView: View {
                                         do {
                                             try edit(.assign(captionID: entry.id, speakerID: id))
                                         } catch {
-                                            actionError = "更改发言者失败。\(error.localizedDescription)"
+                                            actionError = L10n.tr("更改发言者失败。%@", error.localizedDescription)
                                         }
                                     }
                                 }
@@ -277,7 +277,7 @@ struct SessionDetailView: View {
                         withAnimation(EchoTheme.gentleEase(reduceMotion: reduceMotion)) {
                             proxy.scrollTo(TranscriptAnchor.latest, anchor: .bottom)
                         }
-                    } label: { Text("回到最新") }
+                    } label: { Text(L10n.tr("回到最新")) }
                     .buttonStyle(SessionTextCommandStyle())
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 24)
@@ -341,7 +341,7 @@ struct SessionDetailView: View {
         do {
             try SessionExporter.export(session: session, format: format)
         } catch {
-            actionError = "导出会话失败。\(error.localizedDescription)"
+            actionError = L10n.tr("导出会话失败。%@", error.localizedDescription)
         }
     }
 
@@ -353,7 +353,7 @@ struct SessionDetailView: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
-            actionError = "无法写入剪贴板。"
+            actionError = L10n.tr("无法写入剪贴板。")
             return
         }
 
@@ -387,8 +387,8 @@ private enum SpeakerNameRequest: Identifiable {
 
     var title: String {
         switch self {
-        case .rename: "编辑发言者"
-        case .add: "新增发言者"
+        case .rename: L10n.tr("编辑发言者")
+        case .add: L10n.tr("新增发言者")
         }
     }
 
@@ -424,7 +424,7 @@ private struct SpeakerNameEditor: View {
                 .foregroundStyle(HistoryPalette.ink)
                 .accessibilityAddTraits(.isHeader)
 
-            TextField("发言者姓名", text: $name)
+            TextField(L10n.tr("发言者姓名"), text: $name)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .foregroundStyle(HistoryPalette.ink)
@@ -444,10 +444,10 @@ private struct SpeakerNameEditor: View {
 
             HStack(spacing: 17) {
                 Spacer()
-                Button("取消") { dismiss() }
+                Button(L10n.tr("取消")) { dismiss() }
                     .buttonStyle(SessionTextCommandStyle())
                     .keyboardShortcut(.cancelAction)
-                Button("保存", action: save)
+                Button(L10n.tr("保存"), action: save)
                     .buttonStyle(.plain)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HistoryPalette.accent)
@@ -479,9 +479,9 @@ private enum TranscriptReadingMode: CaseIterable, Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .bilingual: "双语"
-        case .translation: "译文"
-        case .original: "原文"
+        case .bilingual: L10n.tr("双语")
+        case .translation: L10n.tr("译文")
+        case .original: L10n.tr("原文")
         }
     }
 }
@@ -505,6 +505,17 @@ private struct SessionReadingCommands: View {
     let onDelete: (() -> Void)?
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            commands(compact: false)
+            commands(compact: true)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 11)
+        .frame(maxWidth: SessionDetailView.readingWidth)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func commands(compact: Bool) -> some View {
         HStack(spacing: 9) {
             TranscriptReadingTabs(selection: $readingMode)
 
@@ -515,7 +526,7 @@ private struct SessionReadingCommands: View {
                     HStack(spacing: 5) {
                         Image(systemName: starredOnly ? "star.fill" : "star")
                             .font(.system(size: 10, weight: .semibold))
-                        Text("只看重点")
+                        if !compact { Text(L10n.tr("只看重点")) }
                         Text("\(starredCount)")
                             .monospacedDigit()
                             .foregroundStyle(starredOnly ? HistoryPalette.bookmark : HistoryPalette.muted)
@@ -528,9 +539,9 @@ private struct SessionReadingCommands: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("只看重点")
-                .accessibilityValue(starredOnly ? "已开启，\(starredCount) 条" : "\(starredCount) 条重点")
-                .help("只显示标记为重点的字幕（⌘D 标记）")
+                .accessibilityLabel(L10n.tr("只看重点"))
+                .accessibilityValue(starredOnly ? L10n.tr("已开启，%@ 条", "\(starredCount)") : L10n.tr("%@ 条重点", "\(starredCount)"))
+                .help(L10n.tr("只显示标记为重点的字幕（⌘D 标记）"))
             }
 
             Spacer(minLength: 4)
@@ -541,14 +552,20 @@ private struct SessionReadingCommands: View {
                 }
                 .buttonStyle(SessionTextCommandStyle())
                 .keyboardShortcut("f", modifiers: [.command, .shift])
-                .accessibilityLabel("在此会话中查找")
-                .help("在此会话中查找 ⌘⇧F")
+                .accessibilityLabel(L10n.tr("在此会话中查找"))
+                .help(L10n.tr("在此会话中查找 ⌘⇧F"))
                 .disabled(!hasEntries)
             }
 
-            Button(copiedAll ? "已复制全文" : "复制全文", action: onCopy)
-                .buttonStyle(SessionTextCommandStyle())
-                .disabled(!hasRecordContent)
+            let copyTitle = copiedAll ? L10n.tr("已复制全文") : L10n.tr("复制全文")
+            Button(action: onCopy) {
+                if compact { Image(systemName: copiedAll ? "checkmark" : "doc.on.doc") }
+                else { Text(copyTitle) }
+            }
+            .buttonStyle(SessionTextCommandStyle())
+            .help(copyTitle)
+            .accessibilityLabel(copyTitle)
+            .disabled(!hasRecordContent)
 
             Menu {
                 ForEach(TranscriptExportFormat.allCases) { format in
@@ -556,19 +573,21 @@ private struct SessionReadingCommands: View {
                         .disabled(format.isSubtitle && !hasEntries)
                 }
             } label: {
-                menuTitle("导出")
+                if compact { Image(systemName: "square.and.arrow.up") }
+                else { menuTitle(L10n.tr("导出")) }
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(SessionTextCommandStyle())
-            .accessibilityLabel("导出会话")
+            .help(L10n.tr("导出会话"))
+            .accessibilityLabel(L10n.tr("导出会话"))
             .disabled(!hasRecordContent)
 
             Menu {
-                Button(revealsFile ? "在访达中显示" : "打开记录文件夹", action: onReveal)
-                if let onEditTitle { Button("编辑会话标题…", action: onEditTitle) }
+                Button(revealsFile ? L10n.tr("在访达中显示") : L10n.tr("打开记录文件夹"), action: onReveal)
+                if let onEditTitle { Button(L10n.tr("编辑会话标题…"), action: onEditTitle) }
                 if let onRenameSpeaker, !participants.isEmpty {
-                    Menu("编辑发言者") {
+                    Menu(L10n.tr("编辑发言者")) {
                         ForEach(participants, id: \.id) { participant in
                             Button(participant.menuTitle(in: participants)) { onRenameSpeaker(participant) }
                         }
@@ -576,20 +595,18 @@ private struct SessionReadingCommands: View {
                 }
                 if let onDelete {
                     Divider()
-                    Button("删除会话", role: .destructive, action: onDelete)
+                    Button(L10n.tr("删除会话"), role: .destructive, action: onDelete)
                 }
             } label: {
-                menuTitle("管理")
+                if compact { Image(systemName: "ellipsis.circle") }
+                else { menuTitle(L10n.tr("管理")) }
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(SessionTextCommandStyle())
-            .accessibilityLabel("管理会话")
+            .help(L10n.tr("管理会话"))
+            .accessibilityLabel(L10n.tr("管理会话"))
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 11)
-        .frame(maxWidth: SessionDetailView.readingWidth)
-        .frame(maxWidth: .infinity)
     }
 
     private func menuTitle(_ title: String) -> some View {
@@ -640,7 +657,7 @@ private struct TranscriptReadingTabs: View {
         .padding(2)
         .background(EchoPanelPalette.controlFill, in: .rect(cornerRadius: 8))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("阅读模式")
+        .accessibilityLabel(L10n.tr("阅读模式"))
     }
 
     private func move(from mode: TranscriptReadingMode, left: Bool) -> KeyPress.Result {
@@ -668,7 +685,7 @@ private struct SessionReadingHeader: View {
     private var timeRange: String {
         let start = EchoFormatters.timeString(from: session.startedAt)
         if let endedAt {
-            return "\(start) 至 \(EchoFormatters.timeString(from: endedAt))"
+            return L10n.tr("%@ 至 %@", start, EchoFormatters.timeString(from: endedAt))
         }
         return start
     }
@@ -709,7 +726,7 @@ private struct SessionReadingHeader: View {
     }
 
     private var title: some View {
-        Text(session.customTitle ?? session.startedAt.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
+        Text(session.customTitle ?? session.startedAt.formatted(.dateTime.year().month().day()))
             .font(.system(size: 30, weight: .semibold))
             .tracking(-0.4)
             .foregroundStyle(HistoryPalette.ink)
@@ -719,14 +736,14 @@ private struct SessionReadingHeader: View {
 
     private func metadata(durationEnd: Date) -> some View {
         let duration = EchoFormatters.durationString(from: session.startedAt, to: durationEnd)
-        let status: String? = isLive ? "进行中" : session.endedAt == nil ? "未正常结束" : nil
+        let status: String? = isLive ? L10n.tr("进行中") : session.endedAt == nil ? L10n.tr("未正常结束") : nil
         let timing = HStack(spacing: 12) {
             if session.customTitle != nil {
-                Text(session.startedAt.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))))
+                Text(session.startedAt.formatted(.dateTime.year().month().day()))
             }
             Text(timeRange)
             Text(duration)
-            Text("\(session.entries.count) 条字幕")
+            Text(L10n.tr("%@ 条字幕", "\(session.entries.count)"))
             if let status {
                 let tint = isLive ? HistoryPalette.accent : EchoPanelPalette.warning
                 HStack(spacing: 5) {
@@ -741,7 +758,7 @@ private struct SessionReadingHeader: View {
         }
         let capture = HStack(spacing: 12) {
             Text(session.engine).lineLimit(2)
-            Text("输出 \(session.route)").fixedSize()
+            Text(L10n.tr("输出 %@", session.route)).fixedSize()
         }
 
         return ViewThatFits(in: .horizontal) {
@@ -781,8 +798,8 @@ private struct SessionReadingHeader: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(showMetadata ? "编辑发言者姓名" : "编辑发言者姓名\n\(metadata)")
-                    .accessibilityLabel("编辑发言者 \(participant.name)")
+                    .help(showMetadata ? L10n.tr("编辑发言者姓名") : L10n.tr("编辑发言者姓名\n%@", metadata))
+                    .accessibilityLabel(L10n.tr("编辑发言者 %@", participant.name))
                     .accessibilityHint(showMetadata ? "" : metadata)
                 } else {
                     HistorySpeakerName(name: participant.name, color: color, size: 12)
@@ -805,7 +822,7 @@ private struct SessionEmptyTranscript: View {
     let isLive: Bool
 
     var body: some View {
-        Text(isLive ? "等待字幕" : "暂无字幕")
+        Text(isLive ? L10n.tr("等待字幕") : L10n.tr("暂无字幕"))
             .font(.system(size: 19, weight: .medium))
             .foregroundStyle(HistoryPalette.ink)
             .accessibilityAddTraits(.isHeader)
@@ -846,7 +863,7 @@ private struct TranscriptReviewEntry: View {
 
     var body: some View {
         let translation = readingMode == .original ? nil : entry.readableTranslation
-        let copyLabel = translation == nil ? "复制原文" : "复制译文"
+        let copyLabel = translation == nil ? L10n.tr("复制原文") : L10n.tr("复制译文")
         let showsCopy = isHovered || copyIsFocused || isCopied
 
         HStack(alignment: .top, spacing: 18) {
@@ -857,7 +874,7 @@ private struct TranscriptReviewEntry: View {
                 speakerLabel
 
                 if entry.isOverlapSupplement {
-                    Text("\(Caption.overlapSupplementLabel)，待核对")
+                    Text(L10n.tr("%@，待核对", Caption.overlapSupplementLabel))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(HistoryPalette.muted)
                 }
@@ -870,15 +887,15 @@ private struct TranscriptReviewEntry: View {
                 Button {
                     onCopy(translation ?? entry.original)
                 } label: {
-                    Text(isCopied ? "已复制" : copyLabel)
+                    Text(isCopied ? L10n.tr("已复制") : copyLabel)
                         .opacity(showsCopy ? 1 : 0)
                 }
                 .buttonStyle(SessionTextCommandStyle())
                 .focused($copyIsFocused)
                 .allowsHitTesting(showsCopy)
                 .accessibilityHidden(!showsCopy)
-                .accessibilityLabel("\(copyLabel)（\(participant.name)）")
-                .accessibilityValue(isCopied ? "已复制" : "")
+                .accessibilityLabel(L10n.tr("%@（%@）", copyLabel, participant.name))
+                .accessibilityValue(isCopied ? L10n.tr("已复制") : "")
 
                 if let onToggleStar {
                     let showsStar = entry.starred || isHovered || starIsFocused
@@ -886,7 +903,7 @@ private struct TranscriptReviewEntry: View {
                         HStack(spacing: 4) {
                             Image(systemName: entry.starred ? "star.fill" : "star")
                                 .font(.system(size: 10, weight: .semibold))
-                            Text(entry.starred ? "重点" : "标记")
+                            Text(entry.starred ? L10n.tr("重点") : L10n.tr("标记"))
                         }
                         .foregroundStyle(entry.starred ? HistoryPalette.bookmark : HistoryPalette.muted)
                     }
@@ -895,8 +912,8 @@ private struct TranscriptReviewEntry: View {
                     .opacity(showsStar ? 1 : 0)
                     .allowsHitTesting(showsStar)
                     .accessibilityHidden(!showsStar)
-                    .accessibilityLabel(entry.starred ? "取消重点标记" : "标记为重点")
-                    .help(entry.starred ? "取消重点标记" : "标记为重点（⌘D 标记最新一条）")
+                    .accessibilityLabel(entry.starred ? L10n.tr("取消重点标记") : L10n.tr("标记为重点"))
+                    .help(entry.starred ? L10n.tr("取消重点标记") : L10n.tr("标记为重点（⌘D 标记最新一条）"))
                 }
             }
             .frame(width: 91, alignment: .leading)
@@ -931,22 +948,22 @@ private struct TranscriptReviewEntry: View {
         .contextMenu {
             if inlineEdit == nil {
                 if let onEdit, canStartEdit {
-                    Button("编辑原文", systemImage: "pencil") { onEdit(.original) }
-                    Button("编辑译文") { onEdit(.translation) }
+                    Button(L10n.tr("编辑原文"), systemImage: "pencil") { onEdit(.original) }
+                    Button(L10n.tr("编辑译文")) { onEdit(.translation) }
                     Divider()
                 }
-                Button("复制原文") { onCopy(entry.original) }
-                if let translation { Button("复制译文") { onCopy(translation) } }
+                Button(L10n.tr("复制原文")) { onCopy(entry.original) }
+                if let translation { Button(L10n.tr("复制译文")) { onCopy(translation) } }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text(copyLabel)) { onCopy(translation ?? entry.original) }
         .accessibilityActions {
             if let onEdit, canStartEdit {
-                Button("编辑原文") { onEdit(.original) }
-                Button("编辑译文") { onEdit(.translation) }
+                Button(L10n.tr("编辑原文")) { onEdit(.original) }
+                Button(L10n.tr("编辑译文")) { onEdit(.translation) }
             }
-            if let onToggleStar { Button(entry.starred ? "取消重点标记" : "标记为重点", action: onToggleStar) }
+            if let onToggleStar { Button(entry.starred ? L10n.tr("取消重点标记") : L10n.tr("标记为重点"), action: onToggleStar) }
         }
     }
 
@@ -957,11 +974,11 @@ private struct TranscriptReviewEntry: View {
                 ForEach(speakerChoices, id: \.id) { choice in
                     let selected = choice.id == participant.id
                     let title = choice.menuTitle(in: speakerChoices)
-                    Button(selected ? "\(title)（当前）" : title) { onAssignSpeaker(choice.id) }
+                    Button(selected ? L10n.tr("%@（当前）", title) : title) { onAssignSpeaker(choice.id) }
                         .disabled(selected)
                 }
                 Divider()
-                Button("新增发言者…", action: onAddSpeaker)
+                Button(L10n.tr("新增发言者…"), action: onAddSpeaker)
             } label: {
                 HistorySpeakerName(name: participant.name, color: speakerColor, isEditable: true)
                     .lineLimit(2)
@@ -969,8 +986,8 @@ private struct TranscriptReviewEntry: View {
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
-            .help("标注本条字幕的发言者")
-            .accessibilityLabel("标注本条字幕的发言者")
+            .help(L10n.tr("标注本条字幕的发言者"))
+            .accessibilityLabel(L10n.tr("标注本条字幕的发言者"))
             .accessibilityValue(participant.name)
         } else {
             HistorySpeakerName(name: participant.name, color: speakerColor)
@@ -992,10 +1009,10 @@ private struct TranscriptReviewEntry: View {
                     .foregroundStyle(HistoryPalette.ink)
                     .lineSpacing(6)
                     .textSelection(.enabled)
-                    .accessibilityLabel("译文：\(translation)")
+                    .accessibilityLabel(L10n.tr("译文：%@", translation))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if entry.translationNeedsRefresh {
-                    Text("译文待重译")
+                    Text(L10n.tr("译文待重译"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(HistoryPalette.speakerInk(.amber))
                 }
@@ -1011,7 +1028,7 @@ private struct TranscriptReviewEntry: View {
                         .font(.system(size: 12))
                         .foregroundStyle(HistoryPalette.muted)
                 } else if readingMode == .translation {
-                    Text("暂无译文")
+                    Text(L10n.tr("暂无译文"))
                         .font(.system(size: 12))
                         .foregroundStyle(HistoryPalette.muted)
                 }
@@ -1021,7 +1038,7 @@ private struct TranscriptReviewEntry: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(HistoryPalette.bookmark)
                     .textSelection(.enabled)
-                    .accessibilityLabel("重点备注：\(note)")
+                    .accessibilityLabel(L10n.tr("重点备注：%@", note))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1057,19 +1074,19 @@ private struct TranscriptReviewEntry: View {
     }
 
     private var revisionButton: some View {
-        Button("修改记录") { showsRevision.toggle() }
+        Button(L10n.tr("修改记录")) { showsRevision.toggle() }
             .buttonStyle(SessionTextCommandStyle())
             .background(showsRevision ? HistoryPalette.accentWash : .clear, in: .rect(cornerRadius: 6))
-            .help(showsRevision ? "收起原文修改记录" : "显示原文修改记录")
-            .accessibilityValue(showsRevision ? "已展开" : "已收起")
+            .help(showsRevision ? L10n.tr("收起原文修改记录") : L10n.tr("显示原文修改记录"))
+            .accessibilityValue(showsRevision ? L10n.tr("已展开") : L10n.tr("已收起"))
     }
 
     @ViewBuilder
     private var originalText: some View {
         let text = Text(annotatedOriginal)
         let accessibilityLabel = showsRevision && entry.recordedOriginal != nil
-            ? "原文修改记录。原为\(entry.recordedOriginal ?? "")，改为\(entry.original)"
-            : "原文：\(entry.original)"
+            ? L10n.tr("原文修改记录。原为%@，改为%@", entry.recordedOriginal ?? "", entry.original)
+            : L10n.tr("原文：%@", entry.original)
 
         if let onEdit, canStartEdit {
             Button {
@@ -1081,7 +1098,7 @@ private struct TranscriptReviewEntry: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(accessibilityLabel)
-            .accessibilityHint("编辑原文")
+            .accessibilityHint(L10n.tr("编辑原文"))
         } else {
             text
                 .textSelection(.enabled)
@@ -1142,9 +1159,9 @@ private struct HistorySpeakerName: View {
 
 private extension TranscriptParticipant {
     func menuTitle(in participants: [TranscriptParticipant]) -> String {
-        if isSourceLabel { return "\(name)（未标注发言者）" }
+        if isSourceLabel { return L10n.tr("%@（未标注发言者）", name) }
         if participants.contains(where: { $0.id != id && $0.name == name }) {
-            return "\(name)（\(source.displayName)）"
+            return L10n.tr("%@（%@）", name, source.displayName)
         }
         return name
     }

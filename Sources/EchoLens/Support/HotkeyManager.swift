@@ -22,27 +22,27 @@ final class HotkeyManager {
 
         var title: String {
             switch self {
-            case .startStopTranslation: "开始 / 停止翻译"
-            case .adjustSubtitleLayout: "调整字幕条布局"
-            case .cycleDisplayMode: "切换显示模式"
-            case .toggleSubtitleHistory: "字幕历史回看"
-            case .quickTranslation: "Echo 快译"
-            case .regionQuickTranslation: "截屏翻译"
-            case .documentTranslation: "文档翻译"
-            case .translationHistory: "翻译记录"
+            case .startStopTranslation: L10n.tr("开始 / 停止翻译")
+            case .adjustSubtitleLayout: L10n.tr("调整字幕条布局")
+            case .cycleDisplayMode: L10n.tr("切换显示模式")
+            case .toggleSubtitleHistory: L10n.tr("字幕历史回看")
+            case .quickTranslation: L10n.tr("Echo 快译")
+            case .regionQuickTranslation: L10n.tr("截屏翻译")
+            case .documentTranslation: L10n.tr("文档翻译")
+            case .translationHistory: L10n.tr("翻译记录")
             }
         }
 
         var detail: String {
             switch self {
-            case .startStopTranslation: "快速切换实时识别与翻译"
-            case .adjustSubtitleLayout: "调整字幕条的位置、宽度或高度"
-            case .cycleDisplayMode: "在字幕条、弹幕与关闭之间切换"
-            case .toggleSubtitleHistory: "打开或退出字幕条里的历史列表"
-            case .quickTranslation: "在其他应用中唤出 Echo 快译"
-            case .regionQuickTranslation: "框选或单击任意窗口画面并就地识别翻译"
-            case .documentTranslation: "打开文档与字幕翻译工作台"
-            case .translationHistory: "打开历史会话与字幕归档记录"
+            case .startStopTranslation: L10n.tr("快速切换实时识别与翻译")
+            case .adjustSubtitleLayout: L10n.tr("调整字幕条的位置、宽度或高度")
+            case .cycleDisplayMode: L10n.tr("在字幕条、弹幕与关闭之间切换")
+            case .toggleSubtitleHistory: L10n.tr("打开或退出字幕条里的历史列表")
+            case .quickTranslation: L10n.tr("在其他应用中唤出 Echo 快译")
+            case .regionQuickTranslation: L10n.tr("框选或单击任意窗口画面并就地识别翻译")
+            case .documentTranslation: L10n.tr("打开文档与字幕翻译工作台")
+            case .translationHistory: L10n.tr("打开历史会话与字幕归档记录")
             }
         }
 
@@ -135,9 +135,9 @@ final class HotkeyManager {
     func validationIssue(for action: Action, shortcut: QuickTranslationShortcut) -> String? {
         if let issue = shortcut.validationIssue { return issue }
         if let conflict = Action.allCases.first(where: { $0 != action && self.shortcut(for: $0) == shortcut }) {
-            return "此组合已用于「\(conflict.title)」。"
+            return L10n.tr("此组合已用于「%@」。", conflict.title)
         }
-        if shortcut.isReservedBySystem { return "此组合已被 macOS 系统快捷键使用。" }
+        if shortcut.isReservedBySystem { return L10n.tr("此组合已被 macOS 系统快捷键使用。") }
         return nil
     }
 
@@ -159,7 +159,7 @@ final class HotkeyManager {
                 return issue
             }
         } else if let active = registrations[.quickTranslation] {
-            guard UnregisterEventHotKey(active.ref) == noErr else { return "暂时无法关闭快捷键，请重试。" }
+            guard UnregisterEventHotKey(active.ref) == noErr else { return L10n.tr("暂时无法关闭快捷键，请重试。") }
             registrations[.quickTranslation] = nil
             pressedIDs.remove(active.id)
         }
@@ -185,7 +185,7 @@ final class HotkeyManager {
     private func isEnabled(_ action: Action) -> Bool { action != .quickTranslation || quickTranslationEnabled }
 
     private func apply(_ shortcut: QuickTranslationShortcut, for action: Action) -> String? {
-        guard let data = try? JSONEncoder().encode(shortcut) else { return "暂时无法保存快捷键，请重试。" }
+        guard let data = try? JSONEncoder().encode(shortcut) else { return L10n.tr("暂时无法保存快捷键，请重试。") }
         if isEnabled(action), let issue = activate(shortcut, for: action) { return issue }
         configuredShortcuts[action] = shortcut
         registrationIssues[action] = nil
@@ -197,7 +197,7 @@ final class HotkeyManager {
         guard activatesHotKeys else { return nil }
         let previous = registrations[action]
         if let previous, previous.shortcut == shortcut { return nil }
-        guard installHandlerIfNeeded() else { return "暂时无法启用全局快捷键。" }
+        guard installHandlerIfNeeded() else { return L10n.tr("暂时无法启用全局快捷键。") }
 
         lastRegistrationID &+= 1
         let id = lastRegistrationID
@@ -207,13 +207,13 @@ final class HotkeyManager {
                                          GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref)
         guard status == noErr, let ref else {
             return status == eventHotKeyExistsErr
-                ? "此组合已被其他应用使用。"
-                : "无法注册此组合，请换一个快捷键。"
+                ? L10n.tr("此组合已被其他应用使用。")
+                : L10n.tr("无法注册此组合，请换一个快捷键。")
         }
         if let previous {
             guard UnregisterEventHotKey(previous.ref) == noErr else {
                 UnregisterEventHotKey(ref)
-                return "暂时无法更换快捷键，请重试。"
+                return L10n.tr("暂时无法更换快捷键，请重试。")
             }
             pressedIDs.remove(previous.id)
         }

@@ -83,8 +83,8 @@ enum EchoLensUpdates {
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: "暂时无法读取更新信息。"
-            case .invalidRelease: "更新信息格式无效。"
+            case .unavailable: L10n.tr("暂时无法读取更新信息。")
+            case .invalidRelease: L10n.tr("更新信息格式无效。")
             }
         }
     }
@@ -125,16 +125,16 @@ enum EchoLensUpdates {
                 let current = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap(Int.init) ?? 0
                 if release.build > current {
                     if !interactive && (AppState.shared.isRunning || AppState.shared.isStarting) {
-                        AppState.shared.statusMessage = "EchoLens \(release.version) 已发布，可在设置 › 通用中检查更新。"
+                        AppState.shared.statusMessage = L10n.tr("EchoLens %@ 已发布，可在设置 › 通用中检查更新。", release.version)
                     } else {
                         showUpdate(release)
                     }
                 } else if interactive {
-                    showMessage("已是最新版本", detail: "当前版本已更新到最新。")
+                    showMessage(L10n.tr("已是最新版本"), detail: L10n.tr("当前版本已更新到最新。"))
                 }
             } catch {
                 if interactive {
-                    showMessage("无法检查更新", detail: error.localizedDescription)
+                    showMessage(L10n.tr("无法检查更新"), detail: error.localizedDescription)
                 } else {
                     lastFailedAutoCheck = .now
                 }
@@ -194,9 +194,9 @@ enum EchoLensUpdates {
 
     private static func showUpdate(_ release: Release) {
         let alert = NSAlert()
-        alert.messageText = "EchoLens \(release.version) 已发布"
-        alert.addButton(withTitle: "打开发行页面")
-        alert.addButton(withTitle: "稍后")
+        alert.messageText = L10n.tr("EchoLens %@ 已发布", release.version)
+        alert.addButton(withTitle: L10n.tr("打开发行页面"))
+        alert.addButton(withTitle: L10n.tr("稍后"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.downloadPage) }
     }
@@ -205,7 +205,7 @@ enum EchoLensUpdates {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = detail
-        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: L10n.tr("好"))
         alert.runModal()
     }
 }

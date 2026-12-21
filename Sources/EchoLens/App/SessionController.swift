@@ -247,11 +247,11 @@ final class SessionController {
             if self.state.isRunning && self.state.routeMode == .auto && before != self.state.effectiveRoute {
                 let modeMsg: String
                 if self.state.effectiveRoute == .headphones {
-                    modeMsg = "已自动切换至耳机模式（\(route.deviceName)）"
+                    modeMsg = L10n.tr("已自动切换至耳机模式（%@）", route.deviceName)
                 } else if self.state.outputIsMuted || self.state.muteSystemOutputWhileRunning {
-                    modeMsg = "已自动切换至外放模式（\(route.deviceName) · 已静音免回声抑制）"
+                    modeMsg = L10n.tr("已自动切换至外放模式（%@ · 已静音免回声抑制）", route.deviceName)
                 } else {
-                    modeMsg = "已自动切换至外放模式（\(route.deviceName) · 已开启回声抑制）"
+                    modeMsg = L10n.tr("已自动切换至外放模式（%@ · 已开启回声抑制）", route.deviceName)
                 }
                 self.showTransientStatus(modeMsg)
             }
@@ -279,7 +279,7 @@ final class SessionController {
             }
             if self.state.isRunning && self.state.effectiveRoute == .speakers && beforeSuppress != afterSuppress {
                 self.showTransientStatus(
-                    muted ? "系统输出已静音，已自动关闭回声抑制" : "系统输出已恢复，已重新开启回声抑制"
+                    muted ? L10n.tr("系统输出已静音，已自动关闭回声抑制") : L10n.tr("系统输出已恢复，已重新开启回声抑制")
                 )
             }
         }
@@ -292,10 +292,10 @@ final class SessionController {
                 guard let self, self.state.isRunning, !self.state.isCapturePaused, self.tap.isRunning else { return }
                 self.diagnostics.tapSilentWarning = warning
                 if let warning {
-                    self.diagnostics.appendNote("静音警告: \(warning)")
+                    self.diagnostics.appendNote(L10n.tr("静音警告：%@", warning))
                     EchoLog.session.warning("System tap silence warning: \(warning, privacy: .private)")
                 } else {
-                    self.diagnostics.appendNote("系统音频流已恢复")
+                    self.diagnostics.appendNote(L10n.tr("系统音频流已恢复"))
                 }
             }
         }
@@ -353,11 +353,11 @@ final class SessionController {
     func start() async {
         guard !state.isRunning, !state.isStarting, !state.isStopping else { return }
         guard !state.isCheckingAudio else {
-            state.statusMessage = "请结束会前自检后开始翻译。"
+            state.statusMessage = L10n.tr("请结束会前自检后开始翻译。")
             return
         }
         guard state.micEnabled || state.systemEnabled else {
-            state.statusMessage = "请至少开启一路音频（麦克风或系统音频）"
+            state.statusMessage = L10n.tr("请至少开启一路音频（麦克风或系统音频）")
             return
         }
 
@@ -415,7 +415,7 @@ final class SessionController {
                 let fallbackEngine = LanguageCapabilities.preferredMultilingualEngine(in: state)
                 state.sessionTranslationEngine = fallbackEngine
                 doubaoKey = nil
-                doubaoFallbackNotice = "豆包同传仅支持中英互译，本次会话已自动使用端侧识别 + \(fallbackEngine.displayName)"
+                doubaoFallbackNotice = L10n.tr("豆包同传仅支持中英互译，本次会话已自动使用端侧识别 + %@", fallbackEngine.displayName)
             }
         } else {
             doubaoKey = nil
@@ -458,7 +458,7 @@ final class SessionController {
                 await teardownPipelines()
                 if !Task.isCancelled {
                     state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0]?.message }.first
-                        ?? "豆包同传启动失败，请检查网络和接口配置。"
+                        ?? L10n.tr("豆包同传启动失败，请检查网络和接口配置。")
                 }
                 return
             }
@@ -483,7 +483,7 @@ final class SessionController {
                 await stopCapture()
                 await teardownPipelines()
                 state.statusMessage = AudioSource.allCases.compactMap { state.audioSourceIssues[$0]?.message }.first
-                    ?? "音频采集启动失败，请检查音源。"
+                    ?? L10n.tr("音频采集启动失败，请检查音源。")
                 return
             }
         } catch is CancellationError {
@@ -494,7 +494,7 @@ final class SessionController {
         } catch {
             await stopCapture()
             await teardownPipelines()
-            state.statusMessage = Task.isCancelled ? nil : "音频采集启动失败：\(error.localizedDescription)"
+            state.statusMessage = Task.isCancelled ? nil : L10n.tr("音频采集启动失败：%@", error.localizedDescription)
             return
         }
 
@@ -506,7 +506,7 @@ final class SessionController {
         diagnostics.resetSessionCounters()
         let microphoneLanguage = state.languageSelection(for: .microphone).rawValue
         let systemLanguage = state.languageSelection(for: .system).rawValue
-        diagnostics.appendNote("会话开始 · mic=\(microphoneLanguage) sys=\(systemLanguage) engine=\(currentEngineDescription())")
+        diagnostics.appendNote(L10n.tr("会话开始 · mic=%@ sys=%@ engine=%@", microphoneLanguage, systemLanguage, currentEngineDescription()))
         EchoLog.session.info("Session started (mic=\(microphoneLanguage, privacy: .public), sys=\(systemLanguage, privacy: .public), route=\(self.state.effectiveRoute.rawValue, privacy: .public), muted=\(self.state.outputIsMuted))")
         state.captions.clear()
         state.statusMessage = nil
@@ -541,7 +541,7 @@ final class SessionController {
                 try await startLocalPipeline(source, selection: selection, epoch: epoch)
             } catch {
                 guard !Task.isCancelled else { break }
-                state.audioSourceIssues[source] = .failure("\(source.displayName)语音识别无法启动。请检查语音模型后重试。")
+                state.audioSourceIssues[source] = .failure(L10n.tr("%@语音识别无法启动。请检查语音模型后重试。", source.displayName))
                 EchoLog.session.error("Speech recognition startup failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
             }
         }
@@ -564,7 +564,7 @@ final class SessionController {
         try await TranscriptionPipeline.ensureAssets(for: [required], optional: optional) { [weak self] p in
             guard let self, self.state.isStarting, self.sessionEpoch == epoch,
                   self.startTask?.isCancelled != true else { return }
-            self.state.statusMessage = p < 1 ? "正在下载语音模型… \(Int(p * 100))%" : nil
+            self.state.statusMessage = p < 1 ? L10n.tr("正在下载语音模型… %@%%", "\(Int(p * 100))") : nil
         }
         try Task.checkCancellation()
         let diarization = speakerDiarization
@@ -583,11 +583,11 @@ final class SessionController {
         pipeline.onCoverageIssue = { [weak self] issue in
             guard let self, self.sessionEpoch == epoch, self.state.isRunning || self.isDraining else { return }
             let message = switch issue {
-            case .inputLost: "转写未收到完整音频，此处记录待核对"
-            case .finalizationFailed: "录音结束时仍有语音未确认转写，此处记录待核对"
+            case .inputLost: L10n.tr("转写未收到完整音频，此处记录待核对")
+            case .finalizationFailed: L10n.tr("录音结束时仍有语音未确认转写，此处记录待核对")
             }
             self.log.recordInterruption(source: source, message: message)
-            self.diagnostics.appendNote("\(source.displayName)\(message)")
+            self.diagnostics.appendNote("\(source.displayName) · \(message)")
             self.showTransientStatus("\(source.displayName)\(message)", seconds: 8)
         }
         pipeline.onError = { [weak self, weak pipeline] message in
@@ -609,7 +609,7 @@ final class SessionController {
             Task { @MainActor in
                 guard let self, let pipeline, self.pipelines[source] === pipeline,
                       self.sessionEpoch == epoch, self.state.isRunning else { return }
-                let tip = "检测到\(source.displayName)可能是\(detected.displayName)，建议将源语言切换为「\(detected.displayName)」"
+                let tip = L10n.tr("检测到%@可能是%@，建议将源语言切换为「%@」", source.displayName, detected.displayName, detected.displayName)
                 self.diagnostics.appendNote(tip)
                 self.showTransientStatus(tip, seconds: 8.0)
             }
@@ -630,7 +630,7 @@ final class SessionController {
                         try await self.startDoubaoPipeline(source, selection: selection, apiKey: apiKey, epoch: epoch)
                     } catch {
                         guard !Task.isCancelled else { return }
-                        self.state.audioSourceIssues[source] = .failure("\(source.displayName)无法连接豆包同传。请检查网络或接口配置后重试。")
+                        self.state.audioSourceIssues[source] = .failure(L10n.tr("%@无法连接豆包同传。请检查网络或接口配置后重试。", source.displayName))
                     }
                 }
             }
@@ -751,8 +751,8 @@ final class SessionController {
         log.endSession()
         diagnostics.tapSilentWarning = nil
         diagnostics.activeOutputApps = []
-        diagnostics.tapFormatSummary = "未启动"
-        diagnostics.appendNote("会话已停止")
+        diagnostics.tapFormatSummary = L10n.tr("未启动")
+        diagnostics.appendNote(L10n.tr("会话已停止"))
         EchoLog.session.info("Session stopped")
         state.micLevel = 0
         state.systemLevel = 0
@@ -805,7 +805,7 @@ final class SessionController {
         if state.needsRestartForTranslationEngine {
             settingsRestartTask?.cancel()
             settingsRestartTask = nil
-            showTransientStatus("停止并重新开始后切换翻译引擎。")
+            showTransientStatus(L10n.tr("停止并重新开始后切换翻译引擎。"))
             return
         }
         if state.sessionTranslationEngine != nil {
@@ -894,7 +894,7 @@ final class SessionController {
             guard previous != status else { return }
             if state.statusMessage == state.audioSourceIssues[.microphone]?.message { state.statusMessage = nil }
             if status == .authorized {
-                state.audioSourceIssues[.microphone] = state.isRunning ? .failure("麦克风已授权，请重试采集。") : nil
+                state.audioSourceIssues[.microphone] = state.isRunning ? .failure(L10n.tr("麦克风已授权，请重试采集。")) : nil
             } else {
                 state.audioSourceIssues[.microphone] = .microphoneAccess(status)
             }
@@ -919,9 +919,9 @@ final class SessionController {
         guard sourceRecoveries[source] == nil else { return }
         if source == .microphone, state.micDeviceUID != nil {
             state.micDeviceUID = nil
-            reportSourceInterruption(source, .failure("所选麦克风已断开，正在使用系统默认输入恢复。"))
+            reportSourceInterruption(source, .failure(L10n.tr("所选麦克风已断开，正在使用系统默认输入恢复。")))
         } else {
-            reportSourceInterruption(source, .failure("\(source.displayName)采集中断，正在恢复。"))
+            reportSourceInterruption(source, .failure(L10n.tr("%@采集中断，正在恢复。", source.displayName)))
         }
         scheduleSourceRecovery(source)
     }
@@ -932,7 +932,7 @@ final class SessionController {
         cancelSourceRecovery(source)
         let local = pipelines[source]
         let doubao = doubaoPipelines[source]
-        reportSourceInterruption(source, .failure("\(source.displayName)识别中断，正在恢复。"))
+        reportSourceInterruption(source, .failure(L10n.tr("%@识别中断，正在恢复。", source.displayName)))
         await stopCapture(source)
         await local?.stop()
         await doubao?.stop()
@@ -1031,7 +1031,7 @@ final class SessionController {
                     try await self.startCapture(source)
                     guard !Task.isCancelled, self.sessionEpoch == epoch else { return }
                     if self.state.audioSourceIssues.removeValue(forKey: source) != nil {
-                        let message = "\(source.displayName)采集已恢复。"
+                        let message = L10n.tr("%@采集已恢复。", source.displayName)
                         self.diagnostics.appendNote(message)
                         self.log.recordInterruption(source: source, message: message)
                     }
@@ -1059,8 +1059,8 @@ final class SessionController {
                     guard !Task.isCancelled else { return }
                     failedAttempts += 1
                     let message = failedAttempts >= 3
-                        ? "\(source.displayName)恢复失败，请检查设备和翻译引擎后重试。"
-                        : "\(source.displayName)暂时不可用，正在重试。"
+                        ? L10n.tr("%@恢复失败，请检查设备和翻译引擎后重试。", source.displayName)
+                        : L10n.tr("%@暂时不可用，正在重试。", source.displayName)
                     self.reportSourceInterruption(source, .failure(message))
                     EchoLog.session.error("Audio source recovery failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
                     if failedAttempts >= 3 { return }
@@ -1104,7 +1104,7 @@ final class SessionController {
                 state.audioSourceIssues[source] = .failure(issue.localizedDescription)
                 waitingForApp = true
             } catch {
-                state.audioSourceIssues[source] = .failure("\(source.displayName)无法开始采集，请检查音频设备后重试。")
+                state.audioSourceIssues[source] = .failure(L10n.tr("%@无法开始采集，请检查音频设备后重试。", source.displayName))
                 EchoLog.session.error("Audio capture startup failed for \(source.rawValue, privacy: .public): \(error.localizedDescription, privacy: .private)")
             }
         }
@@ -1190,7 +1190,7 @@ final class SessionController {
             state.systemLevel = 0
             diagnostics.activeOutputApps = []
             diagnostics.tapSilentWarning = nil
-            diagnostics.tapFormatSummary = state.isCapturePaused ? "已暂停" : "未启动"
+            diagnostics.tapFormatSummary = state.isCapturePaused ? L10n.tr("已暂停") : L10n.tr("未启动")
         }
         await withCheckedContinuation { continuation in
             captureQueue.async { [mic, tap] in
@@ -1228,7 +1228,7 @@ final class SessionController {
             return
         }
         state.isCapturePaused = true
-        cancelOverlapWork(message: "暂停前的重叠补译未完成")
+        cancelOverlapWork(message: L10n.tr("暂停前的重叠补译未完成"))
         for source in AudioSource.allCases { overlapSeparation?.reset(source: source) }
         cancelSourceRecoveries()
         pauseTransition = Task { @MainActor [weak self] in
@@ -1377,7 +1377,7 @@ final class SessionController {
         }
         guard labelSpeakersInSession || overlapSeparation != nil else { return }
         if labelSpeakersInSession {
-            state.speakerDiarizationNote = "正在准备本地发言者模型…"
+            state.speakerDiarizationNote = L10n.tr("正在准备本地发言者模型…")
         }
         speakerDiarization = SpeakerDiarization(
             overlap: overlapSeparation,
@@ -1399,8 +1399,8 @@ final class SessionController {
                 let showSpeakerError = self.labelSpeakersInSession
                 let showOverlapError = self.overlapSeparation != nil
                 self.clearSpeakerDiarization()
-                if showSpeakerError { self.state.speakerDiarizationNote = "发言者模型暂不可用。下次开始翻译时重试。" }
-                if showOverlapError { self.state.overlapTranslationNote = "重叠检测暂不可用。" }
+                if showSpeakerError { self.state.speakerDiarizationNote = L10n.tr("发言者模型暂不可用。下次开始翻译时重试。") }
+                if showOverlapError { self.state.overlapTranslationNote = L10n.tr("重叠检测暂不可用。") }
             }
         }
     }
@@ -1469,16 +1469,16 @@ final class SessionController {
         guard sessionEpoch == epoch, overlapSeparation != nil else { return }
         switch status {
         case .loading:
-            state.overlapTranslationNote = "正在准备本地分离模型…"
+            state.overlapTranslationNote = L10n.tr("正在准备本地分离模型…")
         case .ready:
             state.overlapTranslationNote = nil
             startPendingOverlap(epoch: epoch)
         case .paused:
-            cancelActiveOverlap(message: "负载过高，重叠补译未完成")
-            state.overlapTranslationNote = "当前负载较高，已暂停重叠补译。"
+            cancelActiveOverlap(message: L10n.tr("负载过高，重叠补译未完成"))
+            state.overlapTranslationNote = L10n.tr("当前负载较高，已暂停重叠补译。")
         case .unavailable:
-            cancelOverlapWork(message: "分离模型不可用，重叠补译未完成")
-            state.overlapTranslationNote = "分离模型暂不可用。下次开始翻译时重试。"
+            cancelOverlapWork(message: L10n.tr("分离模型不可用，重叠补译未完成"))
+            state.overlapTranslationNote = L10n.tr("分离模型暂不可用。下次开始翻译时重试。")
         }
     }
 
@@ -1489,15 +1489,15 @@ final class SessionController {
             reportedOverlapGaps.remove(reportedOverlapGapOrder.removeFirst())
         }
         let message: String = switch gap.reason {
-        case .cpuPressure: "负载过高，重叠补译未完成"
-        case .queueOverflow: "补译队列已满，重叠区间待核对"
-        case .audioDiscontinuity: "重叠检测收到的音频不连续"
-        case .modelFailure: "分离模型未能处理此区间"
-        case .threeOrMoreSpeakers: "检测到三人或更多同时发言，此区间待核对"
-        case .sessionEnded: "会话结束时重叠补译未完成"
+        case .cpuPressure: L10n.tr("负载过高，重叠补译未完成")
+        case .queueOverflow: L10n.tr("补译队列已满，重叠区间待核对")
+        case .audioDiscontinuity: L10n.tr("重叠检测收到的音频不连续")
+        case .modelFailure: L10n.tr("分离模型未能处理此区间")
+        case .threeOrMoreSpeakers: L10n.tr("检测到三人或更多同时发言，此区间待核对")
+        case .sessionEnded: L10n.tr("会话结束时重叠补译未完成")
         }
         recordOverlapGap(source: gap.source, range: gap.range,
-                         message: gap.isExact ? message : "\(message)（大致区间）")
+                         message: gap.isExact ? message : L10n.tr("%@（大致区间）", message))
     }
 
     private func recordOverlapGap(source: AudioSource, range: Range<Double>, message: String) {
@@ -1531,7 +1531,7 @@ final class SessionController {
             for gap in separation.cancel() { recordOverlapGap(gap, epoch: sessionEpoch) }
         }
         overlapSeparation = nil
-        cancelOverlapWork(message: "会话结束时重叠补译未完成")
+        cancelOverlapWork(message: L10n.tr("会话结束时重叠补译未完成"))
         overlapWork = nil
     }
 
@@ -1543,11 +1543,11 @@ final class SessionController {
     private func enqueueOverlap(_ segment: OverlapSeparation.Segment, epoch: UInt64) {
         guard sessionEpoch == epoch else { return }
         guard overlapMayRun, state.isEnabled(segment.source) else {
-            recordOverlapGap(source: segment.source, range: segment.overlap, message: "重叠补译未处理此区间")
+            recordOverlapGap(source: segment.source, range: segment.overlap, message: L10n.tr("重叠补译未处理此区间"))
             return
         }
         guard pendingOverlap.count < 4 else {
-            recordOverlapGap(source: segment.source, range: segment.overlap, message: "补译队列已满，重叠区间待核对")
+            recordOverlapGap(source: segment.source, range: segment.overlap, message: L10n.tr("补译队列已满，重叠区间待核对"))
             return
         }
         pendingOverlap.append(segment)
@@ -1569,7 +1569,7 @@ final class SessionController {
             while !Task.isCancelled, self.sessionEpoch == epoch, self.overlapMayRun, !self.pendingOverlap.isEmpty {
                 let segment = self.pendingOverlap.removeFirst()
                 guard self.state.isEnabled(segment.source) else {
-                    self.recordOverlapGap(source: segment.source, range: segment.overlap, message: "音源已关闭，重叠补译未完成")
+                    self.recordOverlapGap(source: segment.source, range: segment.overlap, message: L10n.tr("音源已关闭，重叠补译未完成"))
                     continue
                 }
                 self.activeOverlap = segment
@@ -1577,7 +1577,7 @@ final class SessionController {
                 let recognition = await OverlapTranscription.recognize(segment, selection: selection)
                 guard !Task.isCancelled, self.sessionEpoch == epoch, self.overlapMayRun else { return }
                 if recognition.needsReview {
-                    self.recordOverlapGap(source: segment.source, range: segment.overlap, message: "分离后未能可靠转写两路语音")
+                    self.recordOverlapGap(source: segment.source, range: segment.overlap, message: L10n.tr("分离后未能可靠转写两路语音"))
                 }
                 for line in recognition.lines {
                     guard !Task.isCancelled, self.sessionEpoch == epoch, self.overlapMayRun else { return }

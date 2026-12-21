@@ -38,7 +38,7 @@ enum LayoutAwareOCR {
         var errorDescription: String? {
             switch self {
             case .failed:
-                return "画面文字识别失败，请重试。"
+                return L10n.tr("画面文字识别失败，请重试。")
             }
         }
     }

@@ -783,7 +783,8 @@ struct BatchSubtitleAndDocumentASTTests {
         let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let existing = folder.appending(component: "sample-译文.txt")
+        let stem = "sample" + L10n.tr("-译文")
+        let existing = folder.appending(component: "\(stem).txt")
         try Data("existing".utf8).write(to: existing)
         var ast = try TranslationDocumentAST.parse(text: "Word", format: .txt)
         ast.applyEngineTranslation("文字", forSegmentID: 0)
@@ -792,7 +793,7 @@ struct BatchSubtitleAndDocumentASTTests {
             ast: ast, isParsing: false, completedSegments: 1, isTranslated: true
         )
         try await DocumentTranslationView.exportDocument(doc, layout: .translationOnly, to: folder, inFolder: true)
-        let copy = folder.appending(component: "sample-译文-2.txt")
+        let copy = folder.appending(component: "\(stem)-2.txt")
         #expect(try String(contentsOf: copy, encoding: .utf8) == "文字")
         let job = Task {
             withUnsafeCurrentTask { $0?.cancel() }

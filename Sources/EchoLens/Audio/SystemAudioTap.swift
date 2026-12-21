@@ -20,8 +20,8 @@ final class SystemAudioTap: @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .waitingForApplication: "正在等待所选 App 播放声音。"
-            case .unattributedWebKitAudio: "检测到共享 WebKit 音频，暂时无法确认是否来自 Safari。"
+            case .waitingForApplication: L10n.tr("正在等待所选 App 播放声音。")
+            case .unattributedWebKitAudio: L10n.tr("检测到共享 WebKit 音频，暂时无法确认是否来自 Safari。")
             }
         }
     }
@@ -82,7 +82,7 @@ final class SystemAudioTap: @unchecked Sendable {
         var lastNonZeroAudioNanos: UInt64 = 0
         var silenceWithActiveAppSinceNanos: UInt64 = 0
         var silenceWarningActive = false
-        var formatSummary = "未启动"
+        var formatSummary = L10n.tr("未启动")
     }
 
     private let lifecycleLock = NSLock()
@@ -360,7 +360,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: tapStatus,
                     operation: "AudioHardwareCreateProcessTap",
-                    message: "无法创建系统音频采集通道"
+                    message: L10n.tr("无法创建系统音频采集通道")
                 )
             }
             self.tapID = createdTapID
@@ -378,7 +378,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: kAudioFormatUnsupportedDataFormatError,
                     operation: "kAudioTapPropertyFormat",
-                    message: "系统音频 Tap 返回了无效的音频格式"
+                    message: L10n.tr("系统音频 Tap 返回了无效的音频格式")
                 )
             }
 
@@ -395,7 +395,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: kAudioHardwareBadDeviceError,
                     operation: "kAudioHardwarePropertyDefaultOutputDevice",
-                    message: "找不到可用的默认输出设备"
+                    message: L10n.tr("找不到可用的默认输出设备")
                 )
             }
             let outputUID = try CoreAudioUtil.deviceUID(outputDeviceID)
@@ -431,7 +431,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: aggStatus,
                     operation: "AudioHardwareCreateAggregateDevice",
-                    message: "无法创建系统音频私有聚合设备"
+                    message: L10n.tr("无法创建系统音频私有聚合设备")
                 )
             }
             self.aggregateDeviceID = createdAggregateID
@@ -493,7 +493,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: procStatus,
                     operation: "AudioDeviceCreateIOProcIDWithBlock",
-                    message: "注册系统音频采集回调失败"
+                    message: L10n.tr("注册系统音频采集回调失败")
                 )
             }
             self.ioProcID = validProcID
@@ -503,7 +503,7 @@ final class SystemAudioTap: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: startStatus,
                     operation: "AudioDeviceStart",
-                    message: "启动系统音频采集失败"
+                    message: L10n.tr("启动系统音频采集失败")
                 )
             }
             self.ioDeviceStarted = true
@@ -609,7 +609,7 @@ final class SystemAudioTap: @unchecked Sendable {
             state.lastNonZeroAudioNanos = 0
             state.silenceWithActiveAppSinceNanos = 0
             state.silenceWarningActive = false
-            state.formatSummary = "未启动"
+            state.formatSummary = L10n.tr("未启动")
             return wasActive
         }
         if shouldClearWarning {
@@ -873,7 +873,7 @@ final class SystemAudioTap: @unchecked Sendable {
                !state.silenceWarningActive
             {
                 state.silenceWarningActive = true
-                let msg = "\(apps.joined(separator: "、")) 正在播放，但未采集到声音。请检查播放音量和 EchoLens 的系统录音权限。"
+                let msg = L10n.tr("%@ 正在播放，但未采集到声音。请检查播放音量和 EchoLens 的系统录音权限。", apps.formatted())
                 return (summary, .some(msg))
             }
             return (summary, nil)
@@ -1072,7 +1072,7 @@ final class SystemAudioTap: @unchecked Sendable {
             if error is ScopeError {
                 errorCallback?(error.localizedDescription)
             } else {
-                errorCallback?("系统音频采集恢复失败：\(error.localizedDescription)")
+                errorCallback?(L10n.tr("系统音频采集恢复失败：%@", error.localizedDescription))
             }
         }
     }

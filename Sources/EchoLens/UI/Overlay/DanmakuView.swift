@@ -19,7 +19,7 @@ struct DanmakuBullet: Identifiable {
     var isOverlapSupplement = false
 
     var speakerLabel: String? {
-        isOverlapSupplement ? "补译" : (detectedSpeaker == nil ? nil : speaker)
+        isOverlapSupplement ? L10n.tr("补译") : (detectedSpeaker == nil ? nil : speaker)
     }
 
     func elapsed(at now: TimeInterval) -> TimeInterval {
@@ -222,7 +222,7 @@ final class DanmakuStore {
                 else { continue }
                 let original = Self.singleLine(caption.original)
                 let translation = caption.translation.map(Self.singleLine).flatMap { $0.isEmpty ? nil : $0 }
-                let speakerLabel = caption.isOverlapSupplement ? "补译" : (caption.detectedSpeaker == nil ? nil : speaker)
+                let speakerLabel = caption.isOverlapSupplement ? L10n.tr("补译") : (caption.detectedSpeaker == nil ? nil : speaker)
                 let textOrSpeakerChanged = bullets[index].original != original
                     || bullets[index].translation != translation
                     || bullets[index].speaker != speaker
@@ -238,7 +238,7 @@ final class DanmakuStore {
             } else {
                 let original = Self.singleLine(caption.original)
                 let translation = caption.translation.map(Self.singleLine).flatMap { $0.isEmpty ? nil : $0 }
-                let speakerLabel = caption.isOverlapSupplement ? "补译" : (caption.detectedSpeaker == nil ? nil : speaker)
+                let speakerLabel = caption.isOverlapSupplement ? L10n.tr("补译") : (caption.detectedSpeaker == nil ? nil : speaker)
                 let width = typography.width(original: original, translation: translation, speakerLabel: speakerLabel)
                 if caption.isOverlapSupplement, now - caption.updatedAt.timeIntervalSinceReferenceDate > 6 {
                     seenFinalIDs.insert(caption.id)

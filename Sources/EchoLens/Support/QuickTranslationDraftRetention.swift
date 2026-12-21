@@ -16,10 +16,10 @@ enum QuickTranslationDraftRetention: Int, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .clear: "立即清空"
-        case .threeMinutes: "保留 3 分钟"
-        case .fiveMinutes: "保留 5 分钟"
-        case .tenMinutes: "保留 10 分钟"
+        case .clear: L10n.tr("立即清空")
+        case .threeMinutes: L10n.tr("保留 3 分钟")
+        case .fiveMinutes: L10n.tr("保留 5 分钟")
+        case .tenMinutes: L10n.tr("保留 10 分钟")
         }
     }
 }

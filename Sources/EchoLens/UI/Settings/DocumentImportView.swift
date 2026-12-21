@@ -14,15 +14,15 @@ struct DocumentImportView: View {
             }
             .accessibilityHidden(true)
             .padding(.bottom, 36)
-            Text("拖入文档或字幕").font(.system(size: 26, weight: .semibold))
+            Text(L10n.tr("拖入文档或字幕")).font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(EchoPanelPalette.consoleTitle)
                 .padding(.bottom, 24)
             Button(action: chooseFiles) {
-                Label("选择文件…", systemImage: "folder").padding(.horizontal, 14).padding(.vertical, 3)
+                Label(L10n.tr("选择文件…"), systemImage: "folder").padding(.horizontal, 14).padding(.vertical, 3)
             }
             .buttonStyle(EchoButtonStyle(.prominent)).controlSize(.large)
-            .help("最多添加 30 个文件")
-            .accessibilityHint("最多添加 30 个文件")
+            .help(L10n.tr("最多添加 30 个文件"))
+            .accessibilityHint(L10n.tr("最多添加 30 个文件"))
             ViewThatFits(in: .horizontal) {
                 formatTags(documents + subtitles)
                 VStack(spacing: 7) {

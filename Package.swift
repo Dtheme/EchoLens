@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "EchoLens",
+    defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v26)],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.6", traits: ["Diarizer"]),
@@ -16,6 +17,7 @@ let package = Package(
                 .product(name: "OverlapONNXRuntime", package: "OverlapONNXRuntime"),
             ],
             path: "Sources/EchoLens",
+            resources: [.process("Resources")],
             swiftSettings: [
                 // Swift 5 language mode keeps strict-concurrency friction low for
                 // the real-time audio code (callbacks on Core Audio threads).

@@ -39,7 +39,7 @@ struct DocumentReadingIndex: Sendable {
             if let page = segment.pageNumber, page > 0 {
                 if page != lastPage {
                     index.pages[page] = segment.id
-                    index.entries.append(Entry(segmentID: segment.id, title: "第 \(page) 页", level: 1))
+                    index.entries.append(Entry(segmentID: segment.id, title: L10n.tr("第 %@ 页", String(page)), level: 1))
                     lastPage = page
                 }
                 hasStructure = true
@@ -54,8 +54,10 @@ struct DocumentReadingIndex: Sendable {
                 index.entries.append(Entry(segmentID: segment.id, title: title, level: segment.kind.headingLevel))
                 hasStructure = true
             } else if !hasStructure && position.isMultiple(of: 50) {
-                let unit = segment.kind == .subtitleCue ? "条" : "段"
-                index.entries.append(Entry(segmentID: segment.id, title: "第 \(segment.ordinal) \(unit)", level: 1))
+                let title = segment.kind == .subtitleCue
+                    ? L10n.tr("第 %@ 条", String(segment.ordinal))
+                    : L10n.tr("第 %@ 段", String(segment.ordinal))
+                index.entries.append(Entry(segmentID: segment.id, title: title, level: 1))
             }
             index.locations[segment.id] = (position, index.entries.count - 1)
         }

@@ -52,19 +52,19 @@ struct TranslationSettingsTab: View {
                 let pending = configuresQuickTranslation
                     ? state.quickTranslationEngine != selectedEngine
                     : state.pendingCloudTranslationEngine != nil
-                LabeledContent(configuresQuickTranslation ? "Echo快译引擎" : "翻译引擎") {
+                LabeledContent(configuresQuickTranslation ? L10n.tr("Echo快译引擎") : L10n.tr("翻译引擎")) {
                     HStack(spacing: 8) {
                         if pending {
-                            Text("待配置").font(.subheadline).foregroundStyle(.secondary)
+                            Text(L10n.tr("待配置")).font(.subheadline).foregroundStyle(.secondary)
                         } else if !configuresQuickTranslation && state.needsRestartForTranslationEngine {
-                            Text("下次会话生效").font(.subheadline).foregroundStyle(.secondary)
+                            Text(L10n.tr("下次会话生效")).font(.subheadline).foregroundStyle(.secondary)
                         }
 
                         if configuresQuickTranslation {
                             Text(TranslationEngineChoice.customAI.displayName)
                         } else {
                             EchoMenuPicker(
-                                "翻译引擎",
+                                L10n.tr("翻译引擎"),
                                 selection: Binding(
                                     get: { selectedEngine.isCloud ? .customAI : .apple },
                                     set: {
@@ -83,7 +83,7 @@ struct TranslationSettingsTab: View {
             }
 
             if selectedEngine.isCloud {
-                SettingsGroup("接口配置") {
+                SettingsGroup(L10n.tr("接口配置")) {
                     cloudAddressField
 
                     if !selectedEngine.usesLiveAudio {
@@ -94,7 +94,7 @@ struct TranslationSettingsTab: View {
                     apiKeyFields
                     connectionTestFields
                     if selectedEngine.usesLiveAudio {
-                        Text("实时音频将发送至云端")
+                        Text(L10n.tr("实时音频将发送至云端"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -103,21 +103,21 @@ struct TranslationSettingsTab: View {
 
             if !configuresQuickTranslation && !selectedEngine.usesLiveAudio {
                 SettingsGroup {
-                    DisclosureGroup("高级选项") {
+                    DisclosureGroup(L10n.tr("高级选项")) {
                         VStack(alignment: .leading, spacing: 12) {
-                            translationToggle("边说边译", isOn: $bindableState.simultaneousMode)
+                            translationToggle(L10n.tr("边说边译"), isOn: $bindableState.simultaneousMode)
 
                             if selectedEngine.isCloud {
-                                translationToggle("本地预译，云端定稿", isOn: $bindableState.hybridTranslation)
+                                translationToggle(L10n.tr("本地预译，云端定稿"), isOn: $bindableState.hybridTranslation)
 
-                                translationToggle("缺少离线包时云端预览", isOn: $bindableState.cloudLivePreview)
-                                    .help("未定稿文本将发送至云端")
+                                translationToggle(L10n.tr("缺少离线包时云端预览"), isOn: $bindableState.cloudLivePreview)
+                                    .help(L10n.tr("未定稿文本将发送至云端"))
 
-                                translationToggle("停顿时提前请求云端定稿", isOn: $bindableState.prefetchCloudFinal)
+                                translationToggle(L10n.tr("停顿时提前请求云端定稿"), isOn: $bindableState.prefetchCloudFinal)
 
                                 if selectedEngine == .deepseek && model.trimmingCharacters(in: .whitespacesAndNewlines) != "deepseek-flash" {
-                                    translationToggle("使用快速模型预览", isOn: $bindableState.fastPreviewModel)
-                                        .help("定稿仍使用主模型")
+                                    translationToggle(L10n.tr("使用快速模型预览"), isOn: $bindableState.fastPreviewModel)
+                                        .help(L10n.tr("定稿仍使用主模型"))
                                 }
 
                                 CloudGlossaryField(text: $bindableState.translationGlossary)
@@ -180,9 +180,9 @@ struct TranslationSettingsTab: View {
 
     @ViewBuilder
     private var cloudAddressField: some View {
-        cloudField("服务地址") {
+        cloudField(L10n.tr("服务地址")) {
             HStack(spacing: 8) {
-                TextField("服务地址", text: $baseURLInput, prompt: Text("https://api.example.com/v1"))
+                TextField(L10n.tr("服务地址"), text: $baseURLInput, prompt: Text("https://api.example.com/v1"))
                     .labelsHidden()
                     .echoTextField()
                     .frame(maxWidth: .infinity)
@@ -190,17 +190,17 @@ struct TranslationSettingsTab: View {
                     .onSubmit(applyBaseURL)
 
                 if hasUnappliedBaseURL {
-                    Button("应用", action: applyBaseURL)
-                        .accessibilityLabel("应用服务地址")
+                    Button(L10n.tr("应用"), action: applyBaseURL)
+                        .accessibilityLabel(L10n.tr("应用服务地址"))
                 }
 
                 if baseURL != selectedEngine.defaultBaseURL || hasUnappliedBaseURL {
-                    Button("恢复默认服务地址", systemImage: "arrow.counterclockwise") {
+                    Button(L10n.tr("恢复默认服务地址"), systemImage: "arrow.counterclockwise") {
                         baseURLInput = selectedEngine.defaultBaseURL
                         applyBaseURL()
                     }
                     .labelStyle(.iconOnly)
-                    .help("恢复默认服务地址")
+                    .help(L10n.tr("恢复默认服务地址"))
                 }
             }
         }
@@ -224,9 +224,9 @@ struct TranslationSettingsTab: View {
             set: { modelDraft = $0 }
         )
 
-        cloudField("模型") {
+        cloudField(L10n.tr("模型")) {
             HStack(spacing: 8) {
-                TextField("模型", text: draftBinding, prompt: Text(selectedEngine.defaultModel))
+                TextField(L10n.tr("模型"), text: draftBinding, prompt: Text(selectedEngine.defaultModel))
                     .labelsHidden()
                     .echoTextField()
                     .frame(maxWidth: .infinity)
@@ -234,25 +234,25 @@ struct TranslationSettingsTab: View {
                     .onSubmit { applyModel(draftBinding.wrappedValue) }
 
                 if hasUnappliedModel {
-                    Button("应用") { applyModel(draftBinding.wrappedValue) }
-                        .accessibilityLabel("应用模型")
+                    Button(L10n.tr("应用")) { applyModel(draftBinding.wrappedValue) }
+                        .accessibilityLabel(L10n.tr("应用模型"))
                 }
 
-                Button(modelTask == nil ? "获取模型" : "获取中…", action: fetchModels)
+                Button(modelTask == nil ? L10n.tr("获取模型") : L10n.tr("获取中…"), action: fetchModels)
                     .disabled(modelTask != nil || hasUnappliedBaseURL)
 
                 if model != selectedEngine.defaultModel || hasUnappliedModel {
-                    Button("恢复默认模型", systemImage: "arrow.counterclockwise") { applyModel(selectedEngine.defaultModel) }
+                    Button(L10n.tr("恢复默认模型"), systemImage: "arrow.counterclockwise") { applyModel(selectedEngine.defaultModel) }
                         .labelStyle(.iconOnly)
-                        .help("恢复默认模型")
+                        .help(L10n.tr("恢复默认模型"))
                 }
             }
         }
 
         if !fetchedModels.isEmpty {
             let options = fetchedModels.contains(model) ? fetchedModels : [model] + fetchedModels
-            LabeledContent("可用模型") {
-                EchoMenuPicker("可用模型", selection: modelBinding, options: options) { $0 }
+            LabeledContent(L10n.tr("可用模型")) {
+                EchoMenuPicker(L10n.tr("可用模型"), selection: modelBinding, options: options) { $0 }
                     .frame(maxWidth: 460, alignment: .trailing)
                     .help(model)
             }
@@ -273,22 +273,22 @@ struct TranslationSettingsTab: View {
         let savedInKeychain = KeychainStore.get(selectedEngine.keychainAccount)
         let effectiveKey = savedInKeychain ?? KeychainStore.apiKey(for: selectedEngine, baseURL: baseURL)
 
-        cloudField("API Key") {
+        cloudField(L10n.tr("API Key")) {
             HStack(spacing: 8) {
-                SecureField("API Key", text: $apiKeyInput, prompt: Text("输入密钥"))
+                SecureField(L10n.tr("API Key"), text: $apiKeyInput, prompt: Text(L10n.tr("输入密钥")))
                     .labelsHidden()
                     .echoTextField()
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.leading)
                     .onSubmit(saveAPIKey)
 
-                Button("保存") {
+                Button(L10n.tr("保存")) {
                     saveAPIKey()
                 }
                 .disabled(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 if let savedInKeychain, !savedInKeychain.isEmpty {
-                    Button("清除", role: .destructive) {
+                    Button(L10n.tr("清除"), role: .destructive) {
                         updateAPIKey(nil)
                     }
                 }
@@ -298,28 +298,28 @@ struct TranslationSettingsTab: View {
 
         HStack(spacing: 8) {
             if let savedInKeychain, !savedInKeychain.isEmpty {
-                Label("已保存 ••••\(String(savedInKeychain.suffix(4)))", systemImage: "checkmark")
+                Label(L10n.tr("已保存 ••••%@", String(savedInKeychain.suffix(4))), systemImage: "checkmark")
                     .foregroundStyle(.secondary)
             } else if let effectiveKey, !effectiveKey.isEmpty {
-                Label("来自环境变量 ••••\(String(effectiveKey.suffix(4)))", systemImage: "terminal")
+                Label(L10n.tr("来自环境变量 ••••%@", String(effectiveKey.suffix(4))), systemImage: "terminal")
                     .foregroundStyle(.secondary)
             } else {
-                Text(KeychainStore.readFailed(selectedEngine.keychainAccount) ? "无法读取钥匙串中的密钥" : "未配置密钥")
+                Text(KeychainStore.readFailed(selectedEngine.keychainAccount) ? L10n.tr("无法读取钥匙串中的密钥") : L10n.tr("未配置密钥"))
                     .foregroundStyle(.secondary)
             }
             if KeychainStore.readFailed(selectedEngine.keychainAccount) {
-                Button("重新读取") {
+                Button(L10n.tr("重新读取")) {
                     let engine = selectedEngine
                     _ = KeychainStore.get(engine.keychainAccount, retryIfFailed: true)
                     state.noteAPIKeyChange(for: engine)
                     if !KeychainStore.readFailed(engine.keychainAccount) { applyConfigurationChange() }
                 }
-                .help("重新读取钥匙串中的 API Key")
+                .help(L10n.tr("重新读取钥匙串中的 API Key"))
             }
 
             if !hasUnappliedBaseURL, let apiKeyLink {
                 Spacer()
-                Link("获取 API Key", destination: apiKeyLink)
+                Link(L10n.tr("获取 API Key"), destination: apiKeyLink)
                     .fixedSize(horizontal: true, vertical: false)
             }
         }
@@ -357,7 +357,7 @@ struct TranslationSettingsTab: View {
 
     @ViewBuilder
     private var connectionTestFields: some View {
-        Button(isTesting ? "测试中…" : "测试连接", action: testConnection)
+        Button(isTesting ? L10n.tr("测试中…") : L10n.tr("测试连接"), action: testConnection)
             .disabled(isTesting || hasUnappliedBaseURL || hasUnappliedModel)
 
         if let testResult {
@@ -441,8 +441,9 @@ struct TranslationSettingsTab: View {
             state.noteAPIKeyChange(for: engine)
             applyConfigurationChange()
         } catch {
-            let action = key == nil ? "清除" : "保存"
-            apiKeyError = "\(action) API Key 失败：\(error.localizedDescription)"
+            apiKeyError = key == nil
+                ? L10n.tr("清除 API Key 失败：%@", error.localizedDescription)
+                : L10n.tr("保存 API Key 失败：%@", error.localizedDescription)
         }
     }
 
@@ -454,7 +455,7 @@ struct TranslationSettingsTab: View {
 
     private func fetchModels() {
         guard let key = resolvedAPIKey(), !key.isEmpty else {
-            modelsMessage = "请先输入或保存 API Key。"
+            modelsMessage = L10n.tr("请先输入或保存 API Key。")
             return
         }
         let engine = selectedEngine
@@ -473,10 +474,10 @@ struct TranslationSettingsTab: View {
                 let models = try await CloudTranslator.listModels(baseURL: baseURL, apiKey: key)
                 guard isCurrent() else { return }
                 fetchedModels = models
-                modelsMessage = models.isEmpty ? "服务未返回模型列表，请手动填写模型。" : nil
+                modelsMessage = models.isEmpty ? L10n.tr("服务未返回模型列表，请手动填写模型。") : nil
             } catch {
                 guard isCurrent() else { return }
-                modelsMessage = "获取失败：\(error.localizedDescription)"
+                modelsMessage = L10n.tr("获取失败：%@", error.localizedDescription)
             }
         }
     }
@@ -484,7 +485,7 @@ struct TranslationSettingsTab: View {
     private func testConnection() {
         guard let key = resolvedAPIKey(), !key.isEmpty else {
             testIsError = true
-            testResult = "未找到 API Key，请先输入或保存。"
+            testResult = L10n.tr("未找到 API Key，请先输入或保存。")
             return
         }
         let config = state.cloudConfig(for: selectedEngine)
@@ -512,7 +513,7 @@ struct TranslationSettingsTab: View {
                 if engine.usesLiveAudio {
                     try await DoubaoInterpretation.checkConnection(apiKey: key)
                     guard isCurrent() else { return }
-                    testResult = "同传连接成功。"
+                    testResult = L10n.tr("同传连接成功。")
                     return
                 }
                 let translator = CloudTranslator(engine: engine, config: config, apiKey: key)
@@ -530,7 +531,7 @@ struct TranslationSettingsTab: View {
                 guard isCurrent() else { return }
                 let elapsedMs = max(1, Int(((CFAbsoluteTimeGetCurrent() - startTime) * 1000).rounded()))
                 testIsError = false
-                testResult = "\(output)\n耗时 \(elapsedMs) ms"
+                testResult = L10n.tr("%@\n耗时 %@ ms", output, "\(elapsedMs)")
             } catch {
                 guard isCurrent() else { return }
                 testIsError = true

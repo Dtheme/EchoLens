@@ -29,7 +29,7 @@ struct DocumentReadingIndexTests {
             TranslationSegment(id: 19, ordinal: 20, sourceText: "Three", kind: .paragraph, pageNumber: 6)
         ]
         let index = try await DocumentReadingIndex.build(segments)
-        #expect(index.entries.map(\.title) == ["第 3 页", "第 6 页"])
+        #expect(index.entries.map(\.title) == [L10n.tr("第 %@ 页", "3"), L10n.tr("第 %@ 页", "6")])
         #expect(index.entries.map(\.id) == [7, 19])
         #expect(index.entry(for: 12)?.segmentID == 7)
         #expect(index.position(for: 12) == 1)

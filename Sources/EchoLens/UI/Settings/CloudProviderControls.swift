@@ -21,7 +21,7 @@ struct CloudGlossaryField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text("术语与背景")
+                Text(L10n.tr("术语与背景"))
                     .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 0)
@@ -29,22 +29,22 @@ struct CloudGlossaryField: View {
                 glossaryMenu
                     .frame(maxWidth: 240, alignment: .trailing)
 
-                Text("\(text.count) / 500 字")
+                Text(L10n.tr("%@ / 500 字", "\(text.count)"))
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(text.count > 500 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .fixedSize(horizontal: true, vertical: false)
             }
 
             TextField(
-                "术语与背景",
+                L10n.tr("术语与背景"),
                 text: $text,
-                prompt: Text("发布计划 → release plan"),
+                prompt: Text(L10n.tr("发布计划 → release plan")),
                 axis: .vertical
             )
             .labelsHidden()
             .lineLimit(3...6)
             .echoTextField(focus: $isFocused)
-            .accessibilityLabel("术语与背景")
+            .accessibilityLabel(L10n.tr("术语与背景"))
             .onChange(of: isFocused) { _, focused in
                 if !focused {
                     clampIfNeeded()
@@ -53,7 +53,7 @@ struct CloudGlossaryField: View {
             .onDisappear(perform: clampIfNeeded)
 
             if text.count > 500 {
-                Text("超出 500 字的部分将在离开输入框时截断")
+                Text(L10n.tr("超出 500 字的部分将在离开输入框时截断"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -63,9 +63,9 @@ struct CloudGlossaryField: View {
         .onAppear { syncPresets() }
         .onChange(of: presetData) { _, _ in syncPresets() }
         .sheet(isPresented: $showsSave) { saveSheet }
-        .alert("删除术语库？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
-            Button("取消", role: .cancel) { deleting = nil }
-            Button("删除", role: .destructive) {
+        .alert(L10n.tr("删除术语库？"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+            Button(L10n.tr("取消"), role: .cancel) { deleting = nil }
+            Button(L10n.tr("删除"), role: .destructive) {
                 if let deleting { store(presets.filter { $0.id != deleting.id }) }
                 deleting = nil
             }
@@ -75,30 +75,30 @@ struct CloudGlossaryField: View {
     }
 
     private var glossaryMenu: some View {
-        EchoMenu("术语库", selection: selected?.name ?? "术语库") {
+        EchoMenu(L10n.tr("术语库"), selection: selected?.name ?? L10n.tr("术语库")) {
             ForEach(presets) { preset in
                 Button(preset.name) { text = preset.text }
             }
             if !presets.isEmpty { Divider() }
-            Button("保存为术语库…") {
+            Button(L10n.tr("保存为术语库…")) {
                 name = ""
                 showsSave = true
             }
             .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             if let selected {
-                Button("删除当前术语库…", role: .destructive) { deleting = selected }
+                Button(L10n.tr("删除当前术语库…"), role: .destructive) { deleting = selected }
             }
         }
     }
 
     private var saveSheet: some View {
         VStack(alignment: .leading, spacing: 13) {
-            Text("保存术语库").font(.headline)
-            TextField("名称", text: $name).echoTextField()
+            Text(L10n.tr("保存术语库")).font(.headline)
+            TextField(L10n.tr("名称"), text: $name).echoTextField()
             HStack {
                 Spacer()
-                Button("取消") { showsSave = false }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(L10n.tr("取消")) { showsSave = false }.keyboardShortcut(.cancelAction)
+                Button(L10n.tr("保存")) {
                     clampIfNeeded()
                     store(presets + [Preset(id: UUID(), name: cleanedName, text: text)])
                     showsSave = false

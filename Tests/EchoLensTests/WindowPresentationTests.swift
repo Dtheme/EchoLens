@@ -7,7 +7,7 @@ struct WindowPresentationTests {
     @Test func targetsOnlyTheRequestedWorkspaceScene() {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
-        window.title = "EchoLens 设置 — 快捷键"
+        window.title = "\(WindowID.settingsTitle) — \(SettingsSection.shortcuts.title)"
         #expect(WindowID.isSettingsWindow(window))
         window.title = "批量翻译文件"
         #expect(WindowID.workspaceID(of: window) == WindowID.documentTranslation)

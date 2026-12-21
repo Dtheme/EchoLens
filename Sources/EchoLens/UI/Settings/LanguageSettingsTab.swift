@@ -60,13 +60,13 @@ struct LanguageSettingsTab: View {
     var body: some View {
         @Bindable var bindableState = state
         SettingsPane {
-            SettingsGroup("实时翻译方向") {
+            SettingsGroup(L10n.tr("实时翻译方向")) {
                 VStack(alignment: .leading, spacing: 12) {
-                    LabeledContent("适用范围") {
+                    LabeledContent(L10n.tr("适用范围")) {
                         EchoSegmentedPicker(
-                            "语言适用范围", selection: applyingLanguageChanges($bindableState.liveLanguageScope),
+                            L10n.tr("语言适用范围"), selection: applyingLanguageChanges($bindableState.liveLanguageScope),
                             options: LiveLanguageScope.allCases
-                        ) { $0 == .shared ? "所有音源" : "按音源" }
+                        ) { $0 == .shared ? L10n.tr("所有音源") : L10n.tr("按音源") }
                         .controlSize(.small)
                     }
 
@@ -89,7 +89,7 @@ struct LanguageSettingsTab: View {
                         )
 
                         if canSwapDirections {
-                            Button("互换两路翻译方向") {
+                            Button(L10n.tr("互换两路翻译方向")) {
                                 applyLanguageChange { state.swapLanguages() }
                             }
                             .controlSize(.small)
@@ -102,23 +102,23 @@ struct LanguageSettingsTab: View {
                 }
             }
 
-            SettingsGroup("Apple 离线语言包") {
+            SettingsGroup(L10n.tr("Apple 离线语言包")) {
                 ForEach(packDirections, id: \.self) { direction in
                     TranslationDownloadButton(from: direction.source, to: direction.target)
                 }
-                DisclosureGroup("下载其他语言包") {
-                    LabeledContent("原语言") {
+                DisclosureGroup(L10n.tr("下载其他语言包")) {
+                    LabeledContent(L10n.tr("原语言")) {
                         EchoMenuPicker(
-                            "离线包原语言",
+                            L10n.tr("离线包原语言"),
                             selection: $packSource,
                             options: catalog.translation,
                             optionTitle: \.menuDisplayName
                         )
                         .help(packSource.menuDisplayName)
                     }
-                    LabeledContent("译文语言") {
+                    LabeledContent(L10n.tr("译文语言")) {
                         EchoMenuPicker(
-                            "离线包译文语言",
+                            L10n.tr("离线包译文语言"),
                             selection: $packTarget,
                             options: catalog.translation,
                             optionTitle: \.menuDisplayName
@@ -141,14 +141,14 @@ struct LanguageSettingsTab: View {
                 .foregroundStyle(EchoPanelPalette.liveDot)
                 .accessibilityHidden(true)
 
-            Text("豆包同传仅支持中英互译")
+            Text(L10n.tr("豆包同传仅支持中英互译"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 8)
 
-            Button("切换引擎") {
+            Button(L10n.tr("切换引擎")) {
                 switchToMultilingualEngine()
             }
             .buttonStyle(EchoButtonStyle())
@@ -191,9 +191,9 @@ struct LanguageSettingsTab: View {
             return option.concrete?.menuDisplayName ?? option.displayName
         }
         if let concrete = source.concrete {
-            return "自动（\(concrete.counterpart.displayName)）"
+            return L10n.tr("自动（%@）", concrete.counterpart.displayName)
         }
-        return "自动互译"
+        return L10n.tr("自动互译")
     }
 
     private func permittedTargetLanguages(for source: LanguageSelection, engine: TranslationEngine) -> [SpeechLanguage] {
@@ -225,12 +225,12 @@ struct LanguageSettingsTab: View {
         let supportedSources = LanguageCapabilities.sources(for: engine, catalog: catalog)
 
         let sourceField = sourcePickerMenu(
-            label: title.map { "\($0)原语言" } ?? "实时原语言",
+            label: title.map { L10n.tr("%@原语言", $0) } ?? L10n.tr("实时原语言"),
             reading: reading,
             writing: writing
         )
         let targetField = EchoMenuPicker(
-            title.map { "\($0)译文语言" } ?? "实时译文语言",
+            title.map { L10n.tr("%@译文语言", $0) } ?? L10n.tr("实时译文语言"),
             selection: applyingLanguageChanges(writing),
             options: [.auto] + permittedTargets.map(LanguageSelection.init(language:))
         ) { option in
@@ -259,8 +259,8 @@ struct LanguageSettingsTab: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    LabeledContent("原语言") { sourceField.help(sourceSelectionTitle(source)) }
-                    LabeledContent("译文语言") { targetField.help(targetSelectionTitle(target, for: source)) }
+                    LabeledContent(L10n.tr("原语言")) { sourceField.help(sourceSelectionTitle(source)) }
+                    LabeledContent(L10n.tr("译文语言")) { targetField.help(targetSelectionTitle(target, for: source)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -291,7 +291,7 @@ struct LanguageSettingsTab: View {
     ) -> some View {
         let current = reading.wrappedValue
         return EchoMenu(label, selection: sourceSelectionTitle(current)) {
-            Section("自动识别") {
+            Section(L10n.tr("自动识别")) {
                 ForEach(BilingualPair.commonPresets) { pair in
                     let option = LanguageSelection.bilingual(pair)
                     menuButton(pair.displayName, isSelected: current == option) {
@@ -299,7 +299,7 @@ struct LanguageSettingsTab: View {
                     }
                 }
 
-                Menu("更多组合…") {
+                Menu(L10n.tr("更多组合…")) {
                     ForEach(Self.extraChineseEuropeanPresets) { pair in
                         let option = LanguageSelection.bilingual(pair)
                         menuButton(pair.displayName, isSelected: current == option) {
@@ -324,7 +324,7 @@ struct LanguageSettingsTab: View {
                 }
             }
 
-            Section("单一指定语言") {
+            Section(L10n.tr("单一指定语言")) {
                 ForEach(SpeechLanguage.tier1LiveLanguages) { lang in
                     let option = LanguageSelection(language: lang)
                     menuButton(lang.menuDisplayName, isSelected: current == option) {
@@ -334,7 +334,7 @@ struct LanguageSettingsTab: View {
             }
 
             if !additionalSpeechLanguages.isEmpty {
-                Section("其他系统语音语言") {
+                Section(L10n.tr("其他系统语音语言")) {
                     ForEach(additionalSpeechLanguages) { lang in
                         let option = LanguageSelection(language: lang)
                         menuButton(lang.displayName, isSelected: current == option) {
@@ -397,19 +397,19 @@ struct LanguageSettingsTab: View {
             !supportedSources.contains(where: { $0.matchesTranslationLanguage(asset) || $0 == asset })
         }
         if !missingSpeechAssets.isEmpty, source.concrete != nil {
-            return "本机不支持识别该语言，请更换原语言"
+            return L10n.tr("本机不支持识别该语言，请更换原语言")
         }
         if let translation = target.concrete,
            !supportedTargets.contains(where: { $0.matchesTranslationLanguage(translation) }) {
-            return "引擎不支持此方向，请更换译文语言"
+            return L10n.tr("引擎不支持此方向，请更换译文语言")
         }
         if let original = source.concrete {
             if supportedTargets.isEmpty {
-                return "当前语言无法翻译，请更换原语言或引擎"
+                return L10n.tr("当前语言无法翻译，请更换原语言或引擎")
             }
             if target == .auto,
                !supportedTargets.contains(where: { $0.matchesTranslationLanguage(original.counterpart) }) {
-                return "无法自动匹配，请选择译文语言"
+                return L10n.tr("无法自动匹配，请选择译文语言")
             }
         }
         return nil

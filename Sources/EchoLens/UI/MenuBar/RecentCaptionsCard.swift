@@ -35,7 +35,7 @@ struct RecentCaptionsCard: View {
         Group {
             if !captions.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("最近字幕")
+                    Text(L10n.tr("最近字幕"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(EchoPanelPalette.detailInk)
                         .padding(.horizontal, 8)
@@ -178,10 +178,12 @@ private struct RecentCaptionRow: View {
                 isPulsing = false
             }
         }
-        .accessibilityLabel("\(caption.displaySpeakerName)：\(caption.original)，\(hasTranslation ? "译文：\(translation ?? "")" : "暂无译文")")
-        .accessibilityValue(isCopied ? "已复制" : "")
-        .accessibilityHint(hasTranslation ? "复制译文" : "复制原文")
-        .help(hasTranslation ? "复制译文" : "复制原文")
+        .accessibilityLabel(hasTranslation
+            ? L10n.tr("%@：%@，译文：%@", caption.displaySpeakerName, caption.original, translation ?? "")
+            : L10n.tr("%@：%@，暂无译文", caption.displaySpeakerName, caption.original))
+        .accessibilityValue(isCopied ? L10n.tr("已复制") : "")
+        .accessibilityHint(hasTranslation ? L10n.tr("复制译文") : L10n.tr("复制原文"))
+        .help(hasTranslation ? L10n.tr("复制译文") : L10n.tr("复制原文"))
     }
 
     private var trailingStatus: some View {
@@ -201,7 +203,7 @@ private struct RecentCaptionRow: View {
                     .font(.system(size: 9, weight: .semibold))
                     .scaleEffect(!reduceMotion && isPulsing ? 0.78 : 1)
 
-                Text("已复制")
+                Text(L10n.tr("已复制"))
                     .font(.system(size: 11, weight: .medium))
             }
             .opacity(isCopied ? 1 : 0)

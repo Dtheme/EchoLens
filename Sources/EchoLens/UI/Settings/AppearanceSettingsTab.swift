@@ -15,66 +15,66 @@ struct AppearanceSettingsTab: View {
             SettingsGroup {
                 SubtitleAppearancePreview(fontSizeDraft: fontSizeDraft)
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel("字幕条预览")
+                    .accessibilityLabel(L10n.tr("字幕条预览"))
             }
 
-            SettingsGroup("字幕样式") {
-                sliderRow("译文字号", value: fontSize, in: 16...42, step: 1,
+            SettingsGroup(L10n.tr("字幕样式")) {
+                sliderRow(L10n.tr("译文字号"), value: fontSize, in: 16...42, step: 1,
                           displayValue: "\(Int(fontSize.wrappedValue)) pt",
                           onEditingChanged: fontSizeEditingChanged)
-                sliderRow("背景不透明度", value: $bindableState.overlayOpacity, in: 0...1.0, step: 0.02,
+                sliderRow(L10n.tr("背景不透明度"), value: $bindableState.overlayOpacity, in: 0...1.0, step: 0.02,
                           displayValue: "\(Int((state.overlayOpacity * 100).rounded()))%")
                 if reduceTransparency {
-                    Text("系统已开启「减少透明度」")
+                    Text(L10n.tr("系统已开启「减少透明度」"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
 
-                LabeledContent("主题") {
+                LabeledContent(L10n.tr("主题")) {
                     ViewThatFits(in: .horizontal) {
-                        EchoSegmentedPicker("主题", selection: $bindableState.subtitleTheme,
+                        EchoSegmentedPicker(L10n.tr("主题"), selection: $bindableState.subtitleTheme,
                                             options: SubtitleTheme.allCases, optionTitle: \.displayName)
                             .fixedSize(horizontal: true, vertical: false)
 
-                        EchoMenuPicker("主题", selection: $bindableState.subtitleTheme,
+                        EchoMenuPicker(L10n.tr("主题"), selection: $bindableState.subtitleTheme,
                                        options: SubtitleTheme.allCases, optionTitle: \.displayName)
                     }
                 }
 
-                LabeledContent("字体") {
-                    EchoSegmentedPicker("字体", selection: $bindableState.subtitleFontStyle,
+                LabeledContent(L10n.tr("字体")) {
+                    EchoSegmentedPicker(L10n.tr("字体"), selection: $bindableState.subtitleFontStyle,
                                         options: SubtitleFontStyle.allCases, optionTitle: \.displayName)
                 }
-                .help("应用于字幕条和弹幕。")
+                .help(L10n.tr("应用于字幕条和弹幕。"))
 
-                LabeledContent("对齐") {
-                    EchoSegmentedPicker("对齐", selection: $bindableState.subtitleAlignment,
+                LabeledContent(L10n.tr("对齐")) {
+                    EchoSegmentedPicker(L10n.tr("对齐"), selection: $bindableState.subtitleAlignment,
                                         options: SubtitleAlignment.allCases, optionTitle: \.displayName)
                 }
 
-                LabeledContent("原文与译文顺序") {
-                    EchoMenuPicker("原文与译文顺序", selection: $bindableState.subtitleTextOrder,
+                LabeledContent(L10n.tr("原文与译文顺序")) {
+                    EchoMenuPicker(L10n.tr("原文与译文顺序"), selection: $bindableState.subtitleTextOrder,
                                    options: SubtitleTextOrder.allCases, optionTitle: \.displayName)
                 }
 
-                LabeledContent("文字颜色") {
+                LabeledContent(L10n.tr("文字颜色")) {
                     HStack(spacing: 10) {
-                        Button("恢复主题默认") {
+                        Button(L10n.tr("恢复主题默认")) {
                             state.subtitleTextColorRGB = nil
                         }
                         .disabled(state.subtitleTextColorRGB == nil)
                         .fixedSize()
 
-                        ColorPicker("字幕文字颜色", selection: subtitleTextColor, supportsOpacity: false)
+                        ColorPicker(L10n.tr("字幕文字颜色"), selection: subtitleTextColor, supportsOpacity: false)
                             .labelsHidden()
                     }
                 }
-                .help("同时应用于字幕条与弹幕")
+                .help(L10n.tr("同时应用于字幕条与弹幕"))
 
-                Toggle("显示原文", isOn: $bindableState.showOriginalText)
+                Toggle(L10n.tr("显示原文"), isOn: $bindableState.showOriginalText)
             }
 
-            SettingsGroup("音源颜色") {
+            SettingsGroup(L10n.tr("音源颜色")) {
                 SourceColorPickerRow(
                     title: AudioSource.microphone.displayName,
                     selection: $bindableState.micSpeakerColor
@@ -86,60 +86,60 @@ struct AppearanceSettingsTab: View {
                 )
             }
 
-            SettingsGroup("字幕显示") {
-                Toggle("固定字幕条", isOn: Binding(
+            SettingsGroup(L10n.tr("字幕显示")) {
+                Toggle(L10n.tr("固定字幕条"), isOn: Binding(
                     get: { state.subtitlePinned },
                     set: { OverlayController.shared.setSubtitlePinned($0) }
                 ))
-                .help("固定后点击可穿透字幕条")
+                .help(L10n.tr("固定后点击可穿透字幕条"))
 
-                LabeledContent("字幕条数") {
+                LabeledContent(L10n.tr("字幕条数")) {
                     HStack(spacing: 10) {
-                        Text("\(state.subtitleMaxVisible) 条")
+                        Text("\(state.subtitleMaxVisible)")
                             .monospacedDigit()
                             .frame(minWidth: 34, alignment: .trailing)
                             .foregroundStyle(.secondary)
-                        EchoStepper(value: $bindableState.subtitleMaxVisible, in: 1...6, label: "字幕条数")
+                        EchoStepper(value: $bindableState.subtitleMaxVisible, in: 1...6, label: L10n.tr("字幕条数"))
                     }
                 }
 
-                sliderRow("自动隐藏", value: $bindableState.subtitleAutoHideSeconds, in: 3...30, step: 1,
-                          displayValue: "\(Int(state.subtitleAutoHideSeconds)) 秒")
+                sliderRow(L10n.tr("自动隐藏"), value: $bindableState.subtitleAutoHideSeconds, in: 3...30, step: 1,
+                          displayValue: L10n.tr("%@ 秒", "\(Int(state.subtitleAutoHideSeconds))"))
                     .disabled(state.subtitlePinned)
-                    .help("取消固定后可调整。")
+                    .help(L10n.tr("取消固定后可调整。"))
             }
 
-            SettingsGroup("弹幕") {
-                sliderRow("滚动速度", value: $bindableState.danmakuSpeed, in: 60...320, step: 10,
+            SettingsGroup(L10n.tr("弹幕")) {
+                sliderRow(L10n.tr("滚动速度"), value: $bindableState.danmakuSpeed, in: 60...320, step: 10,
                           displayValue: "\(Int(state.danmakuSpeed)) pt/s")
 
-                LabeledContent("轨道数") {
+                LabeledContent(L10n.tr("轨道数")) {
                     HStack(spacing: 10) {
-                        Text("\(state.danmakuLanes) 行")
+                        Text(L10n.tr("%@ 行", "\(state.danmakuLanes)"))
                             .monospacedDigit()
                             .frame(minWidth: 34, alignment: .trailing)
                             .foregroundStyle(.secondary)
-                        EchoStepper(value: $bindableState.danmakuLanes, in: 2...10, label: "轨道数")
+                        EchoStepper(value: $bindableState.danmakuLanes, in: 2...10, label: L10n.tr("轨道数"))
                     }
                 }
             }
 
-            SettingsGroup("屏幕与位置") {
-                LabeledContent("显示屏幕") {
-                    EchoMenuPicker("显示屏幕", selection: $bindableState.overlayScreenID,
+            SettingsGroup(L10n.tr("屏幕与位置")) {
+                LabeledContent(L10n.tr("显示屏幕")) {
+                    EchoMenuPicker(L10n.tr("显示屏幕"), selection: $bindableState.overlayScreenID,
                                    options: screenOptions, optionTitle: screenName)
                         .help(screenName(state.overlayScreenID))
                 }
 
                 HStack(spacing: 10) {
-                    Button(state.isLayoutEditing ? "完成调整" : "调整位置与大小") {
+                    Button(state.isLayoutEditing ? L10n.tr("完成调整") : L10n.tr("调整位置与大小")) {
                         OverlayController.shared.toggleLayoutEditing()
                     }
                     .help(HotkeyManager.shared.shortcut(for: .adjustSubtitleLayout).display)
 
                     Spacer()
 
-                    Button("重置位置") {
+                    Button(L10n.tr("重置位置")) {
                         state.overlayFrame = nil
                     }
                     .disabled(state.overlayFrame == nil)
@@ -206,9 +206,9 @@ struct AppearanceSettingsTab: View {
     }
 
     private func screenName(_ id: UInt32?) -> String {
-        guard let id else { return "主屏幕（自动）" }
+        guard let id else { return L10n.tr("主屏幕（自动）") }
         guard let screen = screens.first(where: { $0.displayID == id }) else {
-            return "显示器已断开，暂用主屏幕"
+            return L10n.tr("显示器已断开，暂用主屏幕")
         }
         return "\(screen.localizedName) (\(Int(screen.frame.width))×\(Int(screen.frame.height)))"
     }

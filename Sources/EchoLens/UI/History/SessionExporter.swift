@@ -13,9 +13,9 @@ enum TranscriptExportFormat: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .markdown: return "Markdown (.md)"
-        case .plainText: return "纯文本 (.txt)"
-        case .srt: return "SRT 字幕 (.srt)"
-        case .vtt: return "WebVTT 字幕 (.vtt)"
+        case .plainText: return L10n.tr("纯文本 (.txt)")
+        case .srt: return L10n.tr("SRT 字幕 (.srt)")
+        case .vtt: return L10n.tr("WebVTT 字幕 (.vtt)")
         }
     }
 
@@ -62,7 +62,7 @@ enum SessionExporter {
         panel.allowedContentTypes = [format.contentType]
 
         panel.nameFieldStringValue = "EchoLens_\(EchoFormatters.fileTimestampString(from: session.startedAt)).\(format.fileExtension)"
-        panel.title = "导出会话记录"
+        panel.title = L10n.tr("导出会话记录")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let content = format.render(session: session)

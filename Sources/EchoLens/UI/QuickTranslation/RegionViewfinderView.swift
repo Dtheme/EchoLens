@@ -244,8 +244,8 @@ final class RegionViewfinderPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
-        title = "区域截屏快译取景器"
-        setAccessibilityLabel("区域截屏快译取景器")
+        title = L10n.tr("区域截屏快译取景器")
+        setAccessibilityLabel(L10n.tr("区域截屏快译取景器"))
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = true

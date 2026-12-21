@@ -176,21 +176,21 @@ final class MicCapture: @unchecked Sendable {
                     throw CoreAudioUtil.makeError(
                         status: kAudioHardwareBadDeviceError,
                         operation: "kAudioHardwarePropertyTranslateUIDToDevice",
-                        message: "找不到指定的麦克风设备"
+                        message: L10n.tr("找不到指定的麦克风设备")
                     )
                 }
                 guard CoreAudioUtil.deviceInputChannelCount(deviceID) > 0 else {
                     throw CoreAudioUtil.makeError(
                         status: kAudioHardwareBadDeviceError,
                         operation: "kAudioDevicePropertyStreamConfiguration",
-                        message: "所选音频设备没有输入声道"
+                        message: L10n.tr("所选音频设备没有输入声道")
                     )
                 }
                 guard let audioUnit = inputNode.audioUnit else {
                     throw CoreAudioUtil.makeError(
                         status: kAudioUnitErr_Uninitialized,
                         operation: "AVAudioInputNode.audioUnit",
-                        message: "无法访问麦克风 AudioUnit"
+                        message: L10n.tr("无法访问麦克风 AudioUnit")
                     )
                 }
                 // On VoiceProcessingIO, Global element 0 is output (AEC reference) and element 1 is input;
@@ -209,7 +209,7 @@ final class MicCapture: @unchecked Sendable {
                     throw CoreAudioUtil.makeError(
                         status: status,
                         operation: "AudioUnitSetProperty(kAudioOutputUnitProperty_CurrentDevice)",
-                        message: "切换麦克风设备失败"
+                        message: L10n.tr("切换麦克风设备失败")
                     )
                 }
             }
@@ -219,7 +219,7 @@ final class MicCapture: @unchecked Sendable {
                 throw CoreAudioUtil.makeError(
                     status: kAudioFormatUnsupportedDataFormatError,
                     operation: "AVAudioInputNode.outputFormat",
-                    message: "麦克风输入格式无效（无可用输入声道）"
+                    message: L10n.tr("麦克风输入格式无效（无可用输入声道）")
                 )
             }
 
@@ -488,7 +488,7 @@ final class MicCapture: @unchecked Sendable {
         } catch {
             lifecycleLock.unlock()
             let errorCallback = callbackLock.withLock { _onError }
-            errorCallback?("麦克风重启失败：\(error.localizedDescription)")
+            errorCallback?(L10n.tr("麦克风重启失败：%@", error.localizedDescription))
         }
     }
 }

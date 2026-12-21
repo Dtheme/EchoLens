@@ -35,7 +35,7 @@ struct ShortcutSettings: View {
             ScrollViewReader { proxy in
                 SettingsPane {
                     if sections.isEmpty {
-                        Text("无匹配的快捷键")
+                        Text(L10n.tr("无匹配的快捷键"))
                             .foregroundStyle(EchoPanelPalette.detailInk)
                             .frame(maxWidth: .infinity)
                             .padding(.top, 48)
@@ -80,7 +80,7 @@ struct ShortcutSettings: View {
                         Text(command.title)
                         Spacer(minLength: 6)
                         if command.hold {
-                            Text("按住").font(.caption).foregroundStyle(EchoPanelPalette.detailInk)
+                            Text(L10n.tr("按住")).font(.caption).foregroundStyle(EchoPanelPalette.detailInk)
                         }
                         Text(command.keys.joined(separator: "  /  "))
                             .fontWeight(.medium)
@@ -109,7 +109,7 @@ struct ShortcutSettings: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(EchoPanelPalette.iconInk)
                 .accessibilityHidden(true)
-            TextField("搜索功能或快捷键", text: $query)
+            TextField(L10n.tr("搜索功能或快捷键"), text: $query)
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
                 .onKeyPress(.escape) {
@@ -127,7 +127,7 @@ struct ShortcutSettings: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清除搜索")
+                .accessibilityLabel(L10n.tr("清除搜索"))
             }
         }
         .padding(.leading, 12)
@@ -160,8 +160,12 @@ struct ShortcutSettings: View {
                     if [kVK_ANSI_V, kVK_ANSI_Z, kVK_ANSI_Q].contains(key) { return false }
                     if key == kVK_ANSI_C && editor.selectedRange().length > 0 { return false }
                 }
-                let label = shortcut.display.replacingOccurrences(of: "回车", with: "↩")
-                    .replacingOccurrences(of: "退格", with: "⌫")
+                let label = switch key {
+                case kVK_Return: shortcut.modifiers == 0 ? "↩" : "\(shortcut.modifierSymbols) ↩"
+                case kVK_Delete: shortcut.modifiers == 0 ? "⌫" : "\(shortcut.modifierSymbols) ⌫"
+                case kVK_ForwardDelete: shortcut.modifiers == 0 ? "⌦" : "\(shortcut.modifierSymbols) ⌦"
+                default: shortcut.display
+                }
                 guard Action.allCases.contains(where: { hotkeys.shortcut(for: $0) == shortcut })
                         || (key != kVK_Tab && ShortcutSection.commandKeys.contains(label)) else { return false }
                 query = label
@@ -189,12 +193,12 @@ struct ShortcutSettings: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     HStack(spacing: 6) {
                         if !editing && action == .quickTranslation {
-                            Button(hotkeys.quickTranslationEnabled ? "停用" : "启用") {
+                            Button(hotkeys.quickTranslationEnabled ? L10n.tr("停用") : L10n.tr("启用")) {
                                 savedIssues[action] = hotkeys.setQuickTranslationEnabled(!hotkeys.quickTranslationEnabled)
                             }
                             .buttonStyle(EchoButtonStyle(.quiet))
                             .fixedSize()
-                            .accessibilityLabel(hotkeys.quickTranslationEnabled ? "停用 Echo 快译快捷键" : "启用 Echo 快译快捷键")
+                            .accessibilityLabel(hotkeys.quickTranslationEnabled ? L10n.tr("停用 Echo 快译快捷键") : L10n.tr("启用 Echo 快译快捷键"))
                         }
 
                         Button { startEditing(action) } label: {
@@ -206,17 +210,17 @@ struct ShortcutSettings: View {
                                 .frame(minWidth: 80, minHeight: 26)
                         }
                         .buttonStyle(EchoButtonStyle(editing ? .selected : .filled))
-                        .accessibilityLabel("编辑\(action.title)快捷键")
+                        .accessibilityLabel(L10n.tr("编辑%@快捷键", action.title))
                         .accessibilityValue(keyText)
-                        .accessibilityHint("输入一个或两个修饰键和一个普通键，离开输入框时保存。")
+                        .accessibilityHint(L10n.tr("输入一个或两个修饰键和一个普通键，离开输入框时保存。"))
                     }
                     .frame(minHeight: 34)
 
                     if editing {
                         HStack(spacing: 6) {
-                            Button("取消") { finishEditing(save: false) }
+                            Button(L10n.tr("取消")) { finishEditing(save: false) }
                                 .buttonStyle(EchoButtonStyle(.quiet))
-                            Button("恢复默认") {
+                            Button(L10n.tr("恢复默认")) {
                                 preview(action.defaultShortcut, restoringDefault: true)
                                 editorAnchor?.focus()
                             }

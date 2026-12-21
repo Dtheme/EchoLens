@@ -187,7 +187,7 @@ struct MenuBarView: View {
                         symbol: "exclamationmark.triangle",
                         tint: EchoPanelPalette.warning,
                         message: issue.message,
-                        actionTitle: pane != nil ? "检查权限" : (canRetry ? "重试" : nil),
+                        actionTitle: pane != nil ? L10n.tr("检查权限") : (canRetry ? L10n.tr("重试") : nil),
                         action: {
                             if let pane { Permissions.openPrivacySettings(pane) }
                             else { SessionController.shared.retryAudioSource(source) }
@@ -204,8 +204,8 @@ struct MenuBarView: View {
                 PanelNotice(
                     symbol: "exclamationmark.triangle",
                     tint: EchoPanelPalette.warning,
-                    message: "正在启动系统音频，首次使用时请允许录音。",
-                    actionTitle: "检查权限",
+                    message: L10n.tr("正在启动系统音频，首次使用时请允许录音。"),
+                    actionTitle: L10n.tr("检查权限"),
                     action: { Permissions.openPrivacySettings(.systemAudio) }
                 )
             } else if let warning = diagnostics.tapSilentWarning {
@@ -213,7 +213,7 @@ struct MenuBarView: View {
                     symbol: "exclamationmark.triangle",
                     tint: EchoPanelPalette.warning,
                     message: warning,
-                    actionTitle: "检查权限",
+                    actionTitle: L10n.tr("检查权限"),
                     action: { Permissions.openPrivacySettings(.systemAudio) }
                 )
             }
@@ -256,7 +256,7 @@ struct MenuBarView: View {
             GridRow {
                 MenuBarToolButton(
                     symbol: "character.textbox",
-                    title: "Echo 快译",
+                    title: L10n.tr("Echo 快译"),
                     shortcut: quickShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
@@ -265,7 +265,7 @@ struct MenuBarView: View {
 
                 MenuBarToolButton(
                     symbol: "viewfinder",
-                    title: "截屏翻译",
+                    title: L10n.tr("截屏翻译"),
                     shortcut: regionShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
@@ -277,7 +277,7 @@ struct MenuBarView: View {
             GridRow {
                 MenuBarToolButton(
                     symbol: "doc.text",
-                    title: "文档翻译",
+                    title: L10n.tr("文档翻译"),
                     shortcut: documentShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
@@ -286,7 +286,7 @@ struct MenuBarView: View {
 
                 MenuBarToolButton(
                     symbol: "clock.arrow.circlepath",
-                    title: "翻译记录",
+                    title: L10n.tr("翻译记录"),
                     shortcut: historyShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
@@ -306,14 +306,14 @@ struct MenuBarView: View {
                     Image(systemName: "gearshape")
                         .font(.system(size: 11.5))
                         .accessibilityHidden(true)
-                    Text("设置")
+                    Text(L10n.tr("设置"))
                     PanelShortcut(value: "⌘,")
                 }
             }
             .buttonStyle(PanelFooterButtonStyle())
             .keyboardShortcut(",", modifiers: .command)
-            .help("设置（⌘,）")
-            .accessibilityLabel("设置")
+            .help(L10n.tr("设置（⌘,）"))
+            .accessibilityLabel(L10n.tr("设置"))
 
             Spacer()
 
@@ -321,13 +321,13 @@ struct MenuBarView: View {
                 NSApplication.shared.terminate(nil)
             } label: {
                 HStack(spacing: 6) {
-                    Text("退出")
+                    Text(L10n.tr("退出"))
                     PanelShortcut(value: "⌘Q")
                 }
             }
             .buttonStyle(PanelFooterButtonStyle())
             .keyboardShortcut("q", modifiers: .command)
-            .help("退出 EchoLens（⌘Q）")
+            .help(L10n.tr("退出 EchoLens（⌘Q）"))
         }
     }
 
@@ -346,7 +346,7 @@ private struct MenuBarToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 5) {
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.iconInk)
@@ -356,8 +356,9 @@ private struct MenuBarToolButton: View {
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(EchoPanelPalette.consoleTitle)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.9)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 0)
 
@@ -370,9 +371,9 @@ private struct MenuBarToolButton: View {
         }
         .buttonStyle(PanelControlButtonStyle(cornerRadius: 8))
         .contextMenu {
-            Button("自定义快捷键…", action: onCustomizeShortcut)
+            Button(L10n.tr("自定义快捷键…"), action: onCustomizeShortcut)
         }
-        .accessibilityLabel(shortcut.map { "\(title)，快捷键 \($0)" } ?? title)
+        .accessibilityLabel(shortcut.map { L10n.tr("%@，快捷键 %@", title, $0) } ?? title)
     }
 }
 

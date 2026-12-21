@@ -60,8 +60,8 @@ final class QuickTranslationModel {
     var failure: String? {
         guard let translationFailure else { return nil }
         guard translationFailure.destination == .languagePacks else { return translationFailure.message }
-        let nextStep = retention == .clear ? "安装后请重新输入或粘贴原文。" : "已安装请按 ⌘ + 回车重试。"
-        return translationFailure.message + nextStep
+        let nextStep = retention == .clear ? L10n.tr("安装后请重新输入或粘贴原文。") : L10n.tr("已安装请按 ⌘ + 回车重试。")
+        return "\(translationFailure.message)\n\(nextStep)"
     }
     var configurationDestination: QuickTextTranslation.ConfigurationDestination? { translationFailure?.destination }
     private(set) var clipboardFeedback: String?
@@ -248,7 +248,7 @@ final class QuickTranslationModel {
         guard state.quickTranslationAutoImport, !hasDraft, clearedDraft == nil, !isComposing else { return }
         let pasteboard = pasteboard ?? .general
         guard (accessBehavior ?? pasteboard.accessBehavior) != .alwaysDeny else {
-            clipboardFeedback = "系统已阻止自动读取剪贴板，可按 ⌘V 粘贴。"
+            clipboardFeedback = L10n.tr("系统已阻止自动读取剪贴板，可按 ⌘V 粘贴。")
             return
         }
         guard QuickTranslationClipboard.allowsAutomaticImport(from: pasteboard) else { return }
@@ -296,7 +296,7 @@ final class QuickTranslationModel {
                         if reportEmpty {
                             self.pasteUnavailable()
                         } else if pasteboard.accessBehavior == .ask || pasteboard.accessBehavior == .alwaysDeny {
-                            self.clipboardFeedback = "未能自动读取剪贴板，可按 ⌘V 粘贴。"
+                            self.clipboardFeedback = L10n.tr("未能自动读取剪贴板，可按 ⌘V 粘贴。")
                         }
                     }
                 } catch is CancellationError {
@@ -342,7 +342,7 @@ final class QuickTranslationModel {
     }
 
     func pasteUnavailable() {
-        clipboardFeedback = "剪贴板中没有可粘贴的文字或图片"
+        clipboardFeedback = L10n.tr("剪贴板中没有可粘贴的文字或图片")
     }
 
     func clear() {
@@ -394,7 +394,7 @@ final class QuickTranslationModel {
         clipboard.clearContents()
         resetCopyFeedback()
         didCopy = clipboard.setString(result.text, forType: .string)
-        clipboardFeedback = didCopy ? nil : "未能写入剪贴板，请再试一次"
+        clipboardFeedback = didCopy ? nil : L10n.tr("未能写入剪贴板，请再试一次")
         if didCopy {
             let deadline = ContinuousClock.now + copyFeedbackDuration
             resetCopyTask = Task { [weak self] in
@@ -474,7 +474,7 @@ final class QuickTranslationModel {
                 pendingTranslation = nil
                 guard !(error is CancellationError) else { return }
                 if image != nil, (error as? QuickTextTranslation.ValidationError) == .inputTooLong {
-                    translationFailure = .init(message: "图片文字太多，请裁剪后分次翻译。")
+                    translationFailure = .init(message: L10n.tr("图片文字太多，请裁剪后分次翻译。"))
                 } else if case QuickTranslationImageRecognition.RecognitionError.failed = error {
                     translationFailure = .init(message: error.localizedDescription, canRetry: true)
                 } else {

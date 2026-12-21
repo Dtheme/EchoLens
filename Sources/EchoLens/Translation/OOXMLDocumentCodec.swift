@@ -18,23 +18,23 @@ enum OOXMLDocumentError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .invalidZipArchive(let detail):
-            return "Word 文档压缩包结构无效（\(detail)）。"
+            return L10n.tr("Word 文档压缩包结构无效（%@）。", detail)
         case .unsupportedCompressionMethod(let method):
-            return "不支持的 ZIP 压缩方式（方式 \(method)）。"
+            return L10n.tr("不支持的 ZIP 压缩方式（方式 %@）。", String(method))
         case .crcMismatch(let path):
-            return "文档内部文件校验失败（\(path)）。"
+            return L10n.tr("文档内部文件校验失败（%@）。", path)
         case .zipCompressionFailed(let code):
-            return "生成 Word 压缩包失败（zlib \(code)）。"
+            return L10n.tr("生成 Word 压缩包失败（zlib %@）。", String(code))
         case .zipDecompressionFailed(let code):
-            return "解压 Word 文档失败（zlib \(code)）。"
+            return L10n.tr("解压 Word 文档失败（zlib %@）。", String(code))
         case .entryTooLarge(let path):
-            return "文档内嵌内容超出安全上限（\(path)）。"
+            return L10n.tr("文档内嵌内容超出安全上限（%@）。", path)
         case .missingWordDocumentXML:
-            return "不是有效的 .docx 文档（缺少 word/document.xml）。"
+            return L10n.tr("不是有效的 .docx 文档（缺少 word/document.xml）。")
         case .malformedXML(let path):
-            return "无法解析 Word XML 结构（\(path)）。"
+            return L10n.tr("无法解析 Word XML 结构（%@）。", path)
         case .unreadableLegacyDocument:
-            return "无法读取该 Word / 富文本文档内容。"
+            return L10n.tr("无法读取该 Word / 富文本文档内容。")
         }
     }
 }
@@ -96,7 +96,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
 
     init(data: Data) throws {
         guard data.count >= 22 else {
-            throw OOXMLDocumentError.invalidZipArchive("文件过短")
+            throw OOXMLDocumentError.invalidZipArchive(L10n.tr("文件过短"))
         }
 
         let eocdOffset = try Self.locateEndOfCentralDirectory(in: data)
@@ -107,7 +107,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
         guard centralDirOffset >= 0,
               centralDirSize >= 0,
               centralDirOffset + centralDirSize <= eocdOffset else {
-            throw OOXMLDocumentError.invalidZipArchive("中央目录偏移越界")
+            throw OOXMLDocumentError.invalidZipArchive(L10n.tr("中央目录偏移越界"))
         }
 
         var parsedEntries: [OOXMLZipEntry] = []
@@ -120,11 +120,11 @@ struct OOXMLZipArchive: Equatable, Sendable {
         for _ in 0..<totalEntries {
             try Task.checkCancellation()
             guard cursor + 46 <= centralDirEnd else {
-                throw OOXMLDocumentError.invalidZipArchive("中央目录项不完整")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("中央目录项不完整"))
             }
             let sig = data.readUInt32LE(at: cursor)
             guard sig == Self.centralHeaderSignature else {
-                throw OOXMLDocumentError.invalidZipArchive("中央目录签名不匹配")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("中央目录签名不匹配"))
             }
 
             let flags = data.readUInt16LE(at: cursor + 8)
@@ -140,7 +140,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
             let nameStart = cursor + 46
             let nextCursor = nameStart + fileNameLen + extraLen + commentLen
             guard nextCursor <= centralDirEnd else {
-                throw OOXMLDocumentError.invalidZipArchive("中央目录文件名越界")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("中央目录文件名越界"))
             }
 
             let nameData = data.subdata(in: nameStart..<(nameStart + fileNameLen))
@@ -155,23 +155,23 @@ struct OOXMLZipArchive: Equatable, Sendable {
                 throw OOXMLDocumentError.entryTooLarge(path: path)
             }
             guard uncompressedSize <= remainingBytes else {
-                throw OOXMLDocumentError.entryTooLarge(path: "解压后总大小超过 256 MB")
+                throw OOXMLDocumentError.entryTooLarge(path: L10n.tr("解压后总大小超过 256 MB"))
             }
             remainingBytes -= uncompressedSize
             guard let method = OOXMLZipCompressionMethod(rawValue: methodRaw) else {
                 throw OOXMLDocumentError.unsupportedCompressionMethod(methodRaw)
             }
             guard method != .store || compressedSize == uncompressedSize else {
-                throw OOXMLDocumentError.invalidZipArchive("存储条目大小不匹配（\(path)）")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("存储条目大小不匹配（%@）", path))
             }
 
             // Read Local File Header to locate exact compressed payload
             guard localHeaderOffset >= 0, localHeaderOffset + 30 <= data.count else {
-                throw OOXMLDocumentError.invalidZipArchive("本地文件头偏移无效")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("本地文件头偏移无效"))
             }
             let localSig = data.readUInt32LE(at: localHeaderOffset)
             guard localSig == Self.localHeaderSignature else {
-                throw OOXMLDocumentError.invalidZipArchive("本地文件头签名无效")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("本地文件头签名无效"))
             }
             let localFlags = data.readUInt16LE(at: localHeaderOffset + 6)
             let localNameLen = Int(data.readUInt16LE(at: localHeaderOffset + 26))
@@ -180,7 +180,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
             let payloadEnd = payloadStart + compressedSize
 
             guard payloadStart >= 0, compressedSize >= 0, payloadEnd <= centralDirOffset else {
-                throw OOXMLDocumentError.invalidZipArchive("数据负载越界（\(path)）")
+                throw OOXMLDocumentError.invalidZipArchive(L10n.tr("数据负载越界（%@）", path))
             }
 
             // If bit 3 (Data Descriptor) is set on the local header, local CRC/sizes may be 0;
@@ -474,7 +474,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
                     throw OOXMLDocumentError.entryTooLarge(path: "deflate-stream")
                 }
                 guard output.count <= expectedSize, status != Z_STREAM_END || output.count == expectedSize else {
-                    throw OOXMLDocumentError.invalidZipArchive("解压后数据大小不匹配")
+                    throw OOXMLDocumentError.invalidZipArchive(L10n.tr("解压后数据大小不匹配"))
                 }
                 if status == Z_STREAM_END {
                     break
@@ -510,7 +510,7 @@ struct OOXMLZipArchive: Equatable, Sendable {
             }
             candidate -= 1
         }
-        throw OOXMLDocumentError.invalidZipArchive("未找到 ZIP 结尾记录")
+        throw OOXMLDocumentError.invalidZipArchive(L10n.tr("未找到 ZIP 结尾记录"))
     }
 
     private static func decodeFilename(_ raw: Data, flags: UInt16) -> String {

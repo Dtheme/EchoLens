@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "EchoLens uses the microphone to transcribe and translate your speech in real time.";
+"NSAudioCaptureUsageDescription" = "EchoLens captures system audio from your speakers or headphones to transcribe and translate what others say in real time.";
+"NSLocalNetworkUsageDescription" = "When you configure a translation service on your local network, EchoLens connects to it to retrieve available models and translations.";
+"NSScreenCaptureUsageDescription" = "EchoLens needs screen recording permission to recognize text in the area you select for screenshot translation.";

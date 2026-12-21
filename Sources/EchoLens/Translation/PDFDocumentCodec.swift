@@ -17,15 +17,15 @@ enum PDFDocumentError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .fileTooLarge(let maxMB):
-            return "PDF 文件过大，单个文件最大支持 \(maxMB) MB。"
+            return L10n.tr("PDF 文件过大，单个文件最大支持 %@ MB。", String(maxMB))
         case .tooManyPages(let maxPages):
-            return "PDF 页数超出上限，最多支持 \(maxPages) 页。"
+            return L10n.tr("PDF 页数超出上限，最多支持 %@ 页。", String(maxPages))
         case .unreadablePDF:
-            return "无法打开或解析该 PDF 文件。"
+            return L10n.tr("无法打开或解析该 PDF 文件。")
         case .encryptedPDF:
-            return "该 PDF 已加密锁定，请先解除密码保护后再翻译。"
+            return L10n.tr("该 PDF 已加密锁定，请先解除密码保护后再翻译。")
         case .renderingFailed:
-            return "生成排版 PDF 文件失败。"
+            return L10n.tr("生成排版 PDF 文件失败。")
         }
     }
 }

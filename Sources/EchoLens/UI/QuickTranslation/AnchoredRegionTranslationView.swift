@@ -48,11 +48,11 @@ final class AnchoredRegionTranslationModel {
         comparingOriginal ? nil : translatedImage
     }
     var imageTitle: String {
-        guard let displayedImage else { return "原图" }
-        return displayedImage.retainedCount == 0 ? "译图" : "部分译图"
+        guard let displayedImage else { return L10n.tr("原图") }
+        return displayedImage.retainedCount == 0 ? L10n.tr("译图") : L10n.tr("部分译图")
     }
     var imageNotice: String? {
-        if let count = translatedImage?.retainedCount, count > 0 { return "\(count) 处保留原文" }
+        if let count = translatedImage?.retainedCount, count > 0 { return L10n.tr("%@ 处保留原文", "\(count)") }
         return imageFailure?.message
     }
 
@@ -80,7 +80,7 @@ final class AnchoredRegionTranslationModel {
     var failure: String? {
         guard let translationFailure else { return nil }
         return translationFailure.destination == .languagePacks
-            ? translationFailure.message + "安装后请重新框选。"
+            ? translationFailure.message + "\n" + L10n.tr("安装后请重新框选。")
             : translationFailure.message
     }
     var configurationDestination: QuickTextTranslation.ConfigurationDestination? { translationFailure?.destination }
@@ -195,7 +195,7 @@ final class AnchoredRegionTranslationModel {
                 self.isRecognizingOCR = false
                 self.isTranslating = false
                 self.activeWorkTask = nil
-                self.translationFailure = .init(message: "未能识别文字，请重新框选清晰的文字区域。")
+                self.translationFailure = .init(message: L10n.tr("未能识别文字，请重新框选清晰的文字区域。"))
             }
         }
     }
@@ -419,7 +419,7 @@ final class AnchoredRegionTranslationModel {
             self.copyTask = nil
             guard self.translatedImage != nil, self.selectedRow == .image else { return }
             guard revision == board.changeCount else {
-                self.feedbackMessage = "剪贴板已更改，未覆盖"
+                self.feedbackMessage = L10n.tr("剪贴板已更改，未覆盖")
                 return
             }
             let item = NSPasteboardItem()
@@ -439,7 +439,7 @@ final class AnchoredRegionTranslationModel {
         feedbackTask?.cancel()
         didCopySource = success && row == nil
         copiedRow = success ? row : nil
-        feedbackMessage = success ? nil : "未能写入剪贴板，请重试"
+        feedbackMessage = success ? nil : L10n.tr("未能写入剪贴板，请重试")
         guard success else { return }
         feedbackTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.4))
@@ -544,7 +544,7 @@ final class AnchoredRegionTranslationModel {
             streamingText = nil
             activeWorkTask = nil
             if (error as? QuickTextTranslation.ValidationError) == .inputTooLong {
-                translationFailure = .init(message: "选区文字超过 \(QuickTextTranslation.maximumCharacters) 字，请缩小选区后重新框选。")
+                translationFailure = .init(message: L10n.tr("选区文字超过 %@ 字，请缩小选区后重新框选。", "\(QuickTextTranslation.maximumCharacters)"))
             } else {
                 translationFailure = QuickTextTranslation.providerFailure(for: error)
                     ?? .init(message: error.localizedDescription)
@@ -620,7 +620,7 @@ struct AnchoredRegionTranslationView: View {
                     RegionImageRow(model: model, original: thumbnail, height: layout.imageHeight,
                                    onSelect: { select(.image) }, onTogglePreview: onTogglePreview)
                         .contextMenu { secondaryActions }
-                        .accessibilityAction(named: "复制译图") {
+                        .accessibilityAction(named: L10n.tr("复制译图")) {
                             select(.image)
                             onConfirmCopyAndClose()
                         }
@@ -655,7 +655,7 @@ struct AnchoredRegionTranslationView: View {
             if text == nil { measuredText = 0 }
             model.refreshImage()
         }
-        .accessibilityAction(named: Text("关闭区域截屏快译")) { onClose() }
+        .accessibilityAction(named: Text(L10n.tr("关闭区域截屏快译"))) { onClose() }
     }
 
     private func select(_ row: AnchoredRegionTranslationModel.Row) {
@@ -670,7 +670,7 @@ struct AnchoredRegionTranslationView: View {
         return VStack(spacing: 6) {
             HStack(spacing: 4) {
                 QuickTranslationGrip(height: 36)
-                Text(needsPermission && model.screenAccess != .granted ? "截屏翻译需要录屏权限" : "截屏翻译")
+                Text(needsPermission && model.screenAccess != .granted ? L10n.tr("截屏翻译需要录屏权限") : L10n.tr("截屏翻译"))
                     .font(.system(size: 13, weight: .semibold))
                     .allowsHitTesting(false)
                 Spacer()
@@ -679,7 +679,7 @@ struct AnchoredRegionTranslationView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                 }
                 .buttonStyle(QuickTranslationCommand())
-                .accessibilityLabel("关闭")
+                .accessibilityLabel(L10n.tr("关闭"))
             }
             if needsPermission {
                 ScreenCapturePermissionGuide(
@@ -689,11 +689,11 @@ struct AnchoredRegionTranslationView: View {
                 )
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("暂时无法截屏").font(.system(size: 15, weight: .semibold))
-                    Text("请确认显示器已连接，稍后再试。")
+                    Text(L10n.tr("暂时无法截屏")).font(.system(size: 15, weight: .semibold))
+                    Text(L10n.tr("请确认显示器已连接，稍后再试。"))
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
-                    Button("重新截屏", action: onRecapture)
+                    Button(L10n.tr("重新截屏"), action: onRecapture)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
@@ -719,8 +719,8 @@ struct AnchoredRegionTranslationView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("region-source-image")
-                .accessibilityLabel("原截图")
-                .accessibilityHint(model.isSourceDrawerExpanded ? "收起识别文字" : "编辑识别文字")
+                .accessibilityLabel(L10n.tr("原截图"))
+                .accessibilityHint(model.isSourceDrawerExpanded ? L10n.tr("收起识别文字") : L10n.tr("编辑识别文字"))
                 .contextMenu { secondaryActions }
                 .allowsHitTesting(!model.isRecognizingOCR && !model.isEditingTranslation)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -736,8 +736,8 @@ struct AnchoredRegionTranslationView: View {
                         .frame(width: 14, height: 14)
                 }
                 .buttonStyle(QuickTranslationCommand(appearance: model.isPinned ? .selected : .quiet))
-                .help(model.isPinned ? "取消固定" : "固定")
-                .accessibilityLabel(model.isPinned ? "取消固定卡片" : "固定卡片")
+                .help(model.isPinned ? L10n.tr("取消固定") : L10n.tr("固定"))
+                .accessibilityLabel(model.isPinned ? L10n.tr("取消固定卡片") : L10n.tr("固定卡片"))
 
                 QuickTranslationDirectionMenu(
                     source: model.source, target: model.target,
@@ -772,7 +772,7 @@ struct AnchoredRegionTranslationView: View {
             .frame(height: height)
 
             if model.sourceText.isEmpty {
-                Text("输入文字")
+                Text(L10n.tr("输入文字"))
                     .font(.system(size: 13.5))
                     .foregroundStyle(EchoPanelPalette.detailInk)
                     .padding(.top, 2)
@@ -801,8 +801,8 @@ struct AnchoredRegionTranslationView: View {
                     isResult: true, editable: model.result != nil, hasDraft: model.isEditingTranslation,
                     onSelect: { select(.text) }
                 )
-                .accessibilityHint("点按修改，拖动选择文字")
-                .accessibilityAction(named: "复制译文") {
+                .accessibilityHint(L10n.tr("点按修改，拖动选择文字"))
+                .accessibilityAction(named: L10n.tr("复制译文")) {
                     guard model.result != nil, !model.isEditingTranslation else { return }
                     select(.text)
                     onConfirmCopyAndClose()
@@ -821,8 +821,8 @@ struct AnchoredRegionTranslationView: View {
 
     private func statusRow(height: CGFloat) -> some View {
         let working = model.isRecognizingOCR || model.isTranslating
-        let message = model.isRecognizingOCR ? "正在识别文字…" : model.isTranslating ? "正在翻译…" :
-            model.isEmptyOCR ? "未识别到文字" : model.failure ?? (model.sourceText.isEmpty ? "暂无原文" : "等待翻译")
+        let message = model.isRecognizingOCR ? L10n.tr("正在识别文字…") : model.isTranslating ? L10n.tr("正在翻译…") :
+            model.isEmptyOCR ? L10n.tr("未识别到文字") : model.failure ?? (model.sourceText.isEmpty ? L10n.tr("暂无原文") : L10n.tr("等待翻译"))
         return HStack(spacing: 8) {
             if working { ProgressView().controlSize(.small).accessibilityHidden(true) }
             Text(message)
@@ -838,9 +838,9 @@ struct AnchoredRegionTranslationView: View {
     private var commandBar: some View {
         if model.isEditingTranslation {
             HStack(spacing: 6) {
-                Text("校订译文").font(.system(size: 12)).foregroundStyle(EchoPanelPalette.detailInk)
+                Text(L10n.tr("校订译文")).font(.system(size: 12)).foregroundStyle(EchoPanelPalette.detailInk)
                 Spacer()
-                Button("完成", action: model.finishTranslationEdit)
+                Button(L10n.tr("完成"), action: model.finishTranslationEdit)
                     .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                     .disabled(model.translationDraft?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false)
             }
@@ -864,7 +864,7 @@ struct AnchoredRegionTranslationView: View {
                 .menuIndicator(.hidden)
                 .buttonStyle(.plain)
                 .foregroundStyle(EchoPanelPalette.detailInk)
-                .accessibilityHint("更多操作")
+                .accessibilityHint(L10n.tr("更多操作"))
             } else {
                 resultMetadata
             }
@@ -872,18 +872,18 @@ struct AnchoredRegionTranslationView: View {
             if model.result != nil {
                 if model.isCopyingImage || (model.selectedRow == .image && model.translatedImage == nil) {
                     ProgressView().controlSize(.small).padding(.trailing, 8)
-                        .accessibilityLabel(model.isCopyingImage ? "正在复制" : "正在排版")
+                        .accessibilityLabel(model.isCopyingImage ? L10n.tr("正在复制") : L10n.tr("正在排版"))
                 }
             } else if model.isTranslating || model.isRecognizingOCR {
-                Button("停止", action: model.cancelAllWork)
+                Button(L10n.tr("停止"), action: model.cancelAllWork)
                     .buttonStyle(QuickTranslationCommand(appearance: .selected))
             } else {
-                Button("重新框选", action: onRecapture).buttonStyle(QuickTranslationCommand())
+                Button(L10n.tr("重新框选"), action: onRecapture).buttonStyle(QuickTranslationCommand())
                 if let destination = model.configurationDestination, let onOpenSettings {
-                    Button(destination == .languagePacks ? "语言设置" : "打开设置", action: onOpenSettings)
+                    Button(destination == .languagePacks ? L10n.tr("语言设置") : L10n.tr("打开设置"), action: onOpenSettings)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 } else if model.canRetry || (model.failure == nil && !model.sourceText.isEmpty) {
-                    Button(model.failure == nil ? "翻译" : "重试", action: model.translateEditedTextNow)
+                    Button(model.failure == nil ? L10n.tr("开始翻译") : L10n.tr("重试"), action: model.translateEditedTextNow)
                         .buttonStyle(QuickTranslationCommand(appearance: .prominent))
                 }
             }
@@ -894,13 +894,13 @@ struct AnchoredRegionTranslationView: View {
     }
 
     @ViewBuilder private var secondaryActions: some View {
-        Button("重新框选", systemImage: "viewfinder", action: onRecapture)
+        Button(L10n.tr("重新框选"), systemImage: "viewfinder", action: onRecapture)
         if !model.isRecognizingOCR, !model.isEditingTranslation {
-            Button(model.isSourceDrawerExpanded ? "收起识别文字" : "编辑识别文字",
+            Button(model.isSourceDrawerExpanded ? L10n.tr("收起识别文字") : L10n.tr("编辑识别文字"),
                    systemImage: "text.viewfinder", action: model.toggleSourceDrawer)
         }
         if !model.sourceText.isEmpty {
-            Button("复制原文", systemImage: "doc.on.doc") { model.copySource() }
+            Button(L10n.tr("复制原文"), systemImage: "doc.on.doc") { model.copySource() }
         }
         if let result = model.result {
             SavedPhraseButton(book: model.phrasebook, original: model.sourceText, result: result,
@@ -911,15 +911,15 @@ struct AnchoredRegionTranslationView: View {
     private var resultMetadata: some View {
         HStack(spacing: 6) {
             if model.copiedRow == model.selectedRow {
-                Text("已复制").foregroundStyle(EchoPanelPalette.liveDot)
+                Text(L10n.tr("已复制")).foregroundStyle(EchoPanelPalette.liveDot)
             } else if model.didCopySource {
-                Text("已复制原文").foregroundStyle(EchoPanelPalette.liveDot)
+                Text(L10n.tr("已复制原文")).foregroundStyle(EchoPanelPalette.liveDot)
             } else if let message = model.feedbackMessage ?? model.imageNotice {
                 Label(message, systemImage: "exclamationmark.circle")
                     .foregroundStyle(EchoPanelPalette.warning)
                     .help(message)
             } else if let result = model.result {
-                Text(model.hasCorrection ? "已校订" : result.providerLabel)
+                Text(model.hasCorrection ? L10n.tr("已校订") : result.providerLabel)
             } else if let pair = model.activeStreamMetadata {
                 Text("\(pair.source.displayName) → \(pair.target.displayName)")
             }
@@ -979,7 +979,7 @@ struct AnchoredRegionTextView: NSViewRepresentable {
         editor.isVerticallyResizable = true
         editor.isHorizontallyResizable = false
         editor.autoresizingMask = [.width]
-        editor.setAccessibilityLabel(isResult ? "译文" : "识别原文编辑")
+        editor.setAccessibilityLabel(isResult ? L10n.tr("译文") : L10n.tr("识别原文编辑"))
         editor.setAccessibilityIdentifier(isResult ? "region-translation-output" : "region-ocr-source-editor")
 
         scroll.documentView = editor

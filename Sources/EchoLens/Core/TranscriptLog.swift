@@ -14,7 +14,10 @@ struct SpeakerInfo: Codable, Equatable, Sendable {
 
     var languageSummary: String {
         if selection == .auto {
-            return automaticTarget == false ? "自动 (中/英) → \(targetLanguage.displayName)" : "自动 (中⇄英)"
+            let pair = BilingualPair.chineseEnglish
+            return automaticTarget == false
+                ? L10n.tr("自动 (%@/%@) → %@", pair.primary.compactSymbol, pair.secondary.compactSymbol, targetLanguage.displayName)
+                : pair.displayName
         }
         return "\(language.displayName) → \(targetLanguage.displayName)"
     }
@@ -72,8 +75,8 @@ enum TranscriptTranslationStatus: String, Codable, Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .pending: "等待翻译"
-        case .unavailable: "翻译未完成"
+        case .pending: L10n.tr("等待翻译")
+        case .unavailable: L10n.tr("翻译未完成")
         }
     }
 }
@@ -178,7 +181,7 @@ struct TranscriptSession: Codable, Identifiable, Sendable {
 
     var title: String {
         if let customTitle { return customTitle }
-        return "会话 \(TranscriptLog.CachedFormatters.formatSessionTitle(startedAt))"
+        return L10n.tr("会话 %@", TranscriptLog.CachedFormatters.formatSessionTitle(startedAt))
     }
 
     fileprivate mutating func applyArchiveChange(_ change: TranscriptArchiveChange) throws {
@@ -317,7 +320,7 @@ enum TranscriptRetentionPolicy: String, CaseIterable, Sendable {
         }
     }
 
-    var title: String { days.map { "\($0) 天" } ?? "永久保留" }
+    var title: String { days.map { L10n.tr("%@ 天", "\($0)") } ?? L10n.tr("永久保留") }
 
     func cutoff(at date: Date, calendar: Calendar) -> Date? {
         days.flatMap { calendar.date(byAdding: .day, value: -$0, to: date) }
@@ -345,8 +348,8 @@ private enum TranscriptTrashError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .unsafeFile: "归档内存在非普通文件，已保留。"
-        case .markdownNotRestored(let reason): "Markdown 已移到废纸篓，JSON 仍在归档中。\(reason)"
+        case .unsafeFile: L10n.tr("归档内存在非普通文件，已保留。")
+        case .markdownNotRestored(let reason): L10n.tr("Markdown 已移到废纸篓，JSON 仍在归档中。%@", reason)
         }
     }
 }
@@ -357,8 +360,8 @@ enum TranscriptDeletionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .stillRecording: "正在录制的会话无法删除。"
-        case .recordChanged: "会话文件已变更，请刷新会话列表。"
+        case .stillRecording: L10n.tr("正在录制的会话无法删除。")
+        case .recordChanged: L10n.tr("会话文件已变更，请刷新会话列表。")
         }
     }
 }
@@ -373,12 +376,12 @@ enum TranscriptSpeakerEditError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .stillRecording: "请在录制结束并保存后编辑发言者。"
-        case .recordChanged: "会话文件已变更，请刷新会话列表。"
-        case .invalidName: "请输入一行发言者名称。"
-        case .duplicateName: "此会话已经有同名发言者。"
-        case .participantMissing: "找不到这位发言者，请刷新会话记录。"
-        case .captionMissing: "找不到这条字幕，请刷新会话记录。"
+        case .stillRecording: L10n.tr("请在录制结束并保存后编辑发言者。")
+        case .recordChanged: L10n.tr("会话文件已变更，请刷新会话列表。")
+        case .invalidName: L10n.tr("请输入一行发言者名称。")
+        case .duplicateName: L10n.tr("此会话已经有同名发言者。")
+        case .participantMissing: L10n.tr("找不到这位发言者，请刷新会话记录。")
+        case .captionMissing: L10n.tr("找不到这条字幕，请刷新会话记录。")
         }
     }
 }
@@ -388,11 +391,11 @@ enum TranscriptArchiveEditError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .stillRecording: "请等这场会话录制结束并保存。"
-        case .recordChanged: "会话文件已变更，请刷新会话列表。"
-        case .segmentChanged: "这段字幕已修改，请取消编辑并刷新会话记录。"
-        case .missingOriginal: "请填写原文。"
-        case .invalidTitle: "请输入一行标题，最多 100 个字符。"
+        case .stillRecording: L10n.tr("请等这场会话录制结束并保存。")
+        case .recordChanged: L10n.tr("会话文件已变更，请刷新会话列表。")
+        case .segmentChanged: L10n.tr("这段字幕已修改，请取消编辑并刷新会话记录。")
+        case .missingOriginal: L10n.tr("请填写原文。")
+        case .invalidTitle: L10n.tr("请输入一行标题，最多 100 个字符。")
         }
     }
 }
@@ -404,7 +407,7 @@ enum TranscriptArchiveEditError: LocalizedError {
 @Observable
 final class TranscriptLog {
     static let shared = TranscriptLog()
-    nonisolated static let supplementReviewLabel = "\(Caption.overlapSupplementLabel) · 待核对"
+    nonisolated static let supplementReviewLabel = L10n.tr("%@ · 待核对", Caption.overlapSupplementLabel)
 
     /// Incremented on every session/entry mutation so live views update immediately.
     private(set) var revision = 0
@@ -789,7 +792,7 @@ final class TranscriptLog {
             }
             return nil
         } catch {
-            return "会话记录保存失败：\(error.localizedDescription)"
+            return L10n.tr("会话记录保存失败：%@", error.localizedDescription)
         }
     }
 
@@ -901,7 +904,7 @@ final class TranscriptLog {
             return result
         } catch {
             if !(error is CancellationError), generation == retentionGeneration {
-                lastRetentionResult = TranscriptRetentionResult(failureMessage: "无法读取会话归档。\(error.localizedDescription)")
+                lastRetentionResult = TranscriptRetentionResult(failureMessage: L10n.tr("无法读取会话归档。%@", error.localizedDescription))
             }
             throw error
         }

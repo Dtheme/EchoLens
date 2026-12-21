@@ -40,7 +40,7 @@ final class PipelineDiagnostics {
     static let shared = PipelineDiagnostics()
 
     var activeOutputApps: [String] = []
-    var tapFormatSummary: String = "未启动"
+    var tapFormatSummary: String = L10n.tr("未启动")
     var tapSilentWarning: String?
     var micBuffersReceived: Int = 0
     var sysBuffersReceived: Int = 0
@@ -88,23 +88,30 @@ final class PipelineDiagnostics {
         let microphoneLanguage = state.languageSelection(for: .microphone).displayName
         let systemLanguage = state.languageSelection(for: .system).displayName
         var lines: [String] = [
-            "EchoLens 诊断报告",
-            "运行状态: \(state.isRunning ? "运行中" : "已停止") | 路由: \(state.effectiveRoute.displayName)\(device) | 静音: \(state.outputIsMuted) | 静音看字幕: \(state.muteSystemOutputWhileRunning)",
-            "麦克风: \(state.micEnabled ? "开" : "关") · \(microphoneLanguage) | buffers=\(micBuffersReceived) events=\(micEventsEmitted) finals=\(micFinalsEmitted) dBFS=\(String(format: "%.1f", lastMicDB))",
-            "系统音频: \(state.systemEnabled ? "开" : "关") · \(systemLanguage) | format=\(tapFormatSummary) | buffers=\(sysBuffersReceived) events=\(sysEventsEmitted) finals=\(sysFinalsEmitted) dBFS=\(String(format: "%.1f", lastSysDB))",
-            "翻译引擎: \(state.translationEngine.displayName) | 中文提前精译: \(state.prefetchCloudFinal ? "开启" : "关闭")",
+            L10n.tr("EchoLens 诊断报告"),
+            L10n.tr("运行状态: %@ | 路由: %@ | 静音: %@ | 静音看字幕: %@",
+                    state.isRunning ? L10n.tr("运行中") : L10n.tr("已停止"), state.effectiveRoute.displayName + device,
+                    String(state.outputIsMuted), String(state.muteSystemOutputWhileRunning)),
+            L10n.tr("麦克风: %@ · %@", state.micEnabled ? L10n.tr("开") : L10n.tr("关"), microphoneLanguage)
+                + " | buffers=\(micBuffersReceived) events=\(micEventsEmitted) finals=\(micFinalsEmitted) dBFS=\(String(format: "%.1f", lastMicDB))",
+            L10n.tr("系统音频: %@ · %@", state.systemEnabled ? L10n.tr("开") : L10n.tr("关"), systemLanguage)
+                + " | format=\(tapFormatSummary) | buffers=\(sysBuffersReceived) events=\(sysEventsEmitted) finals=\(sysFinalsEmitted) dBFS=\(String(format: "%.1f", lastSysDB))",
+            L10n.tr("翻译引擎: %@ | 中文提前精译: %@", state.translationEngine.displayName,
+                    state.prefetchCloudFinal ? L10n.tr("开启") : L10n.tr("已关闭")),
         ]
         if includeDeviceAndEventDetails {
-            lines.append("活跃发声应用: \(activeOutputApps.isEmpty ? "无" : activeOutputApps.joined(separator: ", "))")
+            lines.append(L10n.tr("活跃发声应用: %@", activeOutputApps.isEmpty ? L10n.tr("无") : activeOutputApps.joined(separator: ", ")))
         }
         if let timing = lastFinalTranslation {
-            lines.append("最近终稿: \(timing.model) | 翻译=\(timing.requestMs) ms | ASR 定稿到发布=\(timing.recognitionToPublishedMs) ms | 提前量=\(timing.prefetchLeadMs.map { "\($0) ms" } ?? "未复用")")
+            lines.append(L10n.tr("最近终稿: %@ | 翻译=%@ ms | ASR 定稿到发布=%@ ms | 提前量=%@", timing.model,
+                                 String(timing.requestMs), String(timing.recognitionToPublishedMs),
+                                 timing.prefetchLeadMs.map { "\($0) ms" } ?? L10n.tr("未复用")))
         }
         if let warn = tapSilentWarning {
-            lines.append(includeDeviceAndEventDetails ? "警告: \(warn)" : "警告: 检测到系统音频异常")
+            lines.append(includeDeviceAndEventDetails ? L10n.tr("警告: %@", warn) : L10n.tr("警告: 检测到系统音频异常"))
         }
         if includeDeviceAndEventDetails, !recentNotes.isEmpty {
-            lines.append("--- 最近事件 ---")
+            lines.append(L10n.tr("--- 最近事件 ---"))
             lines.append(contentsOf: recentNotes.suffix(15))
         }
         return lines.joined(separator: "\n")

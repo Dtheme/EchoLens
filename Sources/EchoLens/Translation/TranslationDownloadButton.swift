@@ -67,25 +67,25 @@ struct TranslationDownloadButton: View {
     private var statusControl: some View {
         switch status {
         case .installed:
-            Label("已安装", systemImage: "checkmark")
+            Label(L10n.tr("已安装"), systemImage: "checkmark")
         case .downloadable:
             if isPreparing {
                 HStack(spacing: 6) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("下载中…")
+                    Text(L10n.tr("下载中…"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Button("下载") {
+                Button(L10n.tr("下载")) {
                     triggerDownload()
                 }
                 .buttonStyle(EchoButtonStyle())
                 .controlSize(.small)
             }
         case .unsupported:
-            Text("不支持")
+            Text(L10n.tr("不支持"))
                 .font(.callout)
                 .foregroundStyle(.secondary)
         case nil:

@@ -31,17 +31,17 @@ struct QuickTranslationShortcut: Codable, Equatable, Sendable {
 
     @MainActor var validationIssue: String? {
         guard modifiers != 0 else {
-            return "请同时按下一个修饰键和一个普通键。"
+            return L10n.tr("请同时按下一个修饰键和一个普通键。")
         }
         guard modifiers & ~Self.supportedModifiers == 0, keyCode <= 0x7F,
               !Self.modifierKeys.contains(Int(keyCode)), let keyTitle else {
-            return "无法使用这个按键，请换一个组合。"
+            return L10n.tr("无法使用这个按键，请换一个组合。")
         }
         if modifiers == UInt32(shiftKey), !Self.functionKeys.contains(Int(keyCode)) {
-            return "单独使用 Shift 时，请搭配 F1 到 F20。"
+            return L10n.tr("单独使用 Shift 时，请搭配 F1 到 F20。")
         }
         if modifiers == UInt32(cmdKey), Self.legacyEditingKeys.contains(keyTitle) {
-            return "此组合用于常见的应用操作，请换一个组合。"
+            return L10n.tr("此组合用于常见的应用操作，请换一个组合。")
         }
         return nil
     }
@@ -49,10 +49,10 @@ struct QuickTranslationShortcut: Codable, Equatable, Sendable {
     @MainActor var recordingValidationIssue: String? {
         if let validationIssue { return validationIssue }
         guard modifiers.nonzeroBitCount <= 2 else {
-            return "快捷键最多使用三键，请搭配一个或两个修饰键。"
+            return L10n.tr("快捷键最多使用三键，请搭配一个或两个修饰键。")
         }
         if modifiers == UInt32(cmdKey), let keyTitle, Self.additionalCommandKeys.contains(keyTitle) {
-            return "此组合用于常见的应用操作，请换一个组合。"
+            return L10n.tr("此组合用于常见的应用操作，请换一个组合。")
         }
         return nil
     }
@@ -64,13 +64,13 @@ struct QuickTranslationShortcut: Codable, Equatable, Sendable {
 
     @MainActor var display: String {
         let prefix = modifierSymbols
-        let title = keyTitle ?? "键位 \(keyCode)"
+        let title = keyTitle ?? L10n.tr("键位 %@", String(keyCode))
         return prefix.isEmpty ? title : "\(prefix) \(title)"
     }
 
-    @MainActor var compactDisplay: String { modifierSymbols + (keyTitle ?? "键位 \(keyCode)") }
+    @MainActor var compactDisplay: String { modifierSymbols + (keyTitle ?? L10n.tr("键位 %@", String(keyCode))) }
 
-    @MainActor var keyCapLabels: [String] { modifierSymbols.map(String.init) + [keyTitle ?? "键位 \(keyCode)"] }
+    @MainActor var keyCapLabels: [String] { modifierSymbols.map(String.init) + [keyTitle ?? L10n.tr("键位 %@", String(keyCode))] }
 
     private struct ReservedHotKey: Hashable, Sendable {
         let keyCode: UInt32
@@ -144,10 +144,10 @@ struct QuickTranslationShortcut: Codable, Equatable, Sendable {
     ]
 
     private static let specialKeys: [Int: String] = [
-        kVK_Space: "空格", kVK_Return: "回车", kVK_Tab: "Tab", kVK_Escape: "Esc",
-        kVK_Delete: "退格", kVK_ForwardDelete: "Delete", kVK_Home: "Home", kVK_End: "End",
+        kVK_Space: L10n.tr("空格"), kVK_Return: L10n.tr("回车"), kVK_Tab: "Tab", kVK_Escape: "Esc",
+        kVK_Delete: L10n.tr("退格"), kVK_ForwardDelete: "Delete", kVK_Home: "Home", kVK_End: "End",
         kVK_PageUp: "Page Up", kVK_PageDown: "Page Down",
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
-        kVK_ANSI_KeypadEnter: "数字键盘回车", kVK_ANSI_KeypadClear: "数字键盘清除"
+        kVK_ANSI_KeypadEnter: L10n.tr("数字键盘回车"), kVK_ANSI_KeypadClear: L10n.tr("数字键盘清除")
     ]
 }

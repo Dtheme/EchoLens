@@ -15,12 +15,12 @@ struct DocumentDropTests {
              base.appendingPathComponent("unsupported.png"), urls[2]], to: &queue
         )
         #expect(queue.map(\.url) == urls)
-        #expect(report == "2 个文件格式不支持，已跳过 2 个重复文件")
+        #expect(report == L10n.tr("%@ 个文件格式不支持", "2") + L10n.tr("，") + L10n.tr("已跳过 %@ 个重复文件", "2"))
         let overflow = DocumentTranslationView.append(
             (1...30).map { base.appendingPathComponent("\($0).txt") }, to: &queue
         )
         #expect(queue.count == 30)
-        #expect(overflow?.contains("另有 3 个未添加") == true)
+        #expect(overflow == L10n.tr("队列上限为 30 个文件，另有 %@ 个未添加", "3"))
     }
 
     @Test func nativeSidebarDropWhenEnabled() async throws {

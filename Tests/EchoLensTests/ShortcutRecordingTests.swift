@@ -55,9 +55,9 @@ struct ShortcutRecordingTests {
 
     @Test func compactDisplayUsesMenuStyleGlyphsWithoutSpaces() {
         #expect(QuickTranslationShortcut(keyCode: UInt32(kVK_F12), modifiers: UInt32(cmdKey | shiftKey)).compactDisplay == "⇧⌘F12")
-        #expect(QuickTranslationShortcut.standard.compactDisplay == "⌥空格")
+        #expect(QuickTranslationShortcut.standard.compactDisplay == "⌥" + L10n.tr("空格"))
         #expect(QuickTranslationShortcut(keyCode: UInt32(kVK_F12), modifiers: UInt32(cmdKey | shiftKey)).keyCapLabels == ["⇧", "⌘", "F12"])
-        #expect(QuickTranslationShortcut.standard.keyCapLabels == ["⌥", "空格"])
+        #expect(QuickTranslationShortcut.standard.keyCapLabels == ["⌥", L10n.tr("空格")])
     }
 
     private func keyboardShortcut(flags: NSEvent.ModifierFlags) throws -> QuickTranslationShortcut {
