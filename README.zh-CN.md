@@ -27,7 +27,7 @@
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-narrow-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/gallery-narrow-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/gallery-wide-dark.webp" />
-    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="EchoLens 0.1.0 看展示例。菜单栏和双语字幕显示入场时间，截屏翻译给出参观须知的译图与译文，快译显示分时入场票。" />
+    <img src="docs/assets/screenshots/gallery-wide-light.webp" width="880" alt="猫咪麻薯接管了线上会议。顶部是实时双语字幕，下方的菜单栏面板显示全员被静音，快译里是同事的吐槽，文档窗口并排展示金枪鱼预算表决的中英文纪要。" />
   </picture>
 </p>
 
@@ -94,7 +94,7 @@ open build/EchoLens.app
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-compact-dark.webp" />
     <source media="(max-width: 700px)" srcset="docs/assets/screenshots/document-compact-light.webp" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/document-detail-dark.webp" />
-    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="《三号展厅里的海》的英文原文与中文译文逐段对照，底部进度显示 5 / 5" />
+    <img src="docs/assets/screenshots/document-detail-light.webp" width="880" alt="《人事部来信》中英逐段对照。麻薯上班半天就升职了，因为她只用了三分钟就开完一场会。" />
   </picture>
 </p>
 
@@ -120,7 +120,7 @@ open build/EchoLens.app
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/quick-saved-dark.png" />
-    <img src="docs/assets/screenshots/quick-saved-light.png" width="620" alt="快译从本机常用译法直接取回“推送更改”" />
+    <img src="docs/assets/screenshots/quick-saved-light.png" width="620" alt="快译使用本机保存的常用译法，将 Chief Napping Officer 译为「首席打盹官」。" />
   </picture>
 </p>
 
@@ -128,7 +128,7 @@ open build/EchoLens.app
 
 下次遇到相同原文和语言方向时，快译与截屏翻译直接显示本机译法，跳过翻译请求。匹配会去除首尾空白，保留大小写和标点差异。想看看引擎的新译文，可在快译按 **⌘↩**。使用云端引擎时，这个操作会把原文发给所选服务。
 
-**核对关键数据。** 如果原文写着 18%，译文变成了 80%，结果下方会标出[数字差异](docs/assets/screenshots/quick-review-light.png)。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
+**核对关键数据。** 如果金枪鱼预算占比从原文的 18% 变成了译文里的 80%，快译会在结果下方标出[数字差异](docs/assets/screenshots/quick-review-light.png)。数字、金额、百分比、链接、邮箱和变量均在本机检查。系统只提示，不会替你修改译文。日期格式、单位换算等情况仍需人工判断。
 
 - 快译会先从语言判断样本中排除网址、邮箱和代码片段，原文仍完整保留。纯数字、链接等缺少语言线索的内容可手动指定语言。
 - 云端快译和截屏翻译可逐步显示结果，完成后可按回车复制。文档翻译遇到局部响应损坏时会保留可信片段，优先补译受影响的段落。
