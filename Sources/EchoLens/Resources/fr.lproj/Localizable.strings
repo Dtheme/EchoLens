@@ -580,7 +580,7 @@
 "调整字幕条位置、宽度或高度" = "Ajuster la position, la largeur ou la hauteur de la barre de sous-titres";
 "屏幕字幕" = "Sous-titres";
 "取消固定后可拖动字幕条" = "Détachez la barre pour la déplacer";
-"固定位置并点击穿透" = "Épingler la barre et laisser passer les clics";
+"固定位置并保持字幕显示" = "Fixer la barre et garder les sous-titres visibles";
 "取消固定字幕条" = "Détacher la barre de sous-titres";
 "固定字幕条" = "Épingler la barre de sous-titres";
 "取消固定后可调整尺寸" = "Détachez la barre pour la redimensionner";
@@ -622,7 +622,6 @@
 "弹幕操作" = "Actions des sous-titres défilants";
 "字幕显示模式" = "Mode d’affichage des sous-titres";
 "将最新一句标记为重点" = "Ajouter le dernier sous-titre aux favoris";
-"固定字幕条并点击穿透" = "Épingler la barre de sous-titres et laisser passer les clics";
 "隐藏原文" = "Masquer l’original";
 "显示原文" = "Afficher l’original";
 "查看字幕历史" = "Afficher l’historique des sous-titres";
@@ -633,6 +632,7 @@
 "完成调整" = "Terminé";
 "完成布局调整（%@）" = "Terminer le réglage de la disposition (%@)";
 "识别中" = "Transcription en cours";
+"拖动以移动字幕条" = "Faites glisser pour déplacer la barre de sous-titres";
 "拖动调整字幕条高度" = "Faites glisser pour ajuster la hauteur de la barre";
 "拖动调整字幕条宽度和高度" = "Faites glisser pour ajuster la largeur et la hauteur de la barre";
 "字幕历史" = "Historique des sous-titres";
@@ -756,7 +756,6 @@
 "同时应用于字幕条与弹幕" = "S’applique à la barre de sous-titres et aux sous-titres défilants";
 "音源颜色" = "Couleurs des sources audio";
 "字幕显示" = "Affichage des sous-titres";
-"固定后点击可穿透字幕条" = "Les clics traversent la barre une fois qu’elle est épinglée";
 "字幕条数" = "Nombre de sous-titres";
 "自动隐藏" = "Masquage automatique";
 "%@ 秒" = "%@ s";

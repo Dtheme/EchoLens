@@ -73,7 +73,7 @@ struct SubtitleHoverToolbar: View {
                 }
                 .disabled(latest == nil)
                 OverlayToolbarButton(
-                    title: isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条并点击穿透"),
+                    title: isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定位置并保持字幕显示"),
                     symbol: isPinned ? "pin.fill" : "pin",
                     isSelected: isPinned
                 ) {

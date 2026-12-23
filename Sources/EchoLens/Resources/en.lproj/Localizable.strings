@@ -580,7 +580,7 @@
 "调整字幕条位置、宽度或高度" = "Adjust the position, width, or height of the caption bar";
 "屏幕字幕" = "Captions";
 "取消固定后可拖动字幕条" = "Unpin to drag the caption bar";
-"固定位置并点击穿透" = "Pin and let clicks pass through";
+"固定位置并保持字幕显示" = "Lock the bar in place and keep captions visible";
 "取消固定字幕条" = "Unpin caption bar";
 "固定字幕条" = "Pin caption bar";
 "取消固定后可调整尺寸" = "Unpin to resize";
@@ -622,7 +622,6 @@
 "弹幕操作" = "Scrolling caption actions";
 "字幕显示模式" = "Caption display mode";
 "将最新一句标记为重点" = "Star the latest caption";
-"固定字幕条并点击穿透" = "Pin caption bar and let clicks pass through";
 "隐藏原文" = "Hide original";
 "显示原文" = "Show original";
 "查看字幕历史" = "View caption history";
@@ -633,6 +632,7 @@
 "完成调整" = "Done";
 "完成布局调整（%@）" = "Finish adjusting the layout (%@)";
 "识别中" = "Transcribing";
+"拖动以移动字幕条" = "Drag to move the caption bar";
 "拖动调整字幕条高度" = "Drag to adjust caption bar height";
 "拖动调整字幕条宽度和高度" = "Drag to adjust caption bar width and height";
 "字幕历史" = "Caption history";
@@ -756,7 +756,6 @@
 "同时应用于字幕条与弹幕" = "Applies to the caption bar and scrolling captions";
 "音源颜色" = "Audio source colors";
 "字幕显示" = "Caption display";
-"固定后点击可穿透字幕条" = "Clicks pass through the pinned caption bar";
 "字幕条数" = "Number of captions";
 "自动隐藏" = "Auto-hide";
 "%@ 秒" = "%@ s";

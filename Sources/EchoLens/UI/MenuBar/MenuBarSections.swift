@@ -443,7 +443,7 @@ struct MenuBarInlineSettings: View {
                             MicroIconToggle(
                                 symbol: state.subtitlePinned ? "pin.fill" : "pin",
                                 isOn: state.subtitlePinned,
-                                help: state.subtitlePinned ? L10n.tr("取消固定后可拖动字幕条") : L10n.tr("固定位置并点击穿透"),
+                                help: state.subtitlePinned ? L10n.tr("取消固定后可拖动字幕条") : L10n.tr("固定位置并保持字幕显示"),
                                 accessibilityLabel: state.subtitlePinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条")
                             ) {
                                 OverlayController.shared.setSubtitlePinned(!state.subtitlePinned)

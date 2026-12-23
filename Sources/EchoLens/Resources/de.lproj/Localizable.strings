@@ -580,7 +580,7 @@
 "调整字幕条位置、宽度或高度" = "Position, Breite oder Höhe der Untertitelleiste anpassen";
 "屏幕字幕" = "Untertitel";
 "取消固定后可拖动字幕条" = "Zum Verschieben die Fixierung der Leiste aufheben";
-"固定位置并点击穿透" = "Fixieren und Klicks an das Fenster dahinter weitergeben";
+"固定位置并保持字幕显示" = "Position fixieren und Untertitel eingeblendet lassen";
 "取消固定字幕条" = "Untertitelleiste lösen";
 "固定字幕条" = "Untertitelleiste fixieren";
 "取消固定后可调整尺寸" = "Zum Ändern der Größe die Fixierung aufheben";
@@ -622,7 +622,6 @@
 "弹幕操作" = "Aktionen für laufende Untertitel";
 "字幕显示模式" = "Untertitelmodus";
 "将最新一句标记为重点" = "Neuesten Untertitel markieren";
-"固定字幕条并点击穿透" = "Untertitelleiste fixieren und Klicks an das Fenster dahinter weitergeben";
 "隐藏原文" = "Original ausblenden";
 "显示原文" = "Original anzeigen";
 "查看字幕历史" = "Untertitelverlauf anzeigen";
@@ -633,6 +632,7 @@
 "完成调整" = "Fertig";
 "完成布局调整（%@）" = "Layoutanpassung abschließen (%@)";
 "识别中" = "Erkennung läuft";
+"拖动以移动字幕条" = "Ziehen, um die Untertitelleiste zu verschieben";
 "拖动调整字幕条高度" = "Ziehen, um die Höhe der Untertitelleiste anzupassen";
 "拖动调整字幕条宽度和高度" = "Ziehen, um Breite und Höhe der Untertitelleiste anzupassen";
 "字幕历史" = "Untertitelverlauf";
@@ -756,7 +756,6 @@
 "同时应用于字幕条与弹幕" = "Gilt für die Untertitelleiste und laufende Untertitel";
 "音源颜色" = "Farben der Audioquellen";
 "字幕显示" = "Untertitelanzeige";
-"固定后点击可穿透字幕条" = "Bei fixierter Leiste erreichen Klicks das Fenster dahinter";
 "字幕条数" = "Anzahl der Untertitel";
 "自动隐藏" = "Automatisch ausblenden";
 "%@ 秒" = "%@ Sek.";

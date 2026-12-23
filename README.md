@@ -60,7 +60,7 @@ The interface follows your macOS language preference for EchoLens. It supports S
 
 - **Live captions.** Press **⌥⌘T** to start or stop. Transcribe your microphone and system audio together, or capture audio from a single app. EchoGuard helps keep speaker audio out of the microphone transcript.
 - **Two-way translation.** Choose a language pair or specify a speech locale. Supported languages include Chinese, English, Japanese, Korean, French, German and Spanish. On-device models can identify speakers and attempt to separate two overlapping voices.
-- **Floating captions.** Press **⌃⇧D** to cycle between a subtitle bar, scrolling captions and hidden captions. Adjust the position, type size, text color and background opacity. Pin the bar to let clicks pass through.
+- **Floating captions.** Press **⌃⇧D** to cycle between a subtitle bar, scrolling captions and hidden captions. Adjust the position, type size, text color and background opacity. Clicks on caption text pass through to the app underneath by default. Pin the bar to lock its position and keep captions visible.
 - **Local and cloud engines.** The default engines work offline once you install speech and translation packs. They require no API key. Optional cloud services offer live interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
 - **[Quick Translate and screenshots](#quick-translate-and-screenshots).** Press **⌥ Space** to type or extract text from an image. Press **⇧⌘A** to capture a window or region and copy a translated image or its text.
 - **[Documents and subtitles](#document-and-subtitle-translation).** Press **⌃⇧F** to open PDF, DOCX, DOC, RTF, Markdown or TXT files. EchoLens recognizes text in scanned PDFs and preserves timing in SRT, VTT, ASS and SSA subtitles.
@@ -212,6 +212,11 @@ In **Settings → Shortcuts**, search by action or key combination. Click a shor
       <td>Translation history</td>
       <td><kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>H</kbd></td>
       <td>Opens session history to search, edit, or export captions.</td>
+    </tr>
+    <tr>
+      <td>Move an unpinned subtitle bar</td>
+      <td>Hover over the bar</td>
+      <td>Drag the Echo logo in the upper-left corner to move the bar</td>
     </tr>
     <tr>
       <td>Review an unpinned subtitle bar</td>
