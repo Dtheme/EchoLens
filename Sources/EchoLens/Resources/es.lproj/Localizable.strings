@@ -580,7 +580,7 @@
 "调整字幕条位置、宽度或高度" = "Ajustar la posición, el ancho o el alto de la barra de subtítulos";
 "屏幕字幕" = "Subtítulos";
 "取消固定后可拖动字幕条" = "Desfija la barra para moverla";
-"固定位置并点击穿透" = "Fijar la barra y permitir los clics a través de ella";
+"固定位置并保持字幕显示" = "Fijar la barra y mantener los subtítulos visibles";
 "取消固定字幕条" = "Desfijar la barra de subtítulos";
 "固定字幕条" = "Fijar la barra de subtítulos";
 "取消固定后可调整尺寸" = "Desfija la barra para cambiar su tamaño";
@@ -622,7 +622,6 @@
 "弹幕操作" = "Acciones de los subtítulos en movimiento";
 "字幕显示模式" = "Modo de visualización de subtítulos";
 "将最新一句标记为重点" = "Destacar el último subtítulo";
-"固定字幕条并点击穿透" = "Fijar la barra de subtítulos y permitir los clics a través de ella";
 "隐藏原文" = "Ocultar original";
 "显示原文" = "Mostrar original";
 "查看字幕历史" = "Ver historial de subtítulos";
@@ -633,6 +632,7 @@
 "完成调整" = "Listo";
 "完成布局调整（%@）" = "Terminar de ajustar el diseño (%@)";
 "识别中" = "Transcribiendo";
+"拖动以移动字幕条" = "Arrastra para mover la barra de subtítulos";
 "拖动调整字幕条高度" = "Arrastra para ajustar el alto de la barra";
 "拖动调整字幕条宽度和高度" = "Arrastra para ajustar el ancho y el alto de la barra";
 "字幕历史" = "Historial de subtítulos";
@@ -756,7 +756,6 @@
 "同时应用于字幕条与弹幕" = "Se aplica a la barra de subtítulos y a los subtítulos en movimiento";
 "音源颜色" = "Colores de las fuentes de audio";
 "字幕显示" = "Visualización de subtítulos";
-"固定后点击可穿透字幕条" = "Al fijar la barra de subtítulos, los clics la atraviesan";
 "字幕条数" = "Número de subtítulos";
 "自动隐藏" = "Ocultar automáticamente";
 "%@ 秒" = "%@ s";

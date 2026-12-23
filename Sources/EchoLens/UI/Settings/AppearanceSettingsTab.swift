@@ -91,7 +91,7 @@ struct AppearanceSettingsTab: View {
                     get: { state.subtitlePinned },
                     set: { OverlayController.shared.setSubtitlePinned($0) }
                 ))
-                .help(L10n.tr("固定后点击可穿透字幕条"))
+                .help(L10n.tr("固定位置并保持字幕显示"))
 
                 LabeledContent(L10n.tr("字幕条数")) {
                     HStack(spacing: 10) {

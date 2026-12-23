@@ -9,7 +9,6 @@ struct SubtitleBarView: View {
     let onRequestPanelShow: () -> Void
     let onRequestPanelHide: () -> Void
     let onHoverFrameChange: (CGRect?) -> Void
-    let onDragStart: () -> Void
     let onDragChanged: (NSPoint) -> Void
     let onDragEnded: () -> Void
     let onResizeStart: () -> Void
@@ -155,12 +154,10 @@ struct SubtitleBarView: View {
                         captions: displayed,
                         style: style,
                         isLayoutEditing: state.isLayoutEditing,
-                        isDraggable: state.canDragSubtitleBar,
                         streamingIDs: state.captions.streamingIDs,
                         onFinishLayoutEditing: {
                             OverlayController.shared.toggleLayoutEditing()
                         },
-                        onDragStart: onDragStart,
                         onDragChanged: onDragChanged,
                         onDragEnded: onDragEnded,
                         onResizeStart: onResizeStart,

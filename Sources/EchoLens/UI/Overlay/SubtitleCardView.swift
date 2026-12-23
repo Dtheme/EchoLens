@@ -8,10 +8,8 @@ struct SubtitleCardView: View {
     let captions: [Caption]
     let style: SubtitleStyle
     let isLayoutEditing: Bool
-    var isDraggable = false
     var streamingIDs: Set<UUID> = []
     var onFinishLayoutEditing: (() -> Void)? = nil
-    var onDragStart: (() -> Void)? = nil
     var onDragChanged: ((NSPoint) -> Void)? = nil
     var onDragEnded: (() -> Void)? = nil
     var onResizeStart: (() -> Void)? = nil
@@ -68,7 +66,7 @@ struct SubtitleCardView: View {
             }
         }
         .contentShape(shape)
-        .gesture(layoutDragGesture, isEnabled: isLayoutEditing || isDraggable)
+        .gesture(layoutDragGesture, isEnabled: isLayoutEditing)
         .overlay(alignment: .bottom) {
             if isLayoutEditing {
                 resizeHandle(heightOnly: true)
@@ -96,7 +94,6 @@ struct SubtitleCardView: View {
     private var layoutDragGesture: some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { _ in
-                onDragStart?()
                 onDragChanged?(NSEvent.mouseLocation)
             }
             .onEnded { _ in

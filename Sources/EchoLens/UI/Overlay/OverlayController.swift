@@ -14,6 +14,7 @@ final class OverlayController {
 
     private var subtitlePanel: OverlayPanel?
     private var danmakuPanel: OverlayPanel?
+    private var subtitleDragPanel: OverlayPanel?
     private var subtitleToolbarPanel: OverlayPanel?
     private var subtitleContentFrame: CGRect?
     private var subtitleToolbarTask: Task<Void, Never>?
@@ -62,6 +63,7 @@ final class OverlayController {
         }
         state.subtitlePinned = pinned
         syncPanels()
+        evaluateSubtitleHover()
     }
 
     /// Toggle layout-edit mode (panel accepts mouse to drag/resize; saves frame on exit).
@@ -127,27 +129,8 @@ final class OverlayController {
             onHoverFrameChange: { [weak self] frame in
                 self?.updateSubtitleContentFrame(frame)
             },
-            onDragStart: { [weak self] in
-                guard let self, self.state.canDragSubtitleBar, !self.dragResize.isActive else { return }
-                self.dragResize.beginDrag(panel: self.subtitlePanel)
-                if !self.state.isLayoutEditing && self.dragResize.isActive {
-                    self.hideSubtitleToolbar()
-                    self.state.subtitleHoverActive = true
-                }
-            },
-            onDragChanged: { [weak self] loc in
-                guard let self else { return }
-                let fixedScreen = self.state.overlayScreenID == nil ? nil : self.targetScreen()
-                self.dragResize.updateDrag(to: loc, panel: self.subtitlePanel, fixedScreen: fixedScreen)
-            },
-            onDragEnded: { [weak self] in
-                guard let self else { return }
-                self.dragResize.endDrag { self.persistCurrentSubtitleFrame() }
-                self.syncSubtitleMouseAcceptance()
-                if !self.state.isLayoutEditing {
-                    self.evaluateSubtitleHover()
-                }
-            },
+            onDragChanged: { [weak self] in self?.dragSubtitle(to: $0) },
+            onDragEnded: { [weak self] in self?.endSubtitleDrag() },
             onResizeStart: { [weak self] in
                 guard let self, self.state.isLayoutEditing else { return }
                 self.dragResize.beginResize(panel: self.subtitlePanel)
@@ -204,6 +187,12 @@ final class OverlayController {
     }
 
     private func setupHoverToolbars() {
+        let handle = SubtitleDragHandle(
+            onDragChanged: { [weak self] in self?.dragSubtitle(to: $0) },
+            onDragEnded: { [weak self] in self?.endSubtitleDrag() }
+        )
+        subtitleDragPanel = makeHoverPanel(size: SubtitleDragHandle.size, content: handle)
+
         let subtitleToolbar = SubtitleHoverToolbar(
             state: state,
             onLayoutEdit: { [weak self] in self?.toggleLayoutEditing() },
@@ -252,7 +241,6 @@ final class OverlayController {
                     self.evaluateDanmakuHover()
                 } else if self.state.displayMode == .subtitleBar {
                     self.evaluateOptionHover()
-                    self.syncSubtitleMouseAcceptance()
                     self.evaluateSubtitleHover()
                 }
             }
@@ -261,7 +249,7 @@ final class OverlayController {
 
     private func handleScreenParametersChanged() {
         dragResize.cancel()
-        hideSubtitleToolbar()
+        hideSubtitleControls()
         hideDanmakuToolbar()
         preExpansionFrame = nil
         guard let screen = targetScreen() else { return }
@@ -346,7 +334,7 @@ final class OverlayController {
             hideDanmakuToolbar()
         }
         if screenChanged || modeChanged || state.isLayoutEditing || state.isSubtitleScrollInteractive {
-            hideSubtitleToolbar()
+            hideSubtitleControls()
         }
 
         if state.displayMode != .subtitleBar {
@@ -370,6 +358,7 @@ final class OverlayController {
             let layoutReset = state.overlayFrame == nil && lastOverlayFrame != nil
             if let subtitlePanel, screenChanged || modeChanged || layoutReset {
                 dragResize.cancel()
+                if layoutReset { hideSubtitleControls() }
                 preExpansionFrame = nil
                 let targetFrame = resolvedSubtitleFrame(for: screen)
                 if subtitlePanel.frame != targetFrame {
@@ -474,34 +463,61 @@ final class OverlayController {
         }
     }
 
-    // MARK: - Subtitle Hover
+    // MARK: - Subtitle Drag & Hover
+
+    private func dragSubtitle(to location: NSPoint) {
+        guard state.canDragSubtitleBar else { return }
+        if !dragResize.isActive {
+            dragResize.beginDrag(panel: subtitlePanel)
+            if !state.isLayoutEditing {
+                cancelSubtitleToolbarTransition()
+                subtitleToolbarPanel?.orderOut(nil)
+                state.subtitleHoverActive = true
+            }
+        }
+        let fixedScreen = state.overlayScreenID == nil ? nil : targetScreen()
+        dragResize.updateDrag(to: location, panel: subtitlePanel, fixedScreen: fixedScreen)
+        if !state.isLayoutEditing { positionSubtitleControls() }
+    }
+
+    private func endSubtitleDrag() {
+        dragResize.endDrag { persistCurrentSubtitleFrame() }
+        if !state.isLayoutEditing { evaluateSubtitleHover() }
+    }
 
     private func updateSubtitleContentFrame(_ frame: CGRect?) {
         subtitleContentFrame = frame
-        syncSubtitleMouseAcceptance()
         if frame == nil {
-            hideSubtitleToolbar()
-        } else if subtitleToolbarPanel?.isVisible == true {
-            positionSubtitleToolbar()
+            hideSubtitleControls()
+        } else if subtitleDragPanel?.isVisible == true || subtitleToolbarPanel?.isVisible == true {
+            positionSubtitleControls()
+            evaluateSubtitleHover()
         }
         syncInputMonitoring()
     }
 
     private func evaluateSubtitleHover() {
         guard !dragResize.isActive else { return }
-        guard subtitlePanel?.isVisible == true, subtitleContentFrame != nil,
+        guard state.displayMode == .subtitleBar, subtitlePanel?.isVisible == true, subtitleContentFrame != nil,
               !state.isLayoutEditing, !state.isSubtitleScrollInteractive else {
-            hideSubtitleToolbar()
+            hideSubtitleControls()
             return
+        }
+        if !state.canDragSubtitleBar, subtitleDragPanel?.isVisible == true {
+            subtitleDragPanel?.orderOut(nil)
         }
         let showing = subtitleToolbarPanel?.isVisible == true
         if mouseIsOverSubtitleControls(at: NSEvent.mouseLocation) {
+            if state.canDragSubtitleBar, let handle = subtitleDragPanel, !handle.isVisible {
+                positionSubtitleControls()
+                handle.orderFrontRegardless()
+            }
             if showing { cancelSubtitleToolbarTransition() }
             else { scheduleSubtitleToolbar(visible: true) }
-        } else if showing {
+        } else if showing || subtitleDragPanel?.isVisible == true {
             scheduleSubtitleToolbar(visible: false)
         } else {
-            hideSubtitleToolbar()
+            hideSubtitleControls()
         }
     }
 
@@ -509,7 +525,7 @@ final class OverlayController {
         guard pendingSubtitleToolbarVisibility != visible else { return }
         cancelSubtitleToolbarTransition()
         pendingSubtitleToolbarVisibility = visible
-        let delay: Duration = visible ? .milliseconds(220) : .seconds(2)
+        let delay: Duration = visible ? .milliseconds(220) : .milliseconds(280)
         subtitleToolbarTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled else { return }
@@ -518,19 +534,19 @@ final class OverlayController {
             guard self.state.displayMode == .subtitleBar,
                   !self.dragResize.isActive,
                   !self.state.isLayoutEditing, !self.state.isSubtitleScrollInteractive else {
-                self.hideSubtitleToolbar()
+                self.hideSubtitleControls()
                 return
             }
             if self.mouseIsOverSubtitleControls(at: NSEvent.mouseLocation) {
                 if visible {
                     if !self.state.subtitleHoverActive { self.state.subtitleHoverActive = true }
-                    self.positionSubtitleToolbar()
+                    self.positionSubtitleControls()
                     if self.subtitleToolbarPanel?.isVisible != true {
                         self.subtitleToolbarPanel?.orderFrontRegardless()
                     }
                 }
             } else {
-                self.hideSubtitleToolbar()
+                self.hideSubtitleControls()
             }
         }
     }
@@ -541,8 +557,12 @@ final class OverlayController {
         pendingSubtitleToolbarVisibility = nil
     }
 
-    private func hideSubtitleToolbar() {
+    private func hideSubtitleControls() {
         cancelSubtitleToolbarTransition()
+        if let handle = subtitleDragPanel, handle.isVisible {
+            dragResize.endDrag { persistCurrentSubtitleFrame() }
+            handle.orderOut(nil)
+        }
         if subtitleToolbarPanel?.isVisible == true { subtitleToolbarPanel?.orderOut(nil) }
         if state.subtitleHoverActive { state.subtitleHoverActive = false }
     }
@@ -554,24 +574,21 @@ final class OverlayController {
     }
 
     private func mouseIsOverSubtitleControls(at point: NSPoint) -> Bool {
+        if let handle = subtitleDragPanel, handle.isVisible,
+           handle.frame.insetBy(dx: -2, dy: -2).contains(point) { return true }
         if let toolbar = subtitleToolbarPanel, toolbar.isVisible,
            toolbar.frame.insetBy(dx: -2, dy: -2).contains(point) { return true }
         return subtitleContentScreenFrame()?.contains(point) == true
     }
 
-    private func positionSubtitleToolbar() {
-        guard let content = subtitleContentScreenFrame(), let toolbar = subtitleToolbarPanel,
-              let screen = subtitlePanel?.screen ?? targetScreen() else { return }
-        let bounds = screen.visibleFrame.insetBy(dx: 6, dy: 6)
-        let size = SubtitleHoverToolbar.size
-        let top = content.maxY - 5
-        let y = top + size.height <= bounds.maxY ? top : content.minY - size.height + 5
-        let frame = NSRect(
-            x: min(max(content.maxX - size.width, bounds.minX), bounds.maxX - size.width),
-            y: min(max(y, bounds.minY), bounds.maxY - size.height),
-            width: size.width, height: size.height
+    private func positionSubtitleControls() {
+        guard let content = subtitleContentScreenFrame(), let handle = subtitleDragPanel,
+              let toolbar = subtitleToolbarPanel, let screen = subtitlePanel?.screen ?? targetScreen() else { return }
+        let frames = OverlayLayoutMath.subtitleControlFrames(
+            for: content, inside: screen.visibleFrame, showsHandle: state.canDragSubtitleBar
         )
-        if toolbar.frame != frame { toolbar.setFrame(frame, display: true) }
+        if handle.frame != frames.handle { handle.setFrame(frames.handle, display: true) }
+        if !dragResize.isActive, toolbar.frame != frames.toolbar { toolbar.setFrame(frames.toolbar, display: true) }
     }
 
     // MARK: - Danmaku Hover
@@ -694,7 +711,6 @@ final class OverlayController {
         guard let subtitlePanel else { return }
         guard state.displayMode == .subtitleBar else {
             if subtitlePanel.isVisible { subtitlePanel.orderOut(nil) }
-            syncSubtitleMouseAcceptance()
             syncInputMonitoring()
             return
         }
@@ -705,7 +721,7 @@ final class OverlayController {
                 subtitlePanel.orderFrontRegardless()
             }
         } else {
-            hideSubtitleToolbar()
+            hideSubtitleControls()
             if subtitlePanel.isVisible {
                 subtitlePanel.orderOut(nil)
             }
@@ -713,19 +729,11 @@ final class OverlayController {
                 state.optionHoverUnlocked = false
             }
         }
-        syncSubtitleMouseAcceptance()
-        syncInputMonitoring()
-    }
-
-    private func syncSubtitleMouseAcceptance() {
-        guard let subtitlePanel else { return }
-        let overCard = subtitleContentScreenFrame()?.contains(NSEvent.mouseLocation) == true
-        let acceptsMouse = subtitlePanel.isVisible && state.displayMode == .subtitleBar
-            && (state.isLayoutEditing || state.isSubtitleScrollInteractive
-                || (state.canDragSubtitleBar && (dragResize.isActive || overCard)))
+        let acceptsMouse = subtitlePanel.isVisible && state.subtitleContentAcceptsMouse
         if subtitlePanel.ignoresMouseEvents == acceptsMouse {
             subtitlePanel.ignoresMouseEvents = !acceptsMouse
         }
+        syncInputMonitoring()
     }
 
     private func targetScreen() -> NSScreen? {

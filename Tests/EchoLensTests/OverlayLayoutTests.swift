@@ -5,7 +5,7 @@ import Testing
 
 struct OverlayLayoutTests {
     @MainActor
-    @Test func subtitleDraggingIsAvailableUntilPinnedOrBrowsingHistory() throws {
+    @Test func subtitleContentPassesThroughMouseEventsUntilEditingOrBrowsingHistory() throws {
         let suite = "EchoLensTests.OverlayLayout.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -13,17 +13,58 @@ struct OverlayLayoutTests {
         let state = AppState(defaults: defaults)
         state.displayMode = .subtitleBar
         #expect(state.canDragSubtitleBar)
+        #expect(!state.subtitleContentAcceptsMouse)
+
+        state.subtitleHoverActive = true
+        #expect(!state.subtitleContentAcceptsMouse)
 
         state.subtitlePinned = true
         #expect(!state.canDragSubtitleBar)
+        #expect(!state.subtitleContentAcceptsMouse)
 
         state.subtitlePinned = false
+        state.isLayoutEditing = true
+        #expect(state.canDragSubtitleBar)
+        #expect(state.subtitleContentAcceptsMouse)
+
+        state.isLayoutEditing = false
+        state.optionHoverUnlocked = true
+        #expect(!state.canDragSubtitleBar)
+        #expect(state.subtitleContentAcceptsMouse)
+
+        state.optionHoverUnlocked = false
         state.subtitleInteractive = true
         #expect(!state.canDragSubtitleBar)
+        #expect(state.subtitleContentAcceptsMouse)
 
-        state.subtitleInteractive = false
         state.displayMode = .danmaku
         #expect(!state.canDragSubtitleBar)
+        #expect(!state.subtitleContentAcceptsMouse)
+    }
+
+    @MainActor
+    @Test func subtitleHandleFollowsTheTopLeftAndStaysClearOfTheToolbar() {
+        let screen = CGRect(x: -1440, y: 40, width: 1440, height: 860)
+        let content = CGRect(x: -1120, y: 100, width: 800, height: 130)
+        let frames = OverlayLayoutMath.subtitleControlFrames(for: content, inside: screen, showsHandle: true)
+        #expect(frames.handle.minX == content.minX)
+        #expect(frames.handle.midY > content.maxY)
+        #expect(frames.toolbar.maxX == content.maxX)
+        #expect(frames.toolbar.minY >= content.maxY)
+
+        for y in [48, 400, 762] {
+            let narrow = CGRect(x: -360, y: y, width: 348, height: 130)
+            let controls = OverlayLayoutMath.subtitleControlFrames(for: narrow, inside: screen, showsHandle: true)
+            #expect(screen.contains(controls.handle))
+            #expect(screen.contains(controls.toolbar))
+            #expect(!controls.handle.intersects(controls.toolbar))
+            #expect(!narrow.intersects(controls.toolbar))
+        }
+
+        let nearDock = CGRect(x: -1100, y: -20, width: 800, height: 56)
+        let low = OverlayLayoutMath.subtitleControlFrames(for: nearDock, inside: screen, showsHandle: true)
+        #expect(screen.contains(low.handle))
+        #expect(screen.contains(low.toolbar))
     }
 
     @MainActor

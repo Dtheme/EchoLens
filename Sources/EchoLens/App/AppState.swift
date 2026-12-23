@@ -80,6 +80,10 @@ final class AppState {
         displayMode == .subtitleBar && !subtitlePinned && !isSubtitleScrollInteractive
     }
 
+    var subtitleContentAcceptsMouse: Bool {
+        displayMode == .subtitleBar && (isLayoutEditing || isSubtitleScrollInteractive)
+    }
+
     // MARK: Persisted settings
 
     var micEnabled: Bool { didSet { defaults.set(micEnabled, forKey: K.micEnabled) } }

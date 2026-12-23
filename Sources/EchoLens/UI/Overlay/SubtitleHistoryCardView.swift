@@ -152,7 +152,7 @@ struct SubtitleHistoryCardView: View {
             Spacer(minLength: 4)
 
             toolbarButton(
-                isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定字幕条并点击穿透"),
+                isPinned ? L10n.tr("取消固定字幕条") : L10n.tr("固定位置并保持字幕显示"),
                 symbol: isPinned ? "pin.fill" : "pin",
                 action: onTogglePin
             )

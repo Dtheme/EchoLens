@@ -96,6 +96,32 @@ enum OverlayLayoutMath {
         clampedFrame(rect, inside: screen.frame)
     }
 
+    @MainActor
+    static func subtitleControlFrames(
+        for content: NSRect, inside visibleFrame: NSRect, showsHandle: Bool
+    ) -> (handle: NSRect, toolbar: NSRect) {
+        let bounds = visibleFrame.insetBy(dx: 6, dy: 6)
+        let grip = SubtitleDragHandle.size
+        let handle = NSRect(
+            x: min(max(content.minX, bounds.minX), bounds.maxX - grip.width),
+            y: min(max(content.maxY - 5, bounds.minY), bounds.maxY - grip.height),
+            width: grip.width, height: grip.height
+        )
+
+        let size = SubtitleHoverToolbar.size
+        let leftLimit = showsHandle ? handle.maxX + 4 : bounds.minX
+        let x = min(max(content.maxX - size.width, leftLimit), bounds.maxX - size.width)
+        let below = content.minY - size.height
+        let overlapsHandle = showsHandle && x < leftLimit
+        let above = overlapsHandle ? handle.maxY + 4 : max(content.maxY, bounds.minY)
+        let useBelow = below >= bounds.minY && (overlapsHandle || above + size.height > bounds.maxY)
+        let toolbar = NSRect(
+            x: x, y: useBelow ? below : min(above, bounds.maxY - size.height),
+            width: size.width, height: size.height
+        )
+        return (handle, toolbar)
+    }
+
     static func resizedSubtitleFrame(
         from frame: NSRect,
         delta: CGSize,
