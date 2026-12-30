@@ -6,6 +6,16 @@ xcuserdata/
 .worktrees/
 /Private/
 
+# Local planning, research and QA notes
+/docs/*.md
+/docs/releases/
+/docs/specs/
+/docs/tests/
+/docs/internal/
+[Ss][Pp][Ee][Cc].md
+[Tt][Ee][Ss][Tt].md
+[Pp][Rr][Dd].md
+
 # Unused artwork from before the project rename.
 /Assets/EchoLens-Poster.jpg
 /Assets/EchoLens-Poster.png
