@@ -5,6 +5,120 @@ import Testing
 
 @MainActor
 struct QuickTranslationModelTests {
+    @Test func directTypingReplacesOnlyFreshClipboardTextAndKeepsDivisionInTheEditor() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let suite = "EchoLens.InlineTyping.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        state.quickTranslationAutoImport = true
+        let draft = QuickTranslationModel(state: state, retention: .threeMinutes, translate: { text, _, _, engine in
+            #expect(text == "sample")
+            return .init(text: "样例", source: .english, target: .chinese, engine: engine)
+        })
+        try #require(board.setString("sample", forType: .string))
+        draft.loadClipboardIfEmpty(from: board)
+        try #require(await waitFor { draft.result != nil })
+        let panel = QuickTranslationPanel(size: NSSize(width: 620, height: 126))
+        let host = OverlayHostingView(rootView: QuickTranslationView(model: draft, onClose: {}))
+        panel.contentView = host
+        defer { panel.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func source(in view: NSView) -> NSTextView? {
+            if let editor = view as? NSTextView, editor.isEditable { return editor }
+            return view.subviews.lazy.compactMap { source(in: $0) }.first
+        }
+        let editor = try #require(source(in: host))
+        try #require(panel.makeFirstResponder(editor))
+        #expect(editor.selectedRange() == NSRange(location: 0, length: 6))
+        panel.onSlash = { untouched in untouched || draft.input.isEmpty }
+        panel.onConfirm = { draft.copyResult(draft.selectedRow, to: board) }
+        for (key, text) in [(kVK_ANSI_1, "1"), (kVK_ANSI_2, "2"), (kVK_ANSI_Slash, "/"),
+                            (kVK_ANSI_4, "4"), (kVK_Return, "\r")] {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: text,
+                charactersIgnoringModifiers: text, isARepeat: false, keyCode: UInt16(key)))
+            panel.sendEvent(event)
+        }
+        #expect(draft.input == "12/4")
+        #expect(board.string(forType: .string) == "3")
+        #expect(!draft.selectImportedText)
+        draft.didHide()
+        draft.prepareToShow()
+        #expect(draft.input == "12/4" && !draft.selectImportedText)
+        draft.didPaste("sample")
+        #expect(!draft.selectImportedText)
+    }
+
+    @Test func arithmeticNeedsNoPrefixAndNeverAutomaticallyTranslatesOrOpensAnApp() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(board.setString("unchanged", forType: .string))
+        let model = QuickTranslationModel(translate: { _, _, _, _ in
+            Issue.record("A standalone expression reached the translator")
+            throw CancellationError()
+        })
+        model.didEditFromKeyboard("(128+72)*0.85", isComposing: true)
+        #expect(model.inlinePreview == nil)
+        model.didEditFromKeyboard("(128+72)*0.85", isComposing: false)
+        #expect(model.inlinePreview?.value?.text == "170")
+        #expect(!model.canTranslate && !model.needsManualTranslation)
+        #expect(model.selectedRow == .value)
+        #expect(board.string(forType: .string) == "unchanged")
+        try #require(model.copyResult(model.selectedRow, to: board))
+        #expect(board.string(forType: .string) == "170")
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(from: board))
+        model.didPaste("１＋２")
+        #expect(model.inlinePreview?.value?.text == "3")
+        #expect(!model.isTranslating)
+        model.didPaste("1/3")
+        try #require(model.copyResult(model.selectedRow, to: board))
+        #expect(board.string(forType: .string) == "0.333333333333")
+        for text in ["12+", "1/0", "2**3"] {
+            model.didEditFromKeyboard(text, isComposing: false)
+            guard case .notice = model.inlinePreview else { Issue.record("Expected calculation feedback"); return }
+            #expect(!model.copyResult(model.selectedRow, to: board))
+            model.translate()
+            model.retranslate()
+            #expect(!model.isTranslating)
+            #expect(board.string(forType: .string) == "0.333333333333")
+        }
+        await Task.yield()
+    }
+
+    @Test func mixedResultsCanBeSelectedAndCopiedIndependently() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = QuickTranslationModel(translate: { text, _, _, engine in
+            #expect(text == "Total: 128 × 2")
+            return .init(text: "合计 128 × 2", source: .english, target: .chinese, engine: engine)
+        })
+        model.didPaste("Total: 128 × 2")
+        #expect(model.inlinePreview?.value?.text == "256")
+        #expect(model.selectedRow == .translation)
+        #expect(model.selectResult())
+        #expect(model.selectedRow == .value)
+        try #require(await waitFor { model.result != nil })
+        #expect(model.selectedRow == .value)
+        try #require(model.copyResult(model.selectedRow, to: board))
+        #expect(board.string(forType: .string) == "256")
+        #expect(model.copiedRow == .value)
+        #expect(model.selectResult())
+        #expect(model.selectedRow == .translation)
+        try #require(model.copyResult(model.selectedRow, to: board))
+        #expect(board.string(forType: .string) == "合计 128 × 2")
+        model.clear()
+        #expect(model.inlinePreview == nil && model.result == nil)
+        #expect(model.undoClear())
+        #expect(model.inlinePreview?.value?.text == "256")
+        #expect(model.result != nil)
+        model.didEditFromKeyboard("2026-12-29", isComposing: false)
+        #expect(model.inlinePreview == nil && model.result == nil)
+        #expect(model.selectedRow == .translation)
+    }
+
     @Test func replacingOrClosingTheInputDiscardsPendingTranslations() async throws {
         let translator = PendingTranslations()
         defer { translator.finishAll() }
@@ -135,6 +249,10 @@ struct QuickTranslationModelTests {
 
         model.didHide()
         installed = true
+        model.prepareToShow(allowRetry: false)
+        #expect(!model.isTranslating)
+        #expect(model.configurationDestination == .languagePacks)
+        model.didHide()
         model.prepareToShow()
         let finished = try await waitFor { !model.isTranslating }
         try #require(finished)
@@ -277,6 +395,21 @@ struct QuickTranslationModelTests {
         model.didHide()
         model.prepareToShow()
         #expect(!model.undoClear())
+    }
+
+    @Test func clipboardImportHonorsBooleanAndLaunchArgumentOverrides() throws {
+        let suite = "EchoLens.ImportOverride.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(AppState(defaults: defaults).quickTranslationAutoImport)
+        for value in [false, "NO", "0"] as [Any] {
+            defaults.set(value, forKey: "quickTranslationAutoImport")
+            #expect(!AppState(defaults: defaults).quickTranslationAutoImport)
+        }
+        for value in [true, "YES", "1"] as [Any] {
+            defaults.set(value, forKey: "quickTranslationAutoImport")
+            #expect(AppState(defaults: defaults).quickTranslationAutoImport)
+        }
     }
 
     @Test func disabledOrDeniedClipboardImportStillAllowsManualPaste() async throws {
@@ -554,6 +687,29 @@ struct QuickTranslationModelTests {
         panel.sendEvent(try key(kVK_ANSI_KeypadEnter, .numericPad))
         #expect(commands == ["confirm", "copy", "paste", "delete", "undo", "confirm"])
         #expect(try !panel.handleShortcut(key(kVK_ANSI_C, .command)))
+    }
+
+    @Test func copiedTranslationDoesNotRestartTranslationUntilManuallyPasted() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let suite = "EchoLens.CopyResult.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { board.releaseGlobally(); defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        state.quickTranslationAutoImport = true
+        let model = QuickTranslationModel(state: state, retention: .clear, translate: { _, _, _, engine in
+            .init(text: "译文", source: .english, target: .chinese, engine: engine)
+        })
+        model.didPaste("Text")
+        try #require(await waitFor { model.result != nil })
+        try #require(model.copyResult(to: board))
+        model.didHide()
+        model.prepareToShow()
+        model.loadClipboardIfEmpty(from: board)
+        #expect(!model.hasDraft)
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(types: board.types ?? []))
+        model.didPasteClipboard(from: board)
+        #expect(model.input == "译文")
+        model.stop()
     }
 
     @Test func copiedFeedbackExpiresWithoutLosingTheResult() async throws {

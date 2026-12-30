@@ -6,6 +6,53 @@ import UniformTypeIdentifiers
 
 @MainActor
 struct QuickTranslationClipboardTests {
+    @Test func generatedTextCarriesItsOwnImportExclusionAndInvalidCopiesPreserveClipboard() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(board.setString("previous", forType: .string))
+        #expect(!QuickTranslationClipboard.copyGeneratedText("  \n", to: board))
+        #expect(board.string(forType: .string) == "previous")
+        try #require(QuickTranslationClipboard.copyGeneratedText("Report", to: board))
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(types: board.types ?? []))
+        guard case .text(let text) = try QuickTranslationClipboard.read(from: board) else {
+            Issue.record("Manual paste must remain available")
+            return
+        }
+        #expect(text == "Report")
+        board.clearContents()
+        try #require(board.setString("Report", forType: .string))
+        #expect(QuickTranslationClipboard.allowsAutomaticImport(from: board))
+    }
+
+    @Test func regionAndCalculationCopiesKeepIndependentPasteboardRevisions() throws {
+        let region = NSPasteboard.withUniqueName()
+        let calculation = NSPasteboard.withUniqueName()
+        defer { region.releaseGlobally(); calculation.releaseGlobally() }
+        try #require(QuickTranslationClipboard.copyGeneratedText("image translation", to: region))
+        try #require(QuickTranslationClipboard.copyGeneratedText("170", to: calculation))
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(from: region))
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(from: calculation))
+        region.clearContents()
+        #expect(QuickTranslationClipboard.allowsAutomaticImport(from: region))
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(from: calculation))
+    }
+
+    @Test func calculationIsExcludedOnlyUntilTheClipboardChanges() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        try #require(QuickTranslationClipboard.copyGeneratedText("170", to: board))
+        #expect(!QuickTranslationClipboard.allowsAutomaticImport(from: board))
+        #expect(board.string(forType: .string) == "170")
+        guard case .text(let value) = try QuickTranslationClipboard.read(from: board) else {
+            Issue.record("Manual paste should still work")
+            return
+        }
+        #expect(value == "170")
+        board.clearContents()
+        try #require(board.setString("170", forType: .string))
+        #expect(QuickTranslationClipboard.allowsAutomaticImport(from: board))
+    }
+
     @Test func protectedClipboardTextIsOnlyReadByExplicitImport() throws {
         let item = NSPasteboardItem()
         #expect(try QuickTranslationClipboard.read(from: item) == nil)

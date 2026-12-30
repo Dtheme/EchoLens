@@ -6,6 +6,26 @@ import Testing
 
 @MainActor
 struct MenuBarPanelSnapshotTests {
+    @Test func shortcutHintsFollowRowHoverAndKeepTheirSpace() throws {
+        _ = NSApplication.shared
+        func image(_ value: String, hover: Bool, enabled: Bool = true) throws -> CGImage {
+            let view = PanelShortcut(value: value)
+                .modifier(PanelControlSurface(cornerRadius: 4, isHovered: hover))
+                .disabled(!enabled)
+            return try #require(ImageRenderer(content: view).cgImage)
+        }
+        func pixels(_ value: String, hover: Bool, enabled: Bool = true) throws -> Data {
+            let result = try image(value, hover: hover, enabled: enabled)
+            return try #require(result.dataProvider?.data) as Data
+        }
+        let plain = try image("⌘Q", hover: false)
+        let hovered = try image("⌘Q", hover: true)
+        #expect(plain.width == hovered.width && plain.height == hovered.height)
+        #expect(try pixels("⌘1", hover: false) == pixels("⌘2", hover: false))
+        #expect(try pixels("⌘1", hover: true) != pixels("⌘2", hover: true))
+        #expect(try pixels("⌘1", hover: true, enabled: false) == pixels("⌘2", hover: true, enabled: false))
+    }
+
     @Test func statusTracksUsableInputsAndRecovery() throws {
         let suite = "EchoLensTests.Status.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -183,6 +203,40 @@ struct MenuBarPanelSnapshotTests {
             let start = ContinuousClock.now
             try await capture("reader_long", [longDocument])
             print("12,000 rows, native offscreen snapshot including PNG encoding \(start.duration(to: .now))")
+        }
+    }
+
+    @Test func rendersReadinessAndLiveArchiveWhenEnabled() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["ECHOLENS_PANEL_SNAPSHOT"] else { return }
+        _ = NSApplication.shared
+        let output = URL(filePath: dir, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let suite = "EchoLensTests.Review.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appending(component: suite)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let state = AppState(defaults: defaults)
+        let log = TranscriptLog(storageDirectory: folder)
+        let now = Date.now
+        log.beginSession(speakers: [], engine: "Apple", route: "Headphones", at: now)
+        defer { log.endSession() }
+        log.record(Caption(id: UUID(), source: .system, speaker: "Speaker",
+                           original: "Can we share the new timeline today?", translation: "我们今天能分享新的时间表吗？",
+                           translationEngine: "Apple", sourceLanguage: .english, targetLanguage: .chinese,
+                           isFinal: true, startedAt: now, updatedAt: now))
+        for (appearance, suffix) in [(NSAppearance.Name.darkAqua, "dark"), (.aqua, "light")] {
+            try await renderSnapshot(
+                SessionReadinessView(settingsSection: .constant(.audio)).environment(state)
+                    .defaultAppStorage(defaults).frame(width: 584, height: 520),
+                width: 584, appearanceName: appearance, to: output.appending(component: "readiness_\(suffix).png")
+            )
+            try await renderSnapshot(
+                HistoryView(log: log, archiveDirectory: folder).environment(state)
+                    .defaultAppStorage(defaults).frame(width: 900, height: 560),
+                width: 900, appearanceName: appearance, to: output.appending(component: "history_\(suffix).png")
+            )
         }
     }
 

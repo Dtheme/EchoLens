@@ -4,6 +4,23 @@ import Testing
 
 @MainActor
 struct TranscriptJournalAndFTS5Tests {
+    @Test func longUnicodeTitlesExportWithoutSplittingEmojiOrOverwritingCollisions() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let family = "👨‍👩‍👧‍👦"
+        var session = TranscriptSession(id: UUID(), startedAt: start, speakers: [], engine: "Apple",
+                                        route: "耳机", entries: [caption("字幕", at: start)])
+        session.customTitle = String(repeating: family, count: 60)
+        let name = BatchSessionExporter.fileName(for: session, format: .srt)
+        #expect(name.utf8.count <= 255)
+        #expect(name.hasSuffix(family + ".srt"))
+        let first = try BatchSessionExporter.export([session], format: .srt, to: .folder(folder))
+        let second = try BatchSessionExporter.export([session], format: .srt, to: .folder(folder))
+        #expect(first.exportedFiles != second.exportedFiles)
+        #expect(second.exportedFiles.first?.lastPathComponent.hasSuffix(" (2).srt") == true)
+    }
+
     // MARK: - Journal replay
 
     @Test func replayRebuildsEverySessionChangeAndToleratesATruncatedTail() throws {
@@ -360,6 +377,34 @@ struct TranscriptJournalAndFTS5Tests {
         #expect(store.search("新标题").map(\.sessionID) == [a.id])
     }
 
+    @Test func liveSearchRefreshesAfterLateTranslationAndRemovalWithoutRequeryingTheArchive() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = TranscriptIndexStore(directory: folder)
+        let log = TranscriptLog(storageDirectory: folder)
+        defer { log.endSession() }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        log.beginSession(speakers: [], engine: "Apple", route: "耳机", at: start)
+        var line = caption("待确认", at: start)
+        log.record(line)
+        let id = try #require(log.current?.id)
+        let archive = HistorySearchResults.search("approve", archive: [], store: store)
+        let before = await archive.includingLive(log.current)
+        #expect(!before.matchingIDs.contains(id))
+        line.translation = "Please approve this"
+        log.updateTranslation(for: line)
+        let after = await archive.includingLive(log.current)
+        #expect(after.matchingIDs == [id])
+        #expect(after.hits[id]?.matchedEntryID == line.id)
+        let date = EchoFormatters.dateTimeString(from: start)
+        let mixed = HistorySearchResults(query: "\(date) approve")
+        #expect(await mixed.includingLive(log.current).matchingIDs == [id])
+        log.remove(id: line.id)
+        let removed = await archive.includingLive(log.current)
+        #expect(removed.matchingIDs.isEmpty && removed.hits[id] == nil)
+        #expect(archive.hits.isEmpty)
+    }
+
     @Test func historySearchCombinesDateAndNotesWithShortFragmentsWithoutAnIndexHit() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -374,10 +419,10 @@ struct TranscriptJournalAndFTS5Tests {
         let record = HistoryRecord(session: saved, summary: summary)
         #expect(record.starredCount == 1)
         let date = EchoFormatters.dateTimeString(from: start)
-        let result = HistorySearchResults.search("\(date) ZA 周会", archive: [record], live: nil, store: store)
+        let result = HistorySearchResults.search("\(date) ZA 周会", archive: [record], store: store)
         #expect(result.matchingIDs == [saved.id])
         #expect(result.hits.isEmpty)
-        let changed = HistorySearchResults.search("其他", archive: [record], live: nil, store: store)
+        let changed = HistorySearchResults.search("其他", archive: [record], store: store)
         #expect(changed.matchingIDs.isEmpty)
     }
 

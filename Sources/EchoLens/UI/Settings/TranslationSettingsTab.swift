@@ -39,7 +39,7 @@ struct TranslationSettingsTab: View {
                     guard state.cloudConfigurationEngine != nil else { return }
                     await Task.yield()
                     guard !Task.isCancelled, state.cloudConfigurationEngine != nil else { return }
-                    proxy.scrollTo(ScrollTarget.interfaceConfiguration, anchor: .center)
+                    proxy.scrollTo(ScrollTarget.interfaceConfiguration, anchor: .top)
                 }
         }
     }
@@ -48,11 +48,12 @@ struct TranslationSettingsTab: View {
         @Bindable var bindableState = state
 
         return SettingsPane {
-            SettingsGroup {
+            SettingsGroup(configuresQuickTranslation ? L10n.tr("Echo快译") : L10n.tr("实时翻译"),
+                          symbol: configuresQuickTranslation ? "character.textbox" : "waveform") {
                 let pending = configuresQuickTranslation
                     ? state.quickTranslationEngine != selectedEngine
                     : state.pendingCloudTranslationEngine != nil
-                LabeledContent(configuresQuickTranslation ? L10n.tr("Echo快译引擎") : L10n.tr("翻译引擎")) {
+                LabeledContent(L10n.tr("翻译引擎")) {
                     HStack(spacing: 8) {
                         if pending {
                             Text(L10n.tr("待配置")).font(.subheadline).foregroundStyle(.secondary)
@@ -80,10 +81,13 @@ struct TranslationSettingsTab: View {
                         }
                     }
                 }
+                if !configuresQuickTranslation && !selectedEngine.usesLiveAudio {
+                    translationToggle(L10n.tr("边说边译"), isOn: $bindableState.simultaneousMode)
+                }
             }
 
             if selectedEngine.isCloud {
-                SettingsGroup(L10n.tr("接口配置")) {
+                SettingsGroup(L10n.tr("接口配置"), symbol: "network") {
                     cloudAddressField
 
                     if !selectedEngine.usesLiveAudio {
@@ -99,31 +103,24 @@ struct TranslationSettingsTab: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
+                .id(ScrollTarget.interfaceConfiguration)
 
-            if !configuresQuickTranslation && !selectedEngine.usesLiveAudio {
-                SettingsGroup {
-                    DisclosureGroup(L10n.tr("高级选项")) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            translationToggle(L10n.tr("边说边译"), isOn: $bindableState.simultaneousMode)
+                if !configuresQuickTranslation && !selectedEngine.usesLiveAudio {
+                    SettingsGroup(L10n.tr("预译与定稿"), symbol: "text.bubble") {
+                        translationToggle(L10n.tr("本地预译，云端定稿"), isOn: $bindableState.hybridTranslation)
 
-                            if selectedEngine.isCloud {
-                                translationToggle(L10n.tr("本地预译，云端定稿"), isOn: $bindableState.hybridTranslation)
+                        translationToggle(L10n.tr("缺少离线包时云端预览"), isOn: $bindableState.cloudLivePreview)
+                            .help(L10n.tr("未定稿文本将发送至云端"))
 
-                                translationToggle(L10n.tr("缺少离线包时云端预览"), isOn: $bindableState.cloudLivePreview)
-                                    .help(L10n.tr("未定稿文本将发送至云端"))
+                        translationToggle(L10n.tr("停顿时提前请求云端定稿"), isOn: $bindableState.prefetchCloudFinal)
 
-                                translationToggle(L10n.tr("停顿时提前请求云端定稿"), isOn: $bindableState.prefetchCloudFinal)
-
-                                if selectedEngine == .deepseek && model.trimmingCharacters(in: .whitespacesAndNewlines) != "deepseek-flash" {
-                                    translationToggle(L10n.tr("使用快速模型预览"), isOn: $bindableState.fastPreviewModel)
-                                        .help(L10n.tr("定稿仍使用主模型"))
-                                }
-
-                                CloudGlossaryField(text: $bindableState.translationGlossary)
-                            }
+                        if selectedEngine == .deepseek && model.trimmingCharacters(in: .whitespacesAndNewlines) != "deepseek-flash" {
+                            translationToggle(L10n.tr("使用快速模型预览"), isOn: $bindableState.fastPreviewModel)
+                                .help(L10n.tr("定稿仍使用主模型"))
                         }
                     }
+
+                    CloudGlossaryField(text: $bindableState.translationGlossary)
                 }
             }
         }
@@ -204,7 +201,6 @@ struct TranslationSettingsTab: View {
                 }
             }
         }
-        .id(ScrollTarget.interfaceConfiguration)
 
         if let baseURLError {
             Label(baseURLError, systemImage: "exclamationmark.circle")

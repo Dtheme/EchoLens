@@ -2,3 +2,6 @@
 "NSAudioCaptureUsageDescription" = "EchoLens enregistre le son du système diffusé par vos haut-parleurs ou votre casque pour transcrire et traduire en temps réel les propos de vos interlocuteurs.";
 "NSLocalNetworkUsageDescription" = "Si vous configurez un service de traduction sur votre réseau local, EchoLens s’y connecte pour obtenir la liste des modèles et les traductions.";
 "NSScreenCaptureUsageDescription" = "Pour traduire une capture, EchoLens a besoin de l’autorisation d’enregistrer l’écran afin de reconnaître le texte de la zone sélectionnée.";
+"NSDesktopFolderUsageDescription" = "EchoLens utilise Spotlight pour rechercher des fichiers par nom dans « Bureau », sans lire leur contenu.";
+"NSDocumentsFolderUsageDescription" = "EchoLens utilise Spotlight pour rechercher des fichiers par nom dans « Documents », sans lire leur contenu.";
+"NSDownloadsFolderUsageDescription" = "EchoLens utilise Spotlight pour rechercher des fichiers par nom dans « Téléchargements », sans lire leur contenu.";

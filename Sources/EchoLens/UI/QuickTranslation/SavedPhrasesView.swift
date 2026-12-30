@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SavedPhraseButton: View {
+    @Environment(\.quickPanelStyle) private var style
     let book: QuickPhrasebook
     let original: String
     let result: QuickTextTranslation.Result
@@ -32,7 +33,7 @@ struct SavedPhraseButton: View {
             } else {
                 Image(systemName: identical ? "bookmark.fill" : "bookmark")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(identical ? EchoPanelPalette.liveDot : EchoPanelPalette.iconInk)
+                    .foregroundStyle(identical ? style.accent : style.icon)
                     .frame(width: 18, height: 18)
             }
         }
@@ -45,12 +46,13 @@ struct SavedPhraseButton: View {
 struct TranslationReviewNote: View, Equatable {
     let original: String
     let translation: String
+    var warningColor = EchoPanelPalette.warning
 
     var body: some View {
         if let message = TranslationReview.warning(source: original, translation: translation) {
             Label(message, systemImage: "exclamationmark.triangle")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(EchoPanelPalette.warning)
+                .foregroundStyle(warningColor)
                 .lineLimit(1)
                 .padding(.top, 5)
                 .help(message)

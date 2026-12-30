@@ -1,51 +1,70 @@
+import Accessibility
 import AppKit
 import SwiftUI
 
 struct QuickTranslationView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var inputHeight = QuickTranslationInput.minimumHeight
-    @State private var resultHeight: CGFloat = 24
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     let model: QuickTranslationModel
     let onClose: @MainActor () -> Void
     var onOpenSettings: (@MainActor () -> Void)? = nil
     var onHeightChange: @MainActor (CGFloat) -> Void = { _ in }
+    var actions: QuickActionsModel?
+    var onSearch: @MainActor () -> Void = {}
+    var onReturn: @MainActor (String?) -> Void = { _ in }
+    var onPerform: @MainActor (QuickActionsModel.Operation) -> Void = { _ in }
 
-    private var showsOutput: Bool {
-        model.result != nil || model.isImportingImage || model.isRecognizingImage || model.isTranslating || model.failure != nil
-            || model.exceedsLimit || model.clipboardFeedback != nil
-    }
+    private var searching: Bool { actions?.isActive == true }
 
     var body: some View {
-        VStack(spacing: 0) {
-            inputRow
+        QuickPanelSurface(appearance: model.panelAppearance) {
+            VStack(spacing: 0) {
+                QuickTranslationSource(model: model, actions: actions, onSearch: onSearch)
+                    .frame(height: searching ? 0 : nil)
+                    .opacity(searching ? 0 : 1)
+                    .allowsHitTesting(!searching)
+                    .accessibilityHidden(searching)
 
-            if showsOutput {
-                output
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(EchoPanelPalette.module, in: .rect(cornerRadius: 11))
-                    .overlay { resultBorder }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 6)
+                if let actions, actions.isActive {
+                    QuickActionsView(model: actions, showsPanelIcon: model.showsPanelIcon,
+                                     canUseOriginal: model.image == nil && model.input.isEmpty,
+                                     onReturn: onReturn, onPerform: onPerform, onFileAccess: onOpenSettings)
+                } else {
+                    QuickTranslationOutput(model: model, onClose: onClose, onOpenSettings: onOpenSettings)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .echoWorkspaceStyle()
-        .clipShape(.rect(cornerRadius: 15))
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
             onHeightChange(height)
         }
         .onChange(of: [model.source, model.target]) { model.invalidateIfDirectionChanged() }
         .onChange(of: model.configuredEngine) { model.invalidateIfEngineChanged() }
+        .onChange(of: model.resultSelectionCount) { _, count in
+            guard voiceOver, count > 0, !searching, let preview = model.inlinePreview else { return }
+            if model.selectedRow == .value, let value = preview.value {
+                AccessibilityNotification.Announcement(value.description + ", " + L10n.tr("复制结果")).post()
+            } else if let result = model.result {
+                AccessibilityNotification.Announcement(result.text).post()
+            }
+        }
         .accessibilityAction(named: Text(L10n.tr("关闭 Echo快译"))) { onClose() }
     }
+}
 
-    private var inputRow: some View {
-        let toolbarHeight = QuickTranslationInput.minimumHeight + 16
-        return HStack(alignment: .top, spacing: 8) {
-            QuickTranslationGrip(height: toolbarHeight)
+private struct QuickTranslationSource: View {
+    @Environment(\.quickPanelStyle) private var style
+    @State private var inputHeight = QuickTranslationInput.minimumHeight
 
+    let model: QuickTranslationModel
+    let actions: QuickActionsModel?
+    let onSearch: @MainActor () -> Void
+
+    private var searching: Bool { actions?.isActive == true }
+    private var lineHeight: CGFloat { QuickTranslationInput.lineHeight(for: style.fontSize) }
+
+    var body: some View {
+        QuickPanelHeader(showsIcon: model.showsPanelIcon) {
             if let image = model.image {
                 Image(image.previewCGImage, scale: 1, label: Text(L10n.tr("剪贴板图片")))
                     .resizable()
@@ -60,33 +79,32 @@ struct QuickTranslationView: View {
                     .accessibilityAction(named: L10n.tr("粘贴")) { model.didPasteClipboard() }
             } else {
                 textInput
-                    .padding(.vertical, 8)
+                    .padding(.vertical, (40 - lineHeight) / 2)
                     .accessibilityActions {
                         if model.canUndoClear {
                             Button(L10n.tr("撤销清空")) { _ = model.undoClear() }
                         }
                     }
             }
-
-            HStack(spacing: 6) {
-                if model.needsManualTranslation {
-                    Button(L10n.tr("立即翻译"), systemImage: "arrow.right", action: model.translate)
-                        .buttonStyle(QuickTranslationCommand(appearance: .prominent))
-                        .labelStyle(.iconOnly)
-                        .help(L10n.tr("立即翻译"))
-                }
-
-                QuickTranslationDirectionMenu(
-                    source: model.source, target: model.target,
-                    engine: model.configuredEngine, setDirection: model.setDirection
-                )
+        } controls: {
+            if model.needsManualTranslation {
+                Button(L10n.tr("立即翻译"), systemImage: "arrow.right", action: model.translate)
+                    .buttonStyle(QuickTranslationCommand(appearance: .prominent))
+                    .labelStyle(.iconOnly)
+                    .help(L10n.tr("立即翻译"))
             }
-            .fixedSize()
-            .frame(height: toolbarHeight)
+
+            if let actions {
+                Button("/", action: onSearch)
+                    .buttonStyle(QuickTranslationCommand())
+                    .accessibilityLabel(L10n.tr("打开搜索"))
+                    .help(actions.inputPrompt)
+            }
+            QuickTranslationDirectionMenu(
+                source: model.source, target: model.target,
+                engine: model.configuredEngine, setDirection: model.setDirection
+            )
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 12)
-        .padding(.vertical, 8)
     }
 
     private var textInput: some View {
@@ -94,20 +112,24 @@ struct QuickTranslationView: View {
             QuickTranslationInput(
                 text: model.input,
                 focusRequest: model.focusRequest,
-                foreground: NSColor(EchoPanelPalette.consoleTitle),
-                caret: NSColor(EchoPanelPalette.liveDot),
-                onEdit: model.didEditFromKeyboard(_:isComposing:),
-                onPaste: model.didPaste,
-                onPasteImage: { model.didPasteClipboard() },
-                onPasteUnavailable: model.pasteUnavailable,
-                onHeightChange: { inputHeight = $0 }
+                foreground: NSColor(style.text),
+                caret: NSColor(style.accent),
+                onEdit: editSource,
+                onPaste: { if !searching { model.didPaste($0) } },
+                onPasteImage: { if !searching { model.didPasteClipboard() } },
+                onPasteUnavailable: { if !searching { model.pasteUnavailable() } },
+                onHeightChange: { inputHeight = $0 },
+                onRestore: model.restoreEditedSource, undoGeneration: model.undoGeneration,
+                fontSize: style.fontSize, isActive: !searching,
+                selectImportedText: model.selectImportedText, prompt: model.inputPrompt
             )
-            .frame(height: model.input.isEmpty ? QuickTranslationInput.minimumHeight : inputHeight)
+            .frame(height: model.input.isEmpty ? lineHeight : max(lineHeight, inputHeight))
 
             if model.input.isEmpty {
-                Text(L10n.tr("输入或粘贴原文"))
-                    .font(.system(size: 17))
-                    .foregroundStyle(contrast == .increased ? EchoPanelPalette.detailInk : EchoPanelPalette.placeholderInk)
+                Text(model.inputPrompt)
+                    .font(.system(size: style.fontSize))
+                    .foregroundStyle(style.placeholder)
+                    .lineLimit(1)
                     .padding(.top, 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -116,10 +138,69 @@ struct QuickTranslationView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func editSource(_ text: String, composing: Bool, replacesAll: Bool) {
+        guard !searching else { return }
+        if !composing, let actions, let phrase = actions.browserPhrase(in: text),
+           model.canStartBrowserCommand(phrase, replacingAll: replacesAll) {
+            onSearch()
+            if actions.isActive {
+                model.didEditFromKeyboard("", isComposing: false)
+                actions.edit(text, composing: false)
+                return
+            }
+        }
+        model.didEditFromKeyboard(text, isComposing: composing, replacingAll: replacesAll)
+    }
+}
+
+private struct QuickTranslationOutput: View {
+    @Environment(\.quickPanelStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var resultHeight: CGFloat = 24
+
+    let model: QuickTranslationModel
+    let onClose: @MainActor () -> Void
+    let onOpenSettings: (@MainActor () -> Void)?
+
+    private var showsOutput: Bool {
+        model.result != nil || model.isImportingImage || model.isRecognizingImage || model.isTranslating || model.failure != nil
+            || model.exceedsLimit || model.clipboardFeedback != nil
+    }
+
+    var body: some View {
+        if showsOutput {
+            QuickPanelCard(inset: 0) {
+                output
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay { resultBorder }
+            }
+        }
+        if let preview = model.inlinePreview {
+            QuickPanelCard(inset: 0) { previewOutput(preview) }
+        }
+    }
+
+    @ViewBuilder
+    private func previewOutput(_ preview: QuickPreview) -> some View {
+        switch preview {
+        case .value(let value, _):
+            QuickValueRow(value: value, selected: model.selectedRow == .value, copied: model.copiedRow == .value,
+                          logo: value.icon == .calculator ? model.calculatorLogo : nil) {
+                if model.copyResult(.value) { onClose() }
+            }
+            .padding(4)
+        case .notice(let message, let warning):
+            status(message, color: warning ? style.warning : style.detail) {
+                EmptyView()
+            }
+        }
+    }
+
     @ViewBuilder
     private var output: some View {
         if model.isImportingImage {
-            status(L10n.tr("正在读取图片…"), color: EchoPanelPalette.detailInk) {
+            status(L10n.tr("正在读取图片…"), color: style.detail) {
                 Button(L10n.tr("停止"), action: model.stop)
             }
         } else if let result = model.result {
@@ -127,18 +208,18 @@ struct QuickTranslationView: View {
                 HStack(alignment: .top, spacing: 6) {
                     ScrollView {
                         Text(result.text)
-                            .font(.system(size: 17, weight: .medium))
+                            .font(.system(size: style.fontSize, weight: .medium))
                             .lineSpacing(4)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("quick-translation-result")
-                            .accessibilityAddTraits(model.resultSelectionCount > 0 ? .isSelected : [])
+                            .accessibilityAddTraits(translationSelected ? .isSelected : [])
                             .accessibilityHint(model.didCopy ? L10n.tr("已复制") : "")
                             .accessibilityAction(named: L10n.tr("复制译文")) { _ = model.copyResult() }
                             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resultHeight = $0 }
                     }
-                    .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, 22)))
+                    .frame(height: min(model.image == nil ? 164 : 150, max(resultHeight, style.fontSize + 5)))
                     .padding(.top, 2)
 
                     HStack(spacing: 0) {
@@ -154,43 +235,34 @@ struct QuickTranslationView: View {
                     .fixedSize()
                 }
 
-                TranslationReviewNote(original: model.original, translation: result.text).equatable()
+                TranslationReviewNote(original: model.original, translation: result.text, warningColor: style.warning)
+                    .equatable()
                 if let feedback = model.clipboardFeedback {
                     Text(feedback)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(EchoPanelPalette.warning)
+                        .foregroundStyle(style.warning)
                         .padding(.top, 5)
                 }
             }
-            .padding(.leading, 42)
-            .padding(.trailing, 8)
-            .padding(.vertical, 9)
-            .overlay(alignment: .topLeading) {
-                Image(systemName: model.didCopy ? "checkmark" : "arrow.turn.down.right")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(EchoPanelPalette.liveDot)
-                    .frame(width: 34, height: 26)
-                    .padding(.top, 9)
-                    .accessibilityHidden(true)
-            }
+            .modifier(QuickResultInsets(copied: model.didCopy))
         } else if model.isRecognizingImage {
-            status(L10n.tr("正在识别图片文字…"), color: EchoPanelPalette.detailInk) {
+            status(L10n.tr("正在识别图片文字…"), color: style.detail) {
                 Button(L10n.tr("停止"), action: model.cancelTranslation)
             }
         } else if model.isTranslating {
             if let partial = model.streamingText {
                 Text(partial)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: style.fontSize, weight: .medium))
                     .lineSpacing(4)
                     .lineLimit(4)
                     .padding(.horizontal, 14)
                     .padding(.top, 12)
             }
-            status(L10n.tr("正在翻译…"), color: EchoPanelPalette.detailInk) {
+            status(L10n.tr("正在翻译…"), color: style.detail) {
                 Button(L10n.tr("停止"), action: model.cancelTranslation)
             }
         } else if let failure = model.failure {
-            status(failure, color: EchoPanelPalette.warning) {
+            status(failure, color: style.warning) {
                 if let destination = model.configurationDestination, let onOpenSettings {
                     Button(destination == .languagePacks ? L10n.tr("语言设置") : L10n.tr("打开设置"), action: onOpenSettings)
                 } else if model.canRetry {
@@ -198,19 +270,24 @@ struct QuickTranslationView: View {
                 }
             }
         } else if model.exceedsLimit {
-            status(L10n.tr("原文超过 %@ 字，请分段翻译。", "\(QuickTextTranslation.maximumCharacters)"), color: EchoPanelPalette.warning) {
+            status(L10n.tr("原文超过 %@ 字，请分段翻译。", "\(QuickTextTranslation.maximumCharacters)"), color: style.warning) {
                 EmptyView()
             }
         } else if let clipboardFeedback = model.clipboardFeedback {
-            status(clipboardFeedback, color: EchoPanelPalette.warning) { EmptyView() }
+            status(clipboardFeedback, color: style.warning) { EmptyView() }
         }
     }
 
+    private var translationSelected: Bool {
+        model.selectedRow == .translation && model.result != nil &&
+            (model.resultSelectionCount > 0 || model.inlinePreview != nil)
+    }
+
     private var resultBorder: some View {
-        let selected = model.resultSelectionCount > 0 && !model.isImportingImage
+        let selected = translationSelected && !model.isImportingImage
         let increased = contrast == .increased
-        return RoundedRectangle(cornerRadius: 11)
-            .strokeBorder(EchoPanelPalette.liveDot, lineWidth: increased ? 2 : 1.4)
+        return RoundedRectangle(cornerRadius: style.cardRadius)
+            .strokeBorder(style.accent, lineWidth: increased ? 2 : 1.4)
             .keyframeAnimator(initialValue: 0.0, trigger: model.resultSelectionCount) { border, pulse in
                 border.opacity(selected ? (increased ? 0.9 : 0.66) + pulse * (increased ? 0.1 : 0.34) : 0)
             } keyframes: { _ in
@@ -241,6 +318,26 @@ struct QuickTranslationView: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 12)
+    }
+}
+
+struct QuickResultInsets: ViewModifier {
+    @Environment(\.quickPanelStyle) private var style
+    var copied = false
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, 42)
+            .padding(.trailing, 8)
+            .padding(.vertical, 9)
+            .overlay(alignment: .topLeading) {
+                Image(systemName: copied ? "checkmark" : "arrow.turn.down.right")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(style.accent)
+                    .frame(width: 34, height: 26)
+                    .padding(.top, 9)
+                    .accessibilityHidden(true)
+            }
     }
 }
 
@@ -462,8 +559,10 @@ struct QuickTranslationCommand: ButtonStyle {
     }
 
     private struct CommandLabel: View {
+        @Environment(\.quickPanelStyle) private var style
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.colorSchemeContrast) private var contrast
         @State private var isHovered = false
 
         let configuration: Configuration
@@ -473,7 +572,7 @@ struct QuickTranslationCommand: ButtonStyle {
             let prominent = appearance == .prominent
             let hovered = isEnabled && isHovered
             let ink = prominent ? EchoPanelPalette.primaryInk
-                : (appearance == .selected || hovered ? EchoPanelPalette.consoleTitle : EchoPanelPalette.detailInk)
+                : (appearance == .selected || hovered || contrast == .increased ? style.text : style.detail)
             let fill = prominent ? (hovered ? EchoPanelPalette.primaryHoverFill : EchoPanelPalette.primaryFill) : .clear
 
             configuration.label
@@ -481,13 +580,14 @@ struct QuickTranslationCommand: ButtonStyle {
                 .foregroundStyle(ink)
                 .padding(.horizontal, 8)
                 .frame(minHeight: 26)
-                .background(fill, in: RoundedRectangle(cornerRadius: 6))
+                .background(fill, in: RoundedRectangle(cornerRadius: style.commandRadius))
                 .modifier(PanelControlSurface(
-                    cornerRadius: 6,
+                    cornerRadius: style.commandRadius,
                     isHovered: hovered && !prominent,
                     isPressed: configuration.isPressed,
                     isSelected: appearance == .selected,
-                    focusInk: prominent ? EchoPanelPalette.primaryInk : EchoPanelPalette.primaryFill
+                    focusInk: prominent ? EchoPanelPalette.primaryInk : style.focusInk,
+                    selectionFill: style.selection
                 ))
                 .onHover { isHovered = $0 }
                 .animation(reduceMotion ? nil : PanelMotion.feedback, value: hovered)

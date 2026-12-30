@@ -145,12 +145,13 @@ struct DocumentReadingRow: View {
                 Button(L10n.tr("复制双语")) { copy(segment.sourceText + "\n" + translated) }
             }
         }
-        .accessibilityAction(named: L10n.tr("编辑译文")) { if canEdit { editAtEnd() } }
+        .accessibilityActions {
+            if canEdit { Button(L10n.tr("编辑译文"), action: editAtEnd) }
+        }
     }
 
     private func copy(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
+        if !QuickTranslationClipboard.copyGeneratedText(value) { NSSound.beep() }
     }
 
     private var marker: some View {

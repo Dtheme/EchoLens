@@ -21,6 +21,25 @@ final class AppState {
 
     private let defaults: UserDefaults
     let quickPhrasebook: QuickPhrasebook
+    let quickActionPlugins: QuickActionPlugins
+    var pluginSettingsID: String?
+    private(set) var pendingPluginImports: [URL] = []
+
+    func enqueuePluginFiles(_ urls: [URL]) {
+        var seen = Set(pendingPluginImports)
+        for url in urls where PluginPackage.accepts(url) {
+            let file = url.standardizedFileURL
+            if seen.insert(file).inserted { pendingPluginImports.append(file) }
+        }
+    }
+
+    func takePluginFiles(excluding active: [URL] = []) -> [URL] {
+        let excluded = Set(active.map(\.standardizedFileURL))
+        pendingPluginImports.removeAll(where: excluded.contains)
+        guard active.isEmpty else { return [] }
+        defer { pendingPluginImports.removeAll() }
+        return pendingPluginImports
+    }
 
     // MARK: Live (not persisted)
 
@@ -41,7 +60,14 @@ final class AppState {
     var speakerDiarizationNote: String?
     var overlapTranslationNote: String?
     var isLayoutEditing = false      // overlay accepts mouse for drag/resize
-    var hasUnexportedDocumentEdits = false
+    var documentCloseWarning: String?
+    var pendingDocumentImports: [URL] = []
+
+    func takePendingDocumentImports() -> [URL] {
+        defer { pendingDocumentImports.removeAll() }
+        return pendingDocumentImports
+    }
+
     var subtitleInteractive = false  // overlay accepts mouse/scroll for history browsing (⌥⌘P)
     var optionHoverUnlocked = false  // temporary interactive unlock while holding ⌥ over subtitle bar
     var subtitleHoverActive = false
@@ -250,8 +276,37 @@ final class AppState {
 
     // Transcript
     var saveTranscripts: Bool { didSet { defaults.set(saveTranscripts, forKey: K.saveTranscripts) } }
+    var quickTranslationStartMode: QuickTranslationStartMode {
+        didSet { defaults.set(quickTranslationStartMode.rawValue, forKey: K.quickTranslationStartMode) }
+    }
+    var searchFolders: Set<SearchFolder> {
+        didSet { defaults.set(searchFolders.map(\.rawValue).sorted(), forKey: K.searchFolders) }
+    }
+    var excludedSearchFolders: [URL] {
+        SearchFolder.allCases.filter { !searchFolders.contains($0) }.map(\.url)
+    }
+    func chooseFullDiskAccess(openSettings: () -> Bool = { Permissions.openPrivacySettings(.fullDiskAccess) }) -> Bool {
+        guard openSettings() else { return false }
+        searchFolders = Set(SearchFolder.allCases)
+        return true
+    }
+
     var quickTranslationAutoImport: Bool {
         didSet { defaults.set(quickTranslationAutoImport, forKey: K.quickTranslationAutoImport) }
+    }
+
+    var showQuickTranslationIcon: Bool {
+        didSet { defaults.set(showQuickTranslationIcon, forKey: K.showQuickTranslationIcon) }
+    }
+    var quickPanelAppearance: QuickPanelAppearance {
+        didSet {
+            guard oldValue != quickPanelAppearance else { return }
+            if quickPanelAppearance == QuickPanelAppearance() {
+                defaults.removeObject(forKey: K.quickPanelAppearance)
+            } else if let data = try? JSONEncoder().encode(quickPanelAppearance) {
+                defaults.set(data, forKey: K.quickPanelAppearance)
+            }
+        }
     }
     private(set) var quickTranslationEngine: TranslationEngine {
         didSet {
@@ -431,9 +486,16 @@ final class AppState {
 
     // MARK: Init
 
-    init(defaults d: UserDefaults = .standard) {
+    init(defaults d: UserDefaults = .standard, plugins: [QuickActionPlugin]? = nil,
+         pluginDirectory: URL = ExternalPlugin.directory) {
+        func savedNumber(_ key: String, in range: ClosedRange<Double>, fallback: Double) -> Double {
+            guard let value = d.object(forKey: key) as? Double, value.isFinite else { return fallback }
+            return min(range.upperBound, max(range.lowerBound, value))
+        }
+
         defaults = d
         quickPhrasebook = QuickPhrasebook(defaults: d)
+        quickActionPlugins = QuickActionPlugins(defaults: d, installed: plugins, directory: pluginDirectory)
         micEnabled = d.object(forKey: K.micEnabled) as? Bool ?? true
         systemEnabled = d.object(forKey: K.systemEnabled) as? Bool ?? true
         let savedMicSource = d.string(forKey: K.micLanguage).flatMap(LanguageSelection.init(rawValue:)) ?? .auto
@@ -467,7 +529,7 @@ final class AppState {
         routeMode = RouteMode(rawValue: d.string(forKey: K.routeMode) ?? "") ?? .auto
         displayMode = DisplayMode(rawValue: d.string(forKey: K.displayMode) ?? "") ?? .subtitleBar
         muteSystemOutputWhileRunning = d.object(forKey: K.muteSystemOutputWhileRunning) as? Bool ?? false
-        echoSuppression = d.object(forKey: K.echoSuppression) as? Double ?? 0.6
+        echoSuppression = savedNumber(K.echoSuppression, in: 0...1, fallback: 0.6)
         autoGainControl = d.object(forKey: K.autoGainControl) as? Bool ?? true
         automaticallyDetectSpeakers = d.object(forKey: K.automaticallyDetectSpeakers) as? Bool ?? true
         overlapTranslationEnabled = d.object(forKey: K.overlapTranslationEnabled) as? Bool ?? true
@@ -489,8 +551,8 @@ final class AppState {
         } else {
             cloudConfigs = [:]
         }
-        overlayFontSize = d.object(forKey: K.overlayFontSize) as? Double ?? SubtitleDefaults.fontSize
-        overlayOpacity = d.object(forKey: K.overlayOpacity) as? Double ?? SubtitleDefaults.backgroundOpacity
+        overlayFontSize = savedNumber(K.overlayFontSize, in: 16...42, fallback: SubtitleDefaults.fontSize)
+        overlayOpacity = savedNumber(K.overlayOpacity, in: 0...1, fallback: SubtitleDefaults.backgroundOpacity)
         subtitleTextColorRGB = (d.object(forKey: K.subtitleTextColorRGB) as? Int).flatMap {
             (0...0xFFFFFF).contains($0) ? $0 : nil
         }
@@ -502,14 +564,21 @@ final class AppState {
         micSpeakerColor = SpeakerColorPreset(rawValue: d.string(forKey: K.micSpeakerColor) ?? "") ?? .blue
         systemSpeakerColor = SpeakerColorPreset(rawValue: d.string(forKey: K.systemSpeakerColor) ?? "") ?? .amber
         subtitleMaxVisible = max(1, min(6, d.object(forKey: K.subtitleMaxVisible) as? Int ?? 3))
-        subtitleAutoHideSeconds = max(3, min(30, d.object(forKey: K.subtitleAutoHideSeconds) as? Double ?? 6))
+        subtitleAutoHideSeconds = savedNumber(K.subtitleAutoHideSeconds, in: 3...30, fallback: 6)
         subtitlePinned = d.object(forKey: K.subtitlePinned) as? Bool ?? false
-        danmakuSpeed = d.object(forKey: K.danmakuSpeed) as? Double ?? 140
-        danmakuLanes = d.object(forKey: K.danmakuLanes) as? Int ?? 6
+        danmakuSpeed = savedNumber(K.danmakuSpeed, in: 60...320, fallback: 140)
+        danmakuLanes = max(2, min(10, d.object(forKey: K.danmakuLanes) as? Int ?? 6))
         overlayFrame = d.string(forKey: K.overlayFrame)
         overlayScreenID = (d.object(forKey: K.overlayScreenID) as? Int).flatMap(UInt32.init(exactly:))
         saveTranscripts = d.object(forKey: K.saveTranscripts) as? Bool ?? false
-        quickTranslationAutoImport = d.object(forKey: K.quickTranslationAutoImport) as? Bool ?? true
+        quickTranslationStartMode = d.string(forKey: K.quickTranslationStartMode)
+            .flatMap(QuickTranslationStartMode.init(rawValue:)) ?? .translation
+        searchFolders = Set((d.stringArray(forKey: K.searchFolders) ?? []).compactMap(SearchFolder.init(rawValue:)))
+        quickTranslationAutoImport = d.object(forKey: K.quickTranslationAutoImport) == nil
+            || d.bool(forKey: K.quickTranslationAutoImport)
+        showQuickTranslationIcon = d.object(forKey: K.showQuickTranslationIcon) == nil
+            || d.bool(forKey: K.showQuickTranslationIcon)
+        quickPanelAppearance = QuickPanelAppearance.load(d.data(forKey: K.quickPanelAppearance))
         let savedQuickEngine = d.string(forKey: K.quickTranslationEngine).flatMap(TranslationEngine.init(rawValue:))
         let legacyQuickEngine = d.bool(forKey: K.quickTranslationLocalOnly) ? .apple : savedRealtimeEngine
         let initialQuickEngine = QuickTextTranslation.provider(for: savedQuickEngine ?? legacyQuickEngine)
@@ -550,7 +619,11 @@ final class AppState {
         static let prefetchCloudFinal = "prefetchCloudFinal"
         static let fastPreviewModel = "fastPreviewModel"
         static let translationGlossary = "translationGlossary"
+        static let quickTranslationStartMode = "quickTranslationStartMode"
+        static let searchFolders = "searchFolders"
         static let quickTranslationAutoImport = "quickTranslationAutoImport"
+        static let showQuickTranslationIcon = "showQuickTranslationIcon"
+        static let quickPanelAppearance = "quickPanelAppearance.v1"
         static let quickTranslationLocalOnly = "quickTranslationLocalOnly"
         static let quickTranslationEngine = "quickTranslationEngine"
         static let lastQuickCloudTranslationEngine = "lastQuickCloudTranslationEngine"

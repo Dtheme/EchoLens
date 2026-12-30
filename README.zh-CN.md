@@ -5,15 +5,17 @@
 <p>在 Mac 上看实时双语字幕，翻译文字和截图，逐段对照阅读文档。</p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="EchoLens 0.1.0 构建 3" /></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/release-v0.2.0-18181B?style=flat-square&labelColor=27272A" alt="EchoLens 0.2.0 构建 5" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/macOS-26%2B-18181B?style=flat-square&labelColor=27272A" alt="macOS 26+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181B?style=flat-square&labelColor=27272A" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>下载 Mac 版</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/EchoLens-0.2.0-5.dmg"><b>下载 Mac 版</b></a>
   ·
   <a href="#安装与构建">安装</a>
+  ·
+  <a href="#快译与插件">插件</a>
   ·
   <a href="#快捷键与手势">快捷键</a>
   ·
@@ -37,16 +39,16 @@
 
 ### 安装正式版
 
-下载 [EchoLens v0.1.0（构建 3）](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
+下载 [EchoLens v0.2.0（构建 5）](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/EchoLens-0.2.0-5.dmg)，打开 DMG，将 EchoLens 拖入「应用程序」。该版本已使用 Developer ID 签名并通过 Apple 公证。首次使用时，按需授予麦克风、系统音频录制或屏幕录制权限。
 
 ### 从源码构建
 
-[下载构建 3 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.3.zip)可获得与正式安装包对应的版本。
+[下载构建 5 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip)可获得与正式安装包对应的版本。
 
-安装 Xcode 后，在终端运行以下命令，构建并打开当前主分支版本。
+安装 Xcode 后，在终端运行以下命令，构建并打开 v0.2.0。
 
 ```sh
-git clone --branch main https://github.com/Dtheme/EchoLens.git
+git clone --branch v0.2.0 --depth 1 https://github.com/Dtheme/EchoLens.git
 cd EchoLens
 ./Scripts/build_app.sh release
 open build/EchoLens.app
@@ -60,7 +62,7 @@ open build/EchoLens.app
 
 - **实时字幕**　按 **⌥⌘T** 开始或停止翻译。可同时转写麦克风和系统音频，也可以只听某个应用。使用扬声器时，EchoGuard 可减少麦克风重复收音。
 - **双向翻译**　支持中、英、日、韩、法、德、西等语言组合，也可手动指定识别语言。本机模型能区分发言者，并尝试分离两人同时说话的片段。
-- **悬浮显示**　按 **⌃⇧D** 切换字幕条、滚动弹幕或隐藏字幕。可调整位置、字号、文字颜色和背景透明度。默认情况下，点击字幕正文会直接操作下方应用。固定字幕条可锁定位置并保持字幕显示。
+- **悬浮显示**　按 **⌃⇧D** 切换字幕条、滚动弹幕或隐藏字幕。在「设置 → 外观 → 实时字幕」预览样式、调整配色和位置，或试用不同的弹幕速度与轨道数。默认情况下，点击字幕正文会直接操作下方应用。固定字幕条可锁定位置并保持字幕显示。
 - **本地与云端**　装好语音和翻译语言包后，默认引擎可离线使用，无需密钥。可选云端音频同传或流式文本翻译，支持近期上下文和自定义术语表。密钥保存在系统钥匙串中。
 - **[快译与截屏](#快译与截屏翻译)**　按 **⌥ 空格** 输入文字或粘贴图片提取文字。需要保留画面布局时，按 **⇧⌘A** 截屏，可分别复制译图和译文。
 - **[文档与字幕](#文档与字幕翻译)**　按 **⌃⇧F** 打开 PDF、DOCX、DOC、RTF、Markdown 或 TXT 文件，扫描版 PDF 可自动识字。翻译 SRT、VTT、ASS 和 SSA 字幕时保留时间轴。
@@ -72,9 +74,55 @@ open build/EchoLens.app
 按 **⌥ 空格** 唤出快译。单击原文编辑，双击选词，按住 **⇧** 拖动选字。拖动任意位置即可移动窗口，下次打开时会恢复到上次的位置。
 
 - 按 **↩** 立即翻译。译文就绪后，按 **↩** 复制并关闭窗口。
-- 按 **↑** 或 **↓** 高亮译文。编辑多行原文时，在开头按 **↑** 或在末尾按 **↓** 可选中译文。
-- 按 **⇧⌘C** 复制译文并保留窗口，**⇧↩** 换行。按 **⌘V** 粘贴文字或图片，**Delete** 移除图片，**⌘Z** 撤销。
-- 快译单独记忆翻译引擎。空白窗口默认读取剪贴板，可在「设置 → 通用 → Echo 快译」关闭。使用云端引擎时，未匹配常用译法的剪贴板文字或图片识别结果会发送给所选服务。
+- 直接输入 `(128+72)*0.85`，下方显示 **170**。按 **↩** 复制数值。输入 `Total: 128 × 2` 时，译文和 **256** 分行显示。用 **↑ ↓** 选择结果，按 **⇧⌘C** 复制并保留窗口。
+- 按 **⇧↩** 换行，**⌘V** 粘贴文字或图片，**Delete** 移除图片，**⌘Z** 撤销。编辑多行原文时，在开头按 **↑** 或末尾按 **↓** 选择结果。
+- 在空白框或刚唤起时按 **/** 搜指令、应用或文件。按 **↩** 打开选中项，**⌘R** 在访达定位文件，**⌥↩** 加入待译，**Esc** 返回原文。可在「设置 → 通用 → 唤起时」改为「搜索优先」。
+- 在「设置 → 插件」分别开关计算器、文件搜索和应用搜索。在「文件搜索 → 允许的文件夹」勾选桌面、文稿或下载项。文件按聚焦索引中的名称匹配，取消勾选后从结果中排除，系统授权记录保留。
+- 快译单独记忆翻译引擎。空白窗口默认读取剪贴板，可在「设置 → 通用 → Echo 快译」关闭。自动导入的文字初次处于选中状态。标有 EchoLens 来源的复制结果会跳过自动导入，仍可按 **⌘V** 粘贴。搜索优先开窗跳过剪贴板。
+- 纯算式在本机求值。使用云端引擎时，含正文的快译输入、剪贴板文字或图片识别结果在未匹配常用译法时会发送给所选服务。
+
+### 快译与插件
+
+0.2.0 新增插件系统。按 **⌥ Space** 就能算数、找文件、打开应用。还可以安装外部插件，或把自己常做的事写成一条指令。
+
+<details>
+<summary>使用插件、导入更新和更换图标</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/plugins-zh-Hans-dark.png" />
+  <img src="docs/assets/screenshots/plugins-zh-Hans-light.png" width="680" alt="插件设置页显示三个内置插件，以及安装后的时间戳与日期、浏览器搜索和开发者工具。" />
+</picture>
+
+在「设置 → 插件」按 **⌘F** 搜索名称或指令。点击卡片查看设置、快捷键和用法。只剩一个匹配项时按回车即可进入，按 **⌘[** 返回。内置计算器可调精度，文件搜索能筛选可翻译文档，应用搜索支持按名称开头匹配。
+
+「文件搜索」可以分别勾选桌面、文稿和下载项。需要更广的系统权限时，点「完全磁盘访问权限」旁的「全选并打开设置…」，三个目录会一起选中。是否授权由你在 [macOS 系统设置](https://support.apple.com/zh-cn/guide/security/secddd1d86a6/web)中决定。之后仍可单独取消勾选。
+
+下载 [时间戳与日期](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/SwiftTime-1.1.3.elpk)、[浏览器搜索](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/GoBrowser-1.1.3.elpk)、[开发者工具](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/RustTools-1.1.3.elpk)。这三款插件可单独安装，详见[指令示例](docs/plugins/README.md)。
+
+启用后，试试 `/ts 1700000000000` 转换时间戳，或 `/json {"id":42}` 格式化 JSON。键入「打开链接 example.com」或「谷歌搜索 C++ 学习」，按回车在默认浏览器中打开。
+
+- 双击可信来源的 `.elpk`，核对版本和指令后确认导入。也可将包或已解压的插件文件夹拖入插件页，或点「导入或更新…」多选。新插件默认停用，原生程序在沙盒外运行，请在核实来源后启用。
+- EchoLens 将程序保存在 `~/Library/Application Support/EchoLens/Plugins/`，导入后可以移走原件。[直接导入新版](docs/plugins/IMPORT.md)会保留兼容设置。更新已启用的插件时需再次确认信任。
+- 点击插件详情页的图标，从本机选一张图片。EchoLens 在本机保存缩略图，更新插件后仍保留。再次点击可更换或恢复默认图标。
+
+</details>
+
+<details>
+<summary>借助AI的力量，做你自己喜欢的插件</summary>
+
+把你想输入什么、期望看到什么、最常复制哪一项告诉 Agent。比如给做饭的人换算食谱份量，给剪辑师把秒数换成时间码，或者按自己的习惯整理会议笔记。插件的功能由你来定。
+
+[下载 Skill](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/echolens-plugin.zip)并解压，把 [echolens-plugin 文件夹](Skills/echolens-plugin)完整交给能读写文件、运行命令的编程 Agent，先让它阅读 [SKILL.md](Skills/echolens-plugin/SKILL.md)。使用 Codex 时也可以按[安装说明](https://developers.openai.com/codex/skills/)放到 `~/.agents/skills/echolens-plugin/`，用 `$echolens-plugin` 调用。无需编译 EchoLens。
+
+> 帮我做一个时长换算插件。输入 `/duration 3661`，第一行显示 `01:01:01`，第二行显示 `1小时1分1秒`。我想按回车复制选中的一行，设置里可以关闭第二行。只在本机计算。请用 Swift 实现，测试零秒、负数和超过一天的时长，交付源码和可导入的 `.elpk`。
+
+Skill 提供 Swift、Go、Rust 模板和本机测试、打包工具。开发需要 Mac、Python 3.9+ 和对应编译器。检查生成的源码后再构建，双击生成的包，确认导入并启用。在 **⌥ Space** 中键入指令，用 **↑ ↓** 选结果，按回车复制。
+
+预览会在输入时反复执行。v1 支持返回文本及两种浏览器操作。本机自用可用临时签名，公开分发原生程序还需处理签名和公证。详见[开发指南](docs/plugins/DEVELOPMENT.md)和[接口文档](docs/plugins/API.md)。
+
+</details>
+
+在「设置 → 外观 → Echo 快译」切换翻译、搜索和计算示例，实时预览配色、不透明度、圆角、边框和字号。选择「默认」可回到原来的样式，再选「自定」可找回上次的调整。也可以单独隐藏输入栏左侧的 Echo 图标。
 
 ### 截屏翻译
 
@@ -231,7 +279,7 @@ open build/EchoLens.app
 
 ## 开发与打包
 
-主分支已在 Xcode 27.1 和 Swift 6.4 下完成构建与测试，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
+v0.2.0 已在 Xcode 27.1 和 Swift 6.4 下完成构建与测试，最低运行系统为 macOS 26。Swift 包要求 Swift 工具链 6.2 或更高版本。首次构建时，Swift Package Manager 会下载 FluidAudio 和 ONNX Runtime 二进制依赖。
 
 打开 `EchoLens.xcodeproj`，选择 `EchoLens` scheme 和 **My Mac**，按 **⌘R** 启动应用，按 **⌘U** 运行测试。在仓库根目录执行 `swift test` 可通过 Swift Package Manager 运行测试。也可以在命令行使用 Xcode 的共享 scheme 运行同一套测试。
 
@@ -244,18 +292,18 @@ xcodebuild -project EchoLens.xcodeproj -scheme EchoLens -destination 'platform=m
 <details>
 <summary><b>打包签名公证的正式版</b></summary>
 
-v0.1.0 的 DMG 已使用 Developer ID 签名并通过 Apple 公证。此版本通过 [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) 分发更新。
+v0.2.0 的 DMG 已使用 Developer ID 签名并通过 Apple 公证。此版本通过 [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) 分发更新。
 
-自行发布时，先准备 `Developer ID Application` 证书，并在钥匙串中配置 `notarytool` 公证凭据。下面的示例使用 v0.1.0 的版本号和构建号，每次发布新版时请递增构建号。
+自行发布时，先准备 `Developer ID Application` 证书，并在钥匙串中配置 `notarytool` 公证凭据。下面的示例使用 v0.2.0 的版本号和构建号，每次发布新版时请递增构建号。
 
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=3 \
+ECHO_LENS_VERSION=0.2.0 ECHO_LENS_BUILD=5 \
 ./Scripts/package_release.sh
 ```
 
-脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.1.0-3.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
+脚本为应用和 DMG 签名，将 DMG 提交给 Apple 公证，再装订并验证公证票据。按上例打包后，将 `build/releases/EchoLens-0.2.0-5.dmg` 上传到发行页面即可。若要在自行构建的版本中启用应用内更新检查，打包前将 `ECHO_LENS_UPDATE_MANIFEST_URL` 和 `ECHO_LENS_RELEASE_PAGE` 分别设为公开的 HTTPS 地址，再将生成的 JSON 发布到清单地址。
 
 </details>
 

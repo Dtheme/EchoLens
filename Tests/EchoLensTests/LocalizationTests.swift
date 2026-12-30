@@ -26,7 +26,9 @@ struct LocalizationTests {
 
         let permissions = try table("InfoPlist", language: language)
         for key in ["NSMicrophoneUsageDescription", "NSAudioCaptureUsageDescription",
-                    "NSLocalNetworkUsageDescription", "NSScreenCaptureUsageDescription"] {
+                    "NSLocalNetworkUsageDescription", "NSScreenCaptureUsageDescription",
+                    "NSDesktopFolderUsageDescription", "NSDocumentsFolderUsageDescription",
+                    "NSDownloadsFolderUsageDescription"] {
             #expect(permissions[key]?.isEmpty == false)
         }
     }

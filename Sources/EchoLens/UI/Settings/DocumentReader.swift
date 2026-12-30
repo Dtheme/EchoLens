@@ -187,19 +187,31 @@ struct DocumentReader: View {
                             if isTranslating {
                                 ProgressView(value: document.progressFraction).progressViewStyle(.circular).controlSize(.mini)
                                 Text(L10n.tr("翻译中 %@ / %@", "\(document.completedSegments)", "\(segments.count)"))
-                                if let eta = document.estimatedRemainingSeconds, eta >= 1 {
-                                    Text(eta < 60 ? L10n.tr("约 %@ 秒", "\(Int(ceil(eta)))") : L10n.tr("约 %@ 分钟", "\(Int(ceil(eta / 60)))"))
+                                if let eta = document.estimatedRemainingSeconds, eta >= 1,
+                                   let value = Int(exactly: ceil(eta < 60 ? eta : eta / 60)) {
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(eta < 60 ? L10n.tr("约 %@ 秒", "\(value)") : L10n.tr("约 %@ 分钟", "\(value)"))
+                                        Color.clear.frame(width: 0, height: 0)
+                                    }
                                 }
                             } else {
                                 if document.isTranslated {
                                     Image(systemName: "checkmark.circle.fill").foregroundStyle(EchoPanelPalette.liveDot)
                                 }
-                                if let pair = document.resolvedPairLabel { Text(pair) }
+                                if let pair = document.resolvedPairLabel { Text(pair).fixedSize() }
                                 if let pages = document.ast?.pageCount { Text(L10n.tr("%@ 页", "\(pages)")) }
                                 if document.canExport && !document.isTranslated {
                                     Text(L10n.tr("已译 %@ / %@", "\(document.completedSegments)", "\(segments.count)"))
                                 } else {
-                                    Text(document.format.isSubtitle ? L10n.tr("%@ 条字幕", "\(segments.count)") : L10n.tr("%@ 段", "\(segments.count)"))
+                                    let count = document.format.isSubtitle
+                                        ? L10n.tr("%@ 条字幕", "\(segments.count)") : L10n.tr("%@ 段", "\(segments.count)")
+                                    ViewThatFits(in: .horizontal) {
+                                        Text(count)
+                                        Label("\(segments.count)", systemImage: document.format.isSubtitle ? "captions.bubble" : "paragraphsign")
+                                        Color.clear.frame(width: 0, height: 0)
+                                    }
+                                    .accessibilityLabel(count)
+                                    .help(count)
                                 }
                             }
                         }
@@ -209,7 +221,7 @@ struct DocumentReader: View {
             }
             .buttonStyle(.plain)
             .help(L10n.tr("目录与文件操作 (⌘⇧O)"))
-            .frame(minWidth: 126, alignment: .leading)
+            .frame(minWidth: 146, alignment: .leading)
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .popover(isPresented: $showsOutline, arrowEdge: .bottom) { outline }
             Spacer(minLength: 0)
@@ -375,6 +387,8 @@ struct DocumentReader: View {
                 .help(L10n.tr("关闭并回到进入前的位置"))
             Button { closeTool(returnToOrigin: false) } label: {
                 Label(L10n.tr("留在当前位置"), systemImage: "xmark").labelStyle(.iconOnly)
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(L10n.tr("关闭并留在当前位置"))
         }

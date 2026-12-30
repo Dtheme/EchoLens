@@ -13,12 +13,20 @@ struct MenuBarLabel: View {
         Image(nsImage: isActive ? EchoBubbleIcon.filled : EchoBubbleIcon.outlined)
             .renderingMode(.template)
             .accessibilityLabel("EchoLens " + status.title)
+            .onChange(of: state.pendingPluginImports, initial: true) { _, files in
+                guard !files.isEmpty else { return }
+                settingsSection = .plugins
+                showWorkspaceWindow(WindowID.settings, with: openWindow)
+            }
             .onAppear {
                 let openSettingsHandler: (SettingsSection) -> Void = { section in
                     settingsSection = section
                     showWorkspaceWindow(WindowID.settings, with: openWindow)
                 }
                 QuickTranslationController.shared.openSettings = openSettingsHandler
+                QuickTranslationController.shared.openWorkspace = { id in
+                    showWorkspaceWindow(id, with: openWindow)
+                }
                 RegionCaptureController.shared.openSettings = openSettingsHandler
                 HotkeyManager.shared.onDocumentTranslation = {
                     showWorkspaceWindow(WindowID.documentTranslation, with: openWindow)
@@ -33,6 +41,7 @@ struct MenuBarLabel: View {
 /// Content of the menu bar popover (MenuBarExtra .window style).
 struct MenuBarView: View {
     @Environment(AppState.self) private var state
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var settingsSection: SettingsSection
@@ -237,7 +246,7 @@ struct MenuBarView: View {
             }
         } else {
             settingsSection = .translation
-            showWorkspaceWindow(WindowID.settings, with: openWindow)
+            openWorkspace(WindowID.settings)
         }
     }
 
@@ -260,6 +269,7 @@ struct MenuBarView: View {
                     shortcut: quickShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
+                    dismiss()
                     QuickTranslationController.shared.show()
                 }
 
@@ -269,7 +279,7 @@ struct MenuBarView: View {
                     shortcut: regionShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    dismissMenuBarPopover()
+                    dismiss()
                     RegionCaptureController.shared.startCapture()
                 }
             }
@@ -281,7 +291,7 @@ struct MenuBarView: View {
                     shortcut: documentShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    showWorkspaceWindow(WindowID.documentTranslation, with: openWindow)
+                    openWorkspace(WindowID.documentTranslation)
                 }
 
                 MenuBarToolButton(
@@ -290,7 +300,7 @@ struct MenuBarView: View {
                     shortcut: historyShortcut,
                     onCustomizeShortcut: openShortcutSettings
                 ) {
-                    showWorkspaceWindow(WindowID.history, with: openWindow)
+                    openWorkspace(WindowID.history)
                 }
             }
         }
@@ -300,7 +310,7 @@ struct MenuBarView: View {
     private var footerSection: some View {
         HStack {
             Button {
-                showWorkspaceWindow(WindowID.settings, with: openWindow)
+                openWorkspace(WindowID.settings)
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "gearshape")
@@ -321,8 +331,8 @@ struct MenuBarView: View {
                 NSApplication.shared.terminate(nil)
             } label: {
                 HStack(spacing: 6) {
-                    Text(L10n.tr("退出"))
                     PanelShortcut(value: "⌘Q")
+                    Text(L10n.tr("退出"))
                 }
             }
             .buttonStyle(PanelFooterButtonStyle())
@@ -331,9 +341,14 @@ struct MenuBarView: View {
         }
     }
 
+    private func openWorkspace(_ id: String) {
+        dismiss()
+        showWorkspaceWindow(id, with: openWindow)
+    }
+
     private func openShortcutSettings() {
         settingsSection = .shortcuts
-        showWorkspaceWindow(WindowID.settings, with: openWindow)
+        openWorkspace(WindowID.settings)
     }
 }
 

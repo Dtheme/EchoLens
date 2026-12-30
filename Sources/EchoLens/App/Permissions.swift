@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import CoreGraphics
+import Darwin
 
 enum Permissions {
     static var microphoneStatus: AVAuthorizationStatus {
@@ -34,18 +35,32 @@ enum Permissions {
         preflight() || request() || preflight()
     }
 
+    @concurrent
+    static func requestSearchAccess(to folder: URL) async throws {
+        guard folder.isFileURL, folder.host?.isEmpty != false else { throw POSIXError(.EINVAL) }
+        try folder.withUnsafeFileSystemRepresentation { path in
+            guard let path else { throw POSIXError(.EINVAL) }
+            // Opening the selected directory lets macOS ask for access without enumerating its contents.
+            let descriptor = Darwin.open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            Darwin.close(descriptor)
+        }
+    }
+
     enum PrivacyPane: String {
         case microphone = "Privacy_Microphone"
         case systemAudio = "Privacy_AudioCapture"
         case screenCapture = "Privacy_ScreenCapture"
+        case filesAndFolders = "Privacy_FilesAndFolders"
+        case fullDiskAccess = "Privacy_AllFiles"
     }
 
-    static func openPrivacySettings(_ pane: PrivacyPane) {
+    @discardableResult
+    static func openPrivacySettings(_ pane: PrivacyPane, open: (URL) -> Bool = NSWorkspace.shared.open) -> Bool {
         let privacy = "x-apple.systempreferences:com.apple.preference.security"
-        if let url = URL(string: "\(privacy)?\(pane.rawValue)"), NSWorkspace.shared.open(url) { return }
-        if let fallback = URL(string: privacy) {
-            NSWorkspace.shared.open(fallback)
-        }
+        if let url = URL(string: "\(privacy)?\(pane.rawValue)"), open(url) { return true }
+        guard let fallback = URL(string: privacy) else { return false }
+        return open(fallback)
     }
 }
 

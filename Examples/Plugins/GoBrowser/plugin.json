@@ -1,0 +1,152 @@
+{
+  "protocolVersion": 1,
+  "id": "com.echolens.plugin.browser",
+  "name": "Web Browser",
+  "localizedNames": {
+    "zh-Hans": "浏览器搜索"
+  },
+  "version": "1.1.3",
+  "icon": "globe",
+  "commands": [
+    {
+      "keyword": "open",
+      "name": "Open link",
+      "localizedNames": {
+        "zh-Hans": "打开链接"
+      },
+      "example": "example.com",
+      "browserAction": "openURL"
+    },
+    {
+      "keyword": "google",
+      "name": "Google Search",
+      "localizedNames": {
+        "zh-Hans": "谷歌搜索"
+      },
+      "example": "SwiftUI Layout",
+      "browserAction": "googleSearch"
+    }
+  ],
+  "settings": [
+    {
+      "name": "Open link",
+      "localizedNames": {
+        "zh-Hans": "打开链接"
+      },
+      "fields": [
+        {
+          "key": "autoHTTPS",
+          "name": "Add HTTPS when the scheme is missing",
+          "localizedNames": {
+            "zh-Hans": "为省略协议的链接补全 HTTPS"
+          },
+          "type": "toggle",
+          "hint": "For example, open example.com as https://example.com.",
+          "localizedHints": {
+            "zh-Hans": "输入 example.com 时，按 https://example.com 打开。"
+          },
+          "defaultValue": "true"
+        }
+      ]
+    },
+    {
+      "name": "Google Search",
+      "localizedNames": {
+        "zh-Hans": "谷歌搜索"
+      },
+      "fields": [
+        {
+          "key": "language",
+          "name": "Google interface language",
+          "localizedNames": {
+            "zh-Hans": "Google 界面语言"
+          },
+          "type": "choice",
+          "hint": "Applies to the Google Search interface. Your query stays as typed.",
+          "localizedHints": {
+            "zh-Hans": "只改变 Google 的界面语言，保留原搜索词。"
+          },
+          "defaultValue": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "name": "Browser default",
+              "localizedNames": {
+                "zh-Hans": "跟随浏览器"
+              }
+            },
+            {
+              "value": "zh-CN",
+              "name": "Simplified Chinese",
+              "localizedNames": {
+                "zh-Hans": "简体中文"
+              }
+            },
+            {
+              "value": "zh-TW",
+              "name": "Traditional Chinese",
+              "localizedNames": {
+                "zh-Hans": "繁体中文"
+              }
+            },
+            {
+              "value": "en",
+              "name": "English",
+              "localizedNames": {
+                "zh-Hans": "英语"
+              }
+            },
+            {
+              "value": "ja",
+              "name": "Japanese",
+              "localizedNames": {
+                "zh-Hans": "日语"
+              }
+            },
+            {
+              "value": "ko",
+              "name": "Korean",
+              "localizedNames": {
+                "zh-Hans": "韩语"
+              }
+            },
+            {
+              "value": "fr",
+              "name": "French",
+              "localizedNames": {
+                "zh-Hans": "法语"
+              }
+            },
+            {
+              "value": "de",
+              "name": "German",
+              "localizedNames": {
+                "zh-Hans": "德语"
+              }
+            },
+            {
+              "value": "es",
+              "name": "Spanish",
+              "localizedNames": {
+                "zh-Hans": "西班牙语"
+              }
+            }
+          ]
+        },
+        {
+          "key": "exact",
+          "type": "toggle",
+          "name": "Search for the exact phrase",
+          "localizedNames": {
+            "zh-Hans": "用双引号精确搜索"
+          },
+          "hint": "For example, search for “SwiftUI Layout” as a single phrase.",
+          "localizedHints": {
+            "zh-Hans": "例如输入 SwiftUI Layout 时，将这两个词作为完整短语搜索。"
+          },
+          "defaultValue": "false"
+        }
+      ]
+    }
+  ]
+}

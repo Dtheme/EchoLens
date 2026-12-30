@@ -1,0 +1,4 @@
+interface:
+  display_name: "EchoLens 插件开发"
+  short_description: "用自然语言设计、开发、测试并打包可在 EchoLens 中使用的本地插件"
+  default_prompt: "使用 $echolens-plugin 帮我做一个将秒数转成时分秒的 /duration 插件，在本机测试并生成 .elpk。"

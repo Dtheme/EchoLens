@@ -19,7 +19,8 @@ struct ShortcutSettings: View {
         }
     }
 
-    @State private var hotkeys = HotkeyManager.shared
+    @Environment(HotkeyManager.self) private var manager: HotkeyManager?
+    private var hotkeys: HotkeyManager { manager ?? .shared }
     @State private var draft: Draft?
     @State private var savedIssues: [Action: String] = [:]
     @State private var recorderToken: UUID?
@@ -64,11 +65,7 @@ struct ShortcutSettings: View {
     }
 
     private func sectionView(_ section: ShortcutSection) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(section.title)
-                .font(.system(size: 14, weight: .semibold))
-                .padding(.leading, 3)
-                .accessibilityAddTraits(.isHeader)
+        SettingsGroup(section.title, symbol: section.symbol, verticalPadding: 3) {
             VStack(spacing: 0) {
                 ForEach(section.actions) { action in
                     if action != section.actions.first { separator }
@@ -93,9 +90,6 @@ struct ShortcutSettings: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 3)
-            .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
         }
     }
 

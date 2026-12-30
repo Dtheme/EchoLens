@@ -5,15 +5,17 @@
 <p>Live bilingual captions for Mac. Translate text, screenshots and documents.</p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.1.0-build.3"><img src="https://img.shields.io/badge/release-v0.1.0-18181B?style=flat-square&labelColor=27272A" alt="EchoLens 0.1.0 build 3" /></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/release-v0.2.0-18181B?style=flat-square&labelColor=27272A" alt="EchoLens 0.2.0 build 5" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/macOS-26%2B-18181B?style=flat-square&labelColor=27272A" alt="macOS 26+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-18181B?style=flat-square&labelColor=27272A" alt="MIT License" /></a>
 </p>
 
 <p>
-  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg"><b>Download</b></a>
+  <a href="https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/EchoLens-0.2.0-5.dmg"><b>Download</b></a>
   ·
   <a href="#installation">Install</a>
+  ·
+  <a href="#quick-actions-and-plugins">Plugins</a>
   ·
   <a href="#shortcuts-and-gestures">Shortcuts</a>
   ·
@@ -37,16 +39,16 @@ EchoLens requires **macOS 26** or later. The Release build includes both Apple s
 
 ### Install the signed release
 
-Download [EchoLens v0.1.0 (build 3)](https://github.com/Dtheme/EchoLens/releases/download/v0.1.0-build.3/EchoLens-0.1.0-3.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
+Download [EchoLens v0.2.0 (build 5)](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/EchoLens-0.2.0-5.dmg), open the DMG, and drag EchoLens into Applications. This release is signed with Developer ID and notarized by Apple. Grant microphone, system audio, or screen recording access as you use each feature.
 
 ### Build from source
 
-[Download the build 3 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.1.0-build.3.zip) for the code used in the DMG.
+[Download the build 5 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip) for the code used in the DMG.
 
-With Xcode installed, run these commands to build and open the current version on `main`.
+With Xcode installed, run these commands to build and open v0.2.0.
 
 ```sh
-git clone --branch main https://github.com/Dtheme/EchoLens.git
+git clone --branch v0.2.0 --depth 1 https://github.com/Dtheme/EchoLens.git
 cd EchoLens
 ./Scripts/build_app.sh release
 open build/EchoLens.app
@@ -60,7 +62,7 @@ The interface follows your macOS language preference for EchoLens. It supports S
 
 - **Live captions.** Press **⌥⌘T** to start or stop. Transcribe your microphone and system audio together, or capture audio from a single app. EchoGuard helps keep speaker audio out of the microphone transcript.
 - **Two-way translation.** Choose a language pair or specify a speech locale. Supported languages include Chinese, English, Japanese, Korean, French, German and Spanish. On-device models can identify speakers and attempt to separate two overlapping voices.
-- **Floating captions.** Press **⌃⇧D** to cycle between a subtitle bar, scrolling captions and hidden captions. Adjust the position, type size, text color and background opacity. Clicks on caption text pass through to the app underneath by default. Pin the bar to lock its position and keep captions visible.
+- **Floating captions.** Press **⌃⇧D** to cycle between a subtitle bar, scrolling captions and hidden captions. In **Settings → Appearance → Live captions**, preview styles, adjust colors and position, or try different scrolling speeds and lane counts. Clicks on caption text pass through to the app underneath by default. Pin the bar to lock its position and keep captions visible.
 - **Local and cloud engines.** The default engines work offline once you install speech and translation packs. They require no API key. Optional cloud services offer live interpretation or streaming text translation with recent context and custom glossaries. Keys stay in Keychain.
 - **[Quick Translate and screenshots](#quick-translate-and-screenshots).** Press **⌥ Space** to type or extract text from an image. Press **⇧⌘A** to capture a window or region and copy a translated image or its text.
 - **[Documents and subtitles](#document-and-subtitle-translation).** Press **⌃⇧F** to open PDF, DOCX, DOC, RTF, Markdown or TXT files. EchoLens recognizes text in scanned PDFs and preserves timing in SRT, VTT, ASS and SSA subtitles.
@@ -72,9 +74,55 @@ The interface follows your macOS language preference for EchoLens. It supports S
 Press **⌥ Space** to open Quick Translate. Click the source to edit, double-click a word to select it or hold **Shift** while dragging to select text. Drag anywhere to move the window. It reopens where you left it.
 
 - Press **Return** to translate immediately. When the translation is ready, press **Return** to copy it and close the window.
-- Press **↑** or **↓** to highlight the result. In multiline text, use **↑** at the start or **↓** at the end.
-- Press **⇧⌘C** to copy without closing or **Shift–Return** to insert a line break. Use **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo.
-- Quick Translate remembers its own engine. An empty window imports clipboard content by default. Turn this off in **Settings → General → Quick Translate**. If you choose a cloud engine, it receives clipboard text or locally recognized image text when no saved phrase matches.
+- Type `(128+72)*0.85` to see **170**. Press **Return** to copy the number. For `Total: 128 × 2`, the translation and **256** appear in separate rows. Use **↑ ↓** to select a result and **⇧⌘C** to copy it without closing the window.
+- Press **Shift–Return** for a line break, **⌘V** to paste text or an image, **Delete** to remove the image and **⌘Z** to undo. In multiline text, use **↑** at the start or **↓** at the end to select a result.
+- When the window opens or the input is empty, press **/** to search commands, apps and files. Press **Return** to open a result, **⌘R** to reveal a file in Finder, **Option–Return** to add it for translation or **Esc** to return to the draft. Choose **Settings → General → Show first → Search** to start in search mode.
+- In **Settings → Plugins**, toggle Calculator, File Search and App Search independently. Under **File Search → Allowed Folders**, select Desktop, Documents or Downloads. EchoLens searches names in the Spotlight index. Deselecting a folder excludes its results and keeps the macOS permission.
+- Quick Translate remembers its own engine. An empty window imports clipboard content by default and selects the imported text. Turn this off in **Settings → General → Quick Translate**. Results marked as copied from EchoLens skip automatic import. You can still paste them with **⌘V**. Opening in Search skips clipboard import.
+- Standalone calculations run locally. If you choose a cloud engine, it receives text for translation, including clipboard text or locally recognized image text, when no saved phrase matches.
+
+### Quick actions and plugins
+
+EchoLens 0.2.0 adds plugins. Press **⌥ Space** to calculate, find files or open apps. Install extra plugins or turn a task you repeat into your own command.
+
+<details>
+<summary>Use plugins, install updates and change icons</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/plugins-en-dark.png" />
+  <img src="docs/assets/screenshots/plugins-en-light.png" width="680" alt="The plugin library shows the built-in tools and three optional plugins after installation." />
+</picture>
+
+In **Settings → Plugins**, press **⌘F** to search by name or command. Click a card to see its settings, shortcuts and examples. Press Return to open a single match or **⌘[** to go back. Built-in plugins let you set calculator precision, limit file results to translatable documents and match apps by name prefix.
+
+In File Search, choose Desktop, Documents and Downloads independently. If you need broader access, **Select All and Open Settings…** selects all three folders and opens Full Disk Access. You decide whether to grant permission in [macOS System Settings](https://support.apple.com/guide/security/secddd1d86a6/web). You can deselect individual folders at any time.
+
+Download [Timestamp & Date](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/SwiftTime-1.1.3.elpk), [Web Browser](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/GoBrowser-1.1.3.elpk) or [Developer Tools](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/RustTools-1.1.3.elpk). Each plugin installs separately. See the [command examples](docs/plugins/README.md).
+
+Once enabled, try `/ts 1700000000000` to convert a timestamp or `/json {"id":42}` to format JSON. Type `/open example.com` or `/google C++ tutorials` and press **Return** to use your default browser.
+
+- Double-click a trusted `.elpk` file to review its version and commands. You can also drag packages or extracted folders into the plugin library or choose **Import or Update…**. New plugins start disabled. They run outside the sandbox, so check the source before enabling them.
+- EchoLens keeps a copy in `~/Library/Application Support/EchoLens/Plugins/`. You can remove the download. [Importing a newer version](docs/plugins/IMPORT.md) keeps compatible settings and asks for trust again if the plugin is enabled.
+- Click the icon on a plugin’s detail page to choose an image. EchoLens saves a thumbnail on your Mac and keeps it across updates. Click again to replace it or restore the default.
+
+</details>
+
+<details>
+<summary>Use AI to build a plugin you’ll love</summary>
+
+Describe what you want to type, what you want back and which result you usually copy. You could scale recipes, convert seconds to timestamps for editing or reformat meeting notes to fit your own template.
+
+[Download the skill](https://github.com/Dtheme/EchoLens/releases/download/v0.2.0/echolens-plugin.zip) and unzip it. Give a coding agent that can edit files and run commands the entire [echolens-plugin folder](Skills/echolens-plugin) and ask it to read [SKILL.md](Skills/echolens-plugin/SKILL.md). In Codex, you can also [install the skill](https://developers.openai.com/codex/skills/) at `~/.agents/skills/echolens-plugin/` and invoke `$echolens-plugin`. You don’t need to build EchoLens.
+
+> Build a duration converter. When I type `/duration 3661`, show `01:01:01` first and `1 hour 1 minute 1 second` below it. Let me turn off the second row in settings and copy the selected row with Return. Use Swift and keep calculations local. Test zero, negative values and durations over a day. Give me the source and an importable `.elpk`.
+
+The skill includes Swift, Go and Rust starters, tests and a local packager. Development requires a Mac, Python 3.9+ and the compiler for your language. Review the source before building. Double-click the package, confirm the import and enable the plugin. Press **⌥ Space**, type your command and use **↑ ↓** and **Return** to copy a result.
+
+Previews run as you type. Protocol v1 supports text results and two browser actions. Ad hoc signing works for local development. Public distribution of native code requires separate signing and notarization work. See the [development guide](docs/plugins/DEVELOPMENT.md) and [API reference](docs/plugins/API.md).
+
+</details>
+
+In **Settings → Appearance → Quick Translate**, preview translation, search and calculation results as you adjust colors, opacity, corner radius, border width and font size. Choose **Default** for the original look or **Custom** to return to your last edits. You can also hide the Echo icon beside the input independently.
 
 ### Screenshot translation
 
@@ -244,18 +292,18 @@ To build a local app bundle, run `./Scripts/build_app.sh release`. It writes `bu
 <details>
 <summary><b>Package a signed release</b></summary>
 
-The v0.1.0 DMG is signed with Developer ID and notarized by Apple. This version uses [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) for updates.
+The v0.2.0 DMG is signed with Developer ID and notarized by Apple. This version uses [GitHub Releases](https://github.com/Dtheme/EchoLens/releases) for updates.
 
-To package your own release, set up a `Developer ID Application` certificate and a `notarytool` keychain profile. The example uses the version and build number from v0.1.0. Increase the build number for each new release.
+To package your own release, set up a `Developer ID Application` certificate and a `notarytool` keychain profile. The example uses the version and build number from v0.2.0. Increase the build number for each new release.
 
 ```sh
 SIGN_IDENTITY='Developer ID Application: Team Name (TEAMID)' \
 NOTARY_KEYCHAIN_PROFILE='EchoLensNotary' \
-ECHO_LENS_VERSION=0.1.0 ECHO_LENS_BUILD=3 \
+ECHO_LENS_VERSION=0.2.0 ECHO_LENS_BUILD=5 \
 ./Scripts/package_release.sh
 ```
 
-The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.1.0-3.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
+The script signs the app and DMG, submits the DMG to Apple, then staples and verifies the ticket. For the example above, upload `build/releases/EchoLens-0.2.0-5.dmg` to your release. To enable in-app update checks in your build, set both `ECHO_LENS_UPDATE_MANIFEST_URL` and `ECHO_LENS_RELEASE_PAGE` to public HTTPS URLs before packaging, then publish the generated JSON at the manifest URL.
 
 </details>
 

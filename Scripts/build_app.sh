@@ -20,9 +20,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${ECHO_LENS_BUILD_DIR:-$ROOT/build}"
 DERIVED_DATA="$BUILD_DIR/DerivedData"
 APP="$BUILD_DIR/EchoLens.app"
-VERSION_SETTINGS=()
-if [[ -n "${ECHO_LENS_VERSION:-}" ]]; then VERSION_SETTINGS+=("MARKETING_VERSION=$ECHO_LENS_VERSION"); fi
-if [[ -n "${ECHO_LENS_BUILD:-}" ]]; then VERSION_SETTINGS+=("CURRENT_PROJECT_VERSION=$ECHO_LENS_BUILD"); fi
+BUILD_SETTINGS=()
+if [[ -n "${ECHO_LENS_VERSION:-}" ]]; then BUILD_SETTINGS+=("MARKETING_VERSION=$ECHO_LENS_VERSION"); fi
+if [[ -n "${ECHO_LENS_BUILD:-}" ]]; then BUILD_SETTINGS+=("CURRENT_PROJECT_VERSION=$ECHO_LENS_BUILD"); fi
+if [[ -n "${ECHO_LENS_SOURCE_PACKAGES:-}" ]]; then
+  BUILD_SETTINGS+=(-clonedSourcePackagesDirPath "$ECHO_LENS_SOURCE_PACKAGES" -disableAutomaticPackageResolution -skipPackageUpdates)
+fi
 mkdir -p "$BUILD_DIR"
 
 xcodebuild -project "$ROOT/EchoLens.xcodeproj" \
@@ -30,7 +33,7 @@ xcodebuild -project "$ROOT/EchoLens.xcodeproj" \
   -configuration "$CONFIG" \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$DERIVED_DATA" \
-  CODE_SIGNING_ALLOWED=NO ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} build
+  CODE_SIGNING_ALLOWED=NO ${BUILD_SETTINGS[@]+"${BUILD_SETTINGS[@]}"} build
 
 STAGING="$(mktemp -d "$BUILD_DIR/.echolens.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT

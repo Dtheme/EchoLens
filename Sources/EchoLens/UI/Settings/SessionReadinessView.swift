@@ -3,6 +3,100 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct ReadinessSample: Equatable {
+    let source: LanguageSelection
+    let target: LanguageSelection
+    let engine: TranslationEngine
+    private let configuration: CloudEngineConfig?
+    private let keyRevision: Int
+
+    @MainActor
+    init(state: AppState) {
+        engine = state.translationEngine
+        configuration = engine.isCloud ? state.cloudConfig(for: engine) : nil
+        keyRevision = state.apiKeyRevision(for: engine)
+        let checkSource = Self.preferredCheckSource(in: state)
+        (source, target) = Self.direction(from: state.languageSelection(for: checkSource),
+                                          to: state.targetLanguageSelection(for: checkSource))
+    }
+
+    @MainActor
+    private static func preferredCheckSource(in state: AppState) -> AudioSource {
+        let enabled = AudioSource.allCases.filter(state.isEnabled)
+        let candidates = enabled.isEmpty ? AudioSource.allCases : enabled
+        // Prefer validating any source configured with a non-zh/en Tier-1 language so missing language packs surface early.
+        if let multilingualSource = candidates.first(where: { src in
+            !LanguageCapabilities.doubaoSupports(
+                source: state.languageSelection(for: src),
+                target: state.targetLanguageSelection(for: src)
+            )
+        }) {
+            return multilingualSource
+        }
+        return state.micEnabled ? .microphone : .system
+    }
+
+    var text: String {
+        guard let language = source.concrete else { return "" }
+        switch language.languageCode {
+        case "zh":
+            return language.translationLanguage.maximalIdentifier.contains("Hant")
+                ? "大家好，我們現在開始今天的會議。"
+                : "大家好，我们现在开始会议。"
+        case "en":
+            return "Hello everyone, let's get started with today's meeting."
+        case "ja":
+            return "皆さん、こんにちは。本日の会議を始めましょう。"
+        case "ko":
+            return "여러분 안녕하세요, 오늘 회의를 시작하겠습니다."
+        case "fr":
+            return "Bonjour à tous, commençons la réunion d'aujourd'hui."
+        case "de":
+            return "Hallo zusammen, fangen wir mit der heutigen Besprechung an."
+        case "es":
+            return "Hola a todos, empecemos con la reunión de hoy."
+        default:
+            return Date(timeIntervalSinceReferenceDate: 0)
+                .formatted(.dateTime.weekday(.wide).month(.wide).day().year().locale(language.locale))
+        }
+    }
+
+    private static func direction(
+        from configuredSource: LanguageSelection, to configuredTarget: LanguageSelection
+    ) -> (LanguageSelection, LanguageSelection) {
+        if let concreteSource = configuredSource.concrete {
+            let targetLang = configuredTarget.concrete ?? concreteSource.counterpart
+            let safeTarget = concreteSource.matchesTranslationLanguage(targetLang)
+                ? concreteSource.counterpart
+                : targetLang
+            return (configuredSource, LanguageSelection(language: safeTarget))
+        }
+
+        let pair = configuredSource.bilingualPair ?? .chineseEnglish
+        if pair.isDefaultChineseEnglish {
+            if configuredTarget.concrete?.isChinese == true {
+                return (.english, configuredTarget)
+            }
+            let target = configuredTarget.concrete?.isChinese == false ? configuredTarget : .english
+            return (.chinese, target)
+        }
+
+        // For non-zh/en bilingual pairs (e.g. 中⇄日, 英⇄日, 中⇄韩, 英⇄法), test the secondary (foreign) leg first
+        // unless the explicit target matches `pair.secondary`.
+        let chosenSource: SpeechLanguage
+        if let explicitTarget = configuredTarget.concrete {
+            chosenSource = pair.secondary.matchesTranslationLanguage(explicitTarget) ? pair.primary : pair.secondary
+        } else {
+            chosenSource = pair.secondary
+        }
+        let resolvedTarget = configuredTarget.concrete ?? pair.counterpart(of: chosenSource)
+        return (
+            LanguageSelection(language: chosenSource),
+            LanguageSelection(language: resolvedTarget)
+        )
+    }
+}
+
 struct SessionReadinessView: View {
     static let seenKey = "hasSeenSessionReadiness"
 
@@ -24,12 +118,6 @@ struct SessionReadinessView: View {
     private var isDoubao: Bool { state.translationEngine == .doubao }
     private var sampleEngine: TranslationEngine { QuickTextTranslation.provider(for: state.translationEngine) }
 
-    private var readinessDirectionKey: [String] {
-        [state.liveLanguageScope.rawValue]
-            + AudioSource.allCases.map { state.languageSelection(for: $0).rawValue }
-            + AudioSource.allCases.map { state.targetLanguageSelection(for: $0).rawValue }
-    }
-
     private var hasDoubaoIncompatibleDirection: Bool {
         guard isDoubao else { return false }
         let enabled = AudioSource.allCases.filter(state.isEnabled)
@@ -42,91 +130,6 @@ struct SessionReadinessView: View {
         }
     }
 
-    private var preferredCheckSource: AudioSource {
-        let enabled = AudioSource.allCases.filter(state.isEnabled)
-        let candidates = enabled.isEmpty ? AudioSource.allCases : enabled
-        // Prefer validating any source configured with a non-zh/en Tier-1 language so missing language packs surface early.
-        if let multilingualSource = candidates.first(where: { src in
-            !LanguageCapabilities.doubaoSupports(
-                source: state.languageSelection(for: src),
-                target: state.targetLanguageSelection(for: src)
-            )
-        }) {
-            return multilingualSource
-        }
-        return state.micEnabled ? .microphone : .system
-    }
-
-    private static func sampleUtterance(for language: SpeechLanguage) -> String {
-        switch language.languageCode {
-        case "zh":
-            return language.translationLanguage.maximalIdentifier.contains("Hant")
-                ? "大家好，我們現在開始今天的會議。"
-                : "大家好，我们现在开始会议。"
-        case "en":
-            return "Hello everyone, let's get started with today's meeting."
-        case "ja":
-            return "皆さん、こんにちは。本日の会議を始めましょう。"
-        case "ko":
-            return "여러분 안녕하세요, 오늘 회의를 시작하겠습니다."
-        case "fr":
-            return "Bonjour à tous, commençons la réunion d'aujourd'hui."
-        case "de":
-            return "Hallo zusammen, fangen wir mit der heutigen Besprechung an."
-        case "es":
-            return "Hola a todos, empecemos con la reunión de hoy."
-        default:
-            return "Hello everyone, let's get started with today's meeting."
-        }
-    }
-
-    private var sampleSpec: (text: String, source: LanguageSelection, target: LanguageSelection) {
-        let checkSource = preferredCheckSource
-        let configuredSource = state.languageSelection(for: checkSource)
-        let configuredTarget = state.targetLanguageSelection(for: checkSource)
-
-        if let concreteSource = configuredSource.concrete {
-            let targetLang = configuredTarget.concrete ?? concreteSource.counterpart
-            let safeTarget = concreteSource.matchesTranslationLanguage(targetLang)
-                ? concreteSource.counterpart
-                : targetLang
-            let sampleSource = Self.hasDedicatedSample(for: concreteSource) ? concreteSource : .english
-            return (
-                Self.sampleUtterance(for: sampleSource),
-                LanguageSelection(language: sampleSource),
-                LanguageSelection(language: safeTarget)
-            )
-        }
-
-        let pair = configuredSource.bilingualPair ?? .chineseEnglish
-        if pair.isDefaultChineseEnglish {
-            if configuredTarget.concrete?.isChinese == true {
-                return (Self.sampleUtterance(for: .english), .english, .chinese)
-            }
-            let target = configuredTarget.concrete?.isChinese == false ? configuredTarget : .english
-            return (Self.sampleUtterance(for: .chinese), .chinese, target)
-        }
-
-        // For non-zh/en bilingual pairs (e.g. 中⇄日, 英⇄日, 中⇄韩, 英⇄法), test the secondary (foreign) leg first
-        // unless the explicit target matches `pair.secondary`.
-        let chosenSource: SpeechLanguage
-        if let explicitTarget = configuredTarget.concrete {
-            chosenSource = pair.secondary.matchesTranslationLanguage(explicitTarget) ? pair.primary : pair.secondary
-        } else {
-            chosenSource = pair.secondary
-        }
-        let resolvedTarget = configuredTarget.concrete ?? pair.counterpart(of: chosenSource)
-        return (
-            Self.sampleUtterance(for: chosenSource),
-            LanguageSelection(language: chosenSource),
-            LanguageSelection(language: resolvedTarget)
-        )
-    }
-
-    private static func hasDedicatedSample(for language: SpeechLanguage) -> Bool {
-        ["zh", "en", "ja", "ko", "fr", "de", "es"].contains(language.languageCode)
-    }
-
     private var engineStatus: String? {
         let engine = state.translationEngine
         if isDoubao && hasDoubaoIncompatibleDirection {
@@ -134,8 +137,9 @@ struct SessionReadinessView: View {
         }
         guard engine.isCloud else { return nil }
         let config = state.cloudConfig(for: engine)
-        let ready = config.isReady(for: engine, apiKey: KeychainStore.apiKey(for: engine, baseURL: config.baseURL))
-        return ready ? L10n.tr("已就绪") : L10n.tr("未配置密钥")
+        guard let key = KeychainStore.apiKey(for: engine, baseURL: config.baseURL),
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return L10n.tr("未配置密钥") }
+        return config.isReady(for: engine, apiKey: key) ? L10n.tr("已就绪") : L10n.tr("请检查 Base URL 和模型名称")
     }
 
     var body: some View {
@@ -188,7 +192,7 @@ struct SessionReadinessView: View {
                 .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    let spec = sampleSpec
+                    let spec = ReadinessSample(state: state)
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(isDoubao ? L10n.tr("豆包同传连接") : (sampleEngine.isCloud ? L10n.tr("云端试译") : L10n.tr("离线试译")))
@@ -269,19 +273,18 @@ struct SessionReadinessView: View {
         .onDisappear {
             audioTask?.cancel()
             sampleTask?.cancel()
+            sampleTask = nil
         }
         .onChange(of: state.micEnabled) { resetAudioCheck(.microphone) }
         .onChange(of: state.systemEnabled) { resetAudioCheck(.system) }
+        .onChange(of: state.micDeviceUID) { resetAudioCheck(.microphone) }
+        .onChange(of: state.systemAudioAppBundleID) { resetAudioCheck(.system) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshMicrophoneCheck()
         }
-        .onChange(of: state.translationEngine) {
+        .onChange(of: ReadinessSample(state: state)) {
             sampleTask?.cancel()
-            sampleResult = nil
-            sampleError = nil
-        }
-        .onChange(of: readinessDirectionKey) {
-            sampleTask?.cancel()
+            sampleTask = nil
             sampleResult = nil
             sampleError = nil
         }
@@ -357,45 +360,41 @@ struct SessionReadinessView: View {
     }
 
     private func testSample() {
+        guard sampleTask == nil else { return }
         sampleError = nil
         sampleResult = nil
-        if isDoubao {
-            let config = state.cloudConfig(for: .doubao)
-            guard let key = KeychainStore.apiKey(for: .doubao, baseURL: config.baseURL)?
-                .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
-                sampleErrorSection = .translation
-                sampleError = L10n.tr("豆包同传缺少 API Key。")
-                return
-            }
-            sampleTask = Task { @MainActor in
-                defer { sampleTask = nil }
-                do {
-                    try await DoubaoInterpretation.checkConnection(apiKey: key)
-                    sampleResult = L10n.tr("豆包同传连接正常")
-                } catch is CancellationError {
-                    return
-                } catch {
-                    sampleErrorSection = .translation
-                    sampleError = error.localizedDescription
-                }
-            }
-            return
-        }
-
-        let spec = sampleSpec
-        let engine = sampleEngine
+        let spec = ReadinessSample(state: state)
         sampleTask = Task { @MainActor in
-            defer { sampleTask = nil }
+            defer { if !Task.isCancelled { sampleTask = nil } }
+            guard !Task.isCancelled, spec == ReadinessSample(state: state) else { return }
             do {
-                sampleResult = try await QuickTextTranslation.translate(spec.text, from: spec.source, to: spec.target,
-                                                                        state: state, engine: engine,
-                                                                        useGlossary: false).text
+                let result: String
+                if spec.engine == .doubao {
+                    let config = state.cloudConfig(for: .doubao)
+                    guard let key = KeychainStore.apiKey(for: .doubao, baseURL: config.baseURL)?
+                        .trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else {
+                        sampleErrorSection = .translation
+                        sampleError = L10n.tr("豆包同传缺少 API Key。")
+                        return
+                    }
+                    try await DoubaoInterpretation.checkConnection(apiKey: key)
+                    result = L10n.tr("豆包同传连接正常")
+                } else {
+                    result = try await QuickTextTranslation.translate(
+                        spec.text, from: spec.source, to: spec.target, state: state,
+                        engine: spec.engine, useGlossary: false
+                    ).text
+                }
+                guard !Task.isCancelled, spec == ReadinessSample(state: state) else { return }
+                sampleResult = result
             } catch is CancellationError {
                 return
             } catch {
-                sampleErrorSection = QuickTextTranslation.configurationDestination(for: error).map {
-                    $0 == .cloud ? .translation : .language
-                }
+                guard !Task.isCancelled, spec == ReadinessSample(state: state) else { return }
+                sampleErrorSection = spec.engine == .doubao ? .translation
+                    : QuickTextTranslation.configurationDestination(for: error).map {
+                        $0 == .cloud ? .translation : .language
+                    }
                 sampleError = error.localizedDescription
             }
         }
@@ -516,9 +515,7 @@ private struct DiagnosticReportPreview: View {
                 Button(L10n.tr("关闭")) { dismiss() }
                 Spacer()
                 Button(L10n.tr("复制")) {
-                    let clipboard = NSPasteboard.general
-                    clipboard.clearContents()
-                    status = clipboard.setString(report, forType: .string) ? L10n.tr("已复制") : L10n.tr("复制失败")
+                    status = QuickTranslationClipboard.copyGeneratedText(report) ? L10n.tr("已复制") : L10n.tr("复制失败")
                 }
                 Button(L10n.tr("导出…"), action: export)
             }

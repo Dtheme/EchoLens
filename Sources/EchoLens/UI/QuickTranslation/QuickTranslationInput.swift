@@ -4,15 +4,26 @@ import SwiftUI
 struct QuickTranslationInput: NSViewRepresentable {
     static let minimumHeight: CGFloat = 24
 
+    static func lineHeight(for size: CGFloat) -> CGFloat {
+        max(minimumHeight, ceil(size * 1.25) + 2)
+    }
+
     let text: String
     let focusRequest: Int
     let foreground: NSColor
     let caret: NSColor
-    let onEdit: (String, Bool) -> Void
+    let onEdit: (_ text: String, _ composing: Bool, _ replacesAll: Bool) -> Void
     let onPaste: (String) -> Void
     let onPasteImage: () -> Void
     let onPasteUnavailable: () -> Void
     let onHeightChange: (CGFloat) -> Void
+    var onRestore: ((String) -> Void)?
+    var undoGeneration = 0
+    var fontSize: CGFloat = 17
+    var isSearch = false
+    var isActive = true
+    var selectImportedText = false
+    var prompt = L10n.tr("搜应用、文件、指令，或输入算式")
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -34,7 +45,7 @@ struct QuickTranslationInput: NSViewRepresentable {
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticSpellingCorrectionEnabled = false
-        editor.font = .systemFont(ofSize: 17)
+        editor.font = .systemFont(ofSize: fontSize)
         editor.textColor = foreground
         editor.insertionPointColor = caret
         let paragraph = NSMutableParagraphStyle()
@@ -46,8 +57,17 @@ struct QuickTranslationInput: NSViewRepresentable {
         editor.isVerticallyResizable = true
         editor.isHorizontallyResizable = false
         editor.autoresizingMask = [.width]
-        editor.setAccessibilityLabel(L10n.tr("原文输入"))
-        editor.setAccessibilityIdentifier("quick-translation-source")
+        editor.isSearch = isSearch
+        if isSearch {
+            scroll.hasVerticalScroller = false
+            editor.isVerticallyResizable = false
+            editor.isHorizontallyResizable = true
+            editor.textContainer?.widthTracksTextView = false
+            editor.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                                        height: Self.lineHeight(for: fontSize))
+        }
+        editor.setAccessibilityLabel(prompt)
+        editor.setAccessibilityIdentifier(isSearch ? "quick-actions-query" : "quick-translation-source")
         scroll.documentView = editor
         return scroll
     }
@@ -55,7 +75,19 @@ struct QuickTranslationInput: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? Editor else { return }
         let coordinator = context.coordinator
+        if coordinator.parent.prompt != prompt { editor.setAccessibilityLabel(prompt) }
+        if coordinator.parent.undoGeneration != undoGeneration { coordinator.undo.removeAllActions() }
         coordinator.parent = self
+        scroll.isHidden = !isActive
+        guard isActive else { return }
+        if editor.font?.pointSize != fontSize, !editor.hasMarkedText() {
+            editor.font = .systemFont(ofSize: fontSize)
+            if isSearch {
+                editor.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude,
+                                                            height: Self.lineHeight(for: fontSize))
+            }
+            editor.invalidateMeasurement()
+        }
         editor.onPaste = { [weak coordinator] text in
             coordinator?.rememberEdit(text, composing: false)
             onPaste(text)
@@ -73,7 +105,9 @@ struct QuickTranslationInput: NSViewRepresentable {
             coordinator.applyingExternalText = true
             editor.string = text
             editor.invalidateMeasurement()
-            editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+            let length = text.utf16.count
+            editor.setSelectedRange(selectImportedText ? NSRange(location: 0, length: length)
+                                                      : NSRange(location: length, length: 0))
             coordinator.undo.removeAllActions()
             coordinator.rememberEdit(text, composing: false)
             coordinator.applyingExternalText = false
@@ -86,7 +120,8 @@ struct QuickTranslationInput: NSViewRepresentable {
         coordinator.lastFocus = focusRequest
 
         Task { @MainActor [weak editor] in
-            guard let editor, let window = editor.window, window.isKeyWindow else { return }
+            guard let editor, !editor.isHiddenOrHasHiddenAncestor, let window = editor.window,
+                  window.isKeyWindow || (window is QuickTranslationPanel && window.isVisible) else { return }
             if window.firstResponder !== editor { window.makeFirstResponder(editor) }
         }
     }
@@ -114,12 +149,16 @@ struct QuickTranslationInput: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         fileprivate func reportEdit(from editor: Editor) {
-            guard !editor.pasting, !applyingExternalText else { return }
+            guard parent.isActive, !editor.pasting, !applyingExternalText else { return }
             let text = editor.string
             let composing = editor.hasMarkedText()
             guard text != lastText || composing != lastMarked else { return }
             rememberEdit(text, composing: composing)
-            parent.onEdit(text, composing)
+            if let onRestore = parent.onRestore, undo.isUndoing || undo.isRedoing {
+                onRestore(text)
+            } else {
+                parent.onEdit(text, composing, editor.replacesAll)
+            }
         }
 
         func rememberEdit(_ text: String, composing: Bool) {
@@ -143,34 +182,45 @@ struct QuickTranslationInput: NSViewRepresentable {
             guard let editor = documentView as? Editor else { return }
             let viewport = contentSize
             editor.minSize = NSSize(width: 0, height: viewport.height)
-            if editor.frame.width != viewport.width || editor.frame.height < viewport.height {
-                editor.setFrameSize(NSSize(width: viewport.width, height: max(viewport.height, editor.frame.height)))
+            let width = editor.isSearch ? max(viewport.width, editor.frame.width) : viewport.width
+            if editor.frame.width != width || editor.frame.height < viewport.height {
+                editor.setFrameSize(NSSize(width: width, height: max(viewport.height, editor.frame.height)))
             }
             editor.measureHeight()
         }
     }
 
-    fileprivate final class Editor: NSTextView {
+    final class Editor: NSTextView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let panel = window as? QuickTranslationPanel else { return }
+            if isSearch { panel.searchEditor = self }
+            else { panel.sourceEditor = self }
+        }
 
         var onPaste: ((String) -> Void)?
         var onPasteImage: (() -> Void)?
         var onPasteUnavailable: (() -> Void)?
         var onCompositionChange: (() -> Void)?
         var onMeasuredHeight: ((CGFloat) -> Void)?
+        var isSearch = false
+        private(set) var wrapsText = false
         private(set) var pasting = false
+        private(set) var replacesAll = false
         private var readPastedText = false
 
         private var measuredWidth: CGFloat?
         func invalidateMeasurement() { measuredWidth = nil }
 
         func measureHeight() {
-            guard frame.width > 0, let layoutManager, let textContainer,
+            guard !isSearch, frame.width > 0, let layoutManager, let textContainer,
                   textContainer.size.width > 0, measuredWidth != textContainer.size.width else { return }
             measuredWidth = textContainer.size.width
             // The field stops growing at three lines. Leave the rest of a long paste to the scroll view.
-            let visible = CGRect(x: 0, y: 0, width: textContainer.size.width,
-                                 height: QuickTranslationInput.minimumHeight * 5)
+            let lineHeight = QuickTranslationInput.lineHeight(for: font?.pointSize ?? 17)
+            let visible = CGRect(x: 0, y: 0, width: textContainer.size.width, height: lineHeight * 5)
             layoutManager.ensureLayout(forBoundingRect: visible, in: textContainer)
             let range = layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: visible, in: textContainer)
             let lineSpacing = defaultParagraphStyle?.lineSpacing ?? 0
@@ -189,10 +239,19 @@ struct QuickTranslationInput: NSViewRepresentable {
             if lines < 3, layoutManager.extraLineFragmentTextContainer === textContainer {
                 bottom = max(bottom, layoutManager.extraLineFragmentRect.maxY)
             }
-            onMeasuredHeight?(max(QuickTranslationInput.minimumHeight, ceil(bottom + textContainerInset.height * 2)))
+            wrapsText = lines > 1
+            onMeasuredHeight?(max(lineHeight, ceil(bottom + textContainerInset.height * 2)))
+        }
+
+        private func coversEntireSource(_ replacementRange: NSRange) -> Bool {
+            guard !isSearch, !pasting, !string.isEmpty else { return false }
+            let range = replacementRange.location == NSNotFound ? selectedRange() : replacementRange
+            return range.location == 0 && range.length == string.utf16.count
         }
 
         override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+            replacesAll = coversEntireSource(replacementRange)
+            defer { replacesAll = false }
             super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
             onCompositionChange?()
         }
@@ -205,6 +264,8 @@ struct QuickTranslationInput: NSViewRepresentable {
 
         override func insertText(_ string: Any, replacementRange: NSRange) {
             let hadMark = hasMarkedText()
+            replacesAll = coversEntireSource(replacementRange)
+            defer { replacesAll = false }
             super.insertText(string, replacementRange: replacementRange)
             if hadMark { onCompositionChange?() }
         }
@@ -222,12 +283,26 @@ struct QuickTranslationInput: NSViewRepresentable {
         }
 
         override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            // Drops and Services can enter through readSelection without calling paste.
+            let directImport = !isSearch && !pasting
+            if directImport { pasting = true }
             let didRead = super.readSelection(from: pasteboard, type: type)
-            if pasting && didRead { readPastedText = true }
+            if directImport {
+                pasting = false
+                if didRead { onPaste?(string) }
+            } else if pasting && didRead {
+                readPastedText = true
+            }
             return didRead
         }
 
         private func reportPaste(_ insert: () -> Void) {
+            guard !isHiddenOrHasHiddenAncestor else { return }
+            if isSearch {
+                guard let text = NSPasteboard.general.string(forType: .string) else { return }
+                insertText(text.components(separatedBy: .newlines).joined(separator: " "), replacementRange: selectedRange())
+                return
+            }
             guard !pasting else {
                 insert()
                 return

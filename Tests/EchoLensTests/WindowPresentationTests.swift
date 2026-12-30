@@ -4,6 +4,45 @@ import Testing
 
 @MainActor
 struct WindowPresentationTests {
+    @Test func waitsForTheVisibleSceneAndIgnoresStaleWindows() async throws {
+        _ = NSApplication.shared
+        func scene(_ id: String) -> NSWindow {
+            let frame = CGRect(x: -30_000, y: -30_000, width: 100, height: 100)
+            let window = NSWindow(contentRect: frame, styleMask: .titled, backing: .buffered, defer: false)
+            window.identifier = NSUserInterfaceItemIdentifier(id)
+            window.alphaValue = 0
+            window.isExcludedFromWindowsMenu = true
+            return window
+        }
+        let hidden = scene(WindowID.history)
+        let settings = scene(WindowID.settings)
+        let history = scene(WindowID.history)
+        settings.orderBack(nil)
+        defer {
+            settings.orderOut(nil)
+            history.orderOut(nil)
+        }
+        var attempts = 0
+        let selected = try await waitForWorkspaceWindow(WindowID.history) {
+            attempts += 1
+            if attempts == 2 { history.orderBack(nil) }
+            return [settings, hidden, history]
+        }
+        #expect(attempts == 2)
+        #expect(selected === history)
+    }
+
+    @Test func supersededPresentationDoesNotLookUpOrRaiseAWindow() async {
+        let pending = Task { @MainActor in
+            try await waitForWorkspaceWindow(WindowID.documentTranslation) {
+                Issue.record("Cancelled presentation queried the window list")
+                return []
+            }
+        }
+        pending.cancel()
+        await #expect(throws: CancellationError.self) { try await pending.value }
+    }
+
     @Test func targetsOnlyTheRequestedWorkspaceScene() {
         _ = NSApplication.shared
         let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)

@@ -100,11 +100,12 @@ enum BatchSessionExporter {
         if let title = session.customTitle.map(sanitizedTitle), !title.isEmpty {
             base += "_\(title)"
         }
-        return "\(base).\(format.fileExtension)"
+        return exportFilename(stem: base, suffix: "." + format.fileExtension)
     }
 
     private nonisolated static func sanitizedTitle(_ title: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.newlines).union(.controlCharacters)
+            .subtracting(CharacterSet(charactersIn: "\u{200C}\u{200D}"))
         let cleaned = title.unicodeScalars.map { forbidden.contains($0) ? "-" : String($0) }.joined()
             .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
         return String(cleaned.prefix(60))
@@ -117,7 +118,7 @@ enum BatchSessionExporter {
         var candidate = name
         var counter = 2
         while taken.contains(candidate.lowercased()) || fileManager.fileExists(atPath: folder.appending(path: candidate).path) {
-            candidate = "\(stem) (\(counter)).\(ext)"
+            candidate = exportFilename(stem: stem, suffix: " (\(counter)).\(ext)")
             counter += 1
         }
         taken.insert(candidate.lowercased())

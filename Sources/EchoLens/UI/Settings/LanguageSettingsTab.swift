@@ -60,49 +60,44 @@ struct LanguageSettingsTab: View {
     var body: some View {
         @Bindable var bindableState = state
         SettingsPane {
-            SettingsGroup(L10n.tr("实时翻译方向")) {
-                VStack(alignment: .leading, spacing: 12) {
-                    LabeledContent(L10n.tr("适用范围")) {
-                        EchoSegmentedPicker(
-                            L10n.tr("语言适用范围"), selection: applyingLanguageChanges($bindableState.liveLanguageScope),
-                            options: LiveLanguageScope.allCases
-                        ) { $0 == .shared ? L10n.tr("所有音源") : L10n.tr("按音源") }
+            SettingsGroup(L10n.tr("实时翻译方向"), symbol: "arrow.left.arrow.right") {
+                settingsPicker(
+                    L10n.tr("语言适用范围"), selection: applyingLanguageChanges($bindableState.liveLanguageScope),
+                    options: LiveLanguageScope.allCases
+                ) { $0 == .shared ? L10n.tr("所有音源") : L10n.tr("按音源") }
+            } content: {
+                if state.liveLanguageScope == .shared {
+                    directionEditor(
+                        reading: $bindableState.sharedSourceLanguage,
+                        writing: $bindableState.sharedTargetLanguage
+                    )
+                } else {
+                    directionEditor(
+                        title: AudioSource.microphone.displayName,
+                        reading: $bindableState.micLanguage,
+                        writing: $bindableState.micTargetLanguage
+                    )
+
+                    directionEditor(
+                        title: AudioSource.system.displayName,
+                        reading: $bindableState.systemLanguage,
+                        writing: $bindableState.systemTargetLanguage
+                    )
+
+                    if canSwapDirections {
+                        Button(L10n.tr("互换两路翻译方向")) {
+                            applyLanguageChange { state.swapLanguages() }
+                        }
                         .controlSize(.small)
                     }
+                }
 
-                    if state.liveLanguageScope == .shared {
-                        directionEditor(
-                            reading: $bindableState.sharedSourceLanguage,
-                            writing: $bindableState.sharedTargetLanguage
-                        )
-                    } else {
-                        directionEditor(
-                            title: AudioSource.microphone.displayName,
-                            reading: $bindableState.micLanguage,
-                            writing: $bindableState.micTargetLanguage
-                        )
-
-                        directionEditor(
-                            title: AudioSource.system.displayName,
-                            reading: $bindableState.systemLanguage,
-                            writing: $bindableState.systemTargetLanguage
-                        )
-
-                        if canSwapDirections {
-                            Button(L10n.tr("互换两路翻译方向")) {
-                                applyLanguageChange { state.swapLanguages() }
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-
-                    if hasDoubaoIncompatibleActiveDirection {
-                        doubaoEngineSwitchCallout
-                    }
+                if hasDoubaoIncompatibleActiveDirection {
+                    doubaoEngineSwitchCallout
                 }
             }
 
-            SettingsGroup(L10n.tr("Apple 离线语言包")) {
+            SettingsGroup(L10n.tr("Apple 离线语言包"), symbol: "arrow.down.circle") {
                 ForEach(packDirections, id: \.self) { direction in
                     TranslationDownloadButton(from: direction.source, to: direction.target)
                 }

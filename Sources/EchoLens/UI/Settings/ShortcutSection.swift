@@ -15,26 +15,31 @@ struct ShortcutSection: Identifiable {
     }
 
     let title: String
+    let symbol: String
     var actions: [HotkeyManager.Action] = []
     var commands: [Command] = []
     var id: String { title }
 
     static let all: [Self] = [
-        .init(title: L10n.tr("实时翻译"), actions: [
+        .init(title: L10n.tr("实时翻译"), symbol: "waveform", actions: [
             .startStopTranslation, .adjustSubtitleLayout, .cycleDisplayMode, .toggleSubtitleHistory
         ], commands: [
             .init(L10n.tr("悬停回看未固定的字幕条"), "⌥", hold: true)
         ]),
-        .init(title: L10n.tr("翻译工具"), actions: [
+        .init(title: L10n.tr("翻译工具"), symbol: "square.grid.2x2", actions: [
             .quickTranslation, .regionQuickTranslation, .documentTranslation, .translationHistory
         ]),
-        .init(title: L10n.tr("Echo 快译"), commands: [
-            .init(L10n.tr("翻译或复制译文并关闭"), "↩"),
+        .init(title: L10n.tr("Echo 快译"), symbol: "character.textbox", commands: [
+            .init(L10n.tr("翻译或复制选中结果并关闭"), "↩"),
             .init(L10n.tr("重新翻译"), "⌘ ↩"),
+            .init(L10n.tr("打开搜索"), "/"),
+            .init(L10n.tr("返回快译"), "Esc"),
+            .init(L10n.tr("在访达中显示原文件"), "⌘ R"),
+            .init(L10n.tr("加入待译"), "⌥ ↩"),
             .init(L10n.tr("原文换行"), "⇧ ↩"),
             .init(L10n.tr("拖动选取原文"), "⇧", hold: true),
-            .init(L10n.tr("选中译文"), "↑", "↓"),
-            .init(L10n.tr("复制译文并保留窗口"), "⇧⌘ C"),
+            .init(L10n.tr("选择结果"), "↑", "↓"),
+            .init(L10n.tr("复制选中结果并保留窗口"), "⇧⌘ C"),
             .init(L10n.tr("粘贴文字或图片"), "⌘ V"),
             .init(L10n.tr("移除图片"), "⌫", "⌦"),
             .init(L10n.tr("撤销清除"), "⌘ Z"),
@@ -42,12 +47,12 @@ struct ShortcutSection: Identifiable {
             .init(L10n.tr("保存常用译法"), "↩"),
             .init(L10n.tr("取消常用译法编辑"), "Esc")
         ]),
-        .init(title: L10n.tr("截屏翻译 · 取景"), commands: [
+        .init(title: L10n.tr("截屏翻译 · 取景"), symbol: "viewfinder", commands: [
             .init(L10n.tr("暂停窗口吸附"), "⌥", hold: true),
             .init(L10n.tr("拖动时移动选区"), L10n.tr("空格"), hold: true),
             .init(L10n.tr("取消截屏"), "Esc")
         ]),
-        .init(title: L10n.tr("截屏翻译 · 结果"), commands: [
+        .init(title: L10n.tr("截屏翻译 · 结果"), symbol: "photo", commands: [
             .init(L10n.tr("选择译图"), "↑"),
             .init(L10n.tr("选择译文"), "↓"),
             .init(L10n.tr("复制所选并关闭"), "↩"),
@@ -60,7 +65,7 @@ struct ShortcutSection: Identifiable {
             .init(L10n.tr("编辑时换行"), "⇧ ↩"),
             .init(L10n.tr("返回或关闭截屏结果"), "Esc")
         ]),
-        .init(title: L10n.tr("文档翻译 · 文件"), commands: [
+        .init(title: L10n.tr("文档翻译 · 文件"), symbol: "doc.text", commands: [
             .init(L10n.tr("添加文件"), "⌘ O"),
             .init(L10n.tr("显示或隐藏文件列表"), "⌃⌘ S"),
             .init(L10n.tr("移除列表中选定的文件"), "⌫"),
@@ -68,7 +73,7 @@ struct ShortcutSection: Identifiable {
             .init(L10n.tr("停止翻译"), "⌘ ."),
             .init(L10n.tr("导出"), "⌘ S")
         ]),
-        .init(title: L10n.tr("文档翻译 · 阅读与编辑"), commands: [
+        .init(title: L10n.tr("文档翻译 · 阅读与编辑"), symbol: "square.and.pencil", commands: [
             .init(L10n.tr("目录与文件操作"), "⇧⌘ O"),
             .init(L10n.tr("查找原文和译文"), "⌘ F"),
             .init(L10n.tr("上一处匹配或差异"), "⇧⌘ G"),
@@ -81,7 +86,7 @@ struct ShortcutSection: Identifiable {
             .init(L10n.tr("完成译文编辑"), "⌘ ↩"),
             .init(L10n.tr("取消译文编辑"), "Esc")
         ]),
-        .init(title: L10n.tr("翻译记录"), commands: [
+        .init(title: L10n.tr("翻译记录"), symbol: "clock.arrow.circlepath", commands: [
             .init(L10n.tr("搜索会话"), "⌘ F"),
             .init(L10n.tr("刷新会话"), "⌘ R"),
             .init(L10n.tr("切换会话"), "↑", "↓"),
@@ -94,7 +99,7 @@ struct ShortcutSection: Identifiable {
             .init(L10n.tr("清空搜索、关闭查找或退出多选"), "Esc"),
             .init(L10n.tr("取消编辑"), "Esc")
         ]),
-        .init(title: L10n.tr("通用"), commands: [
+        .init(title: L10n.tr("通用"), symbol: "gearshape", commands: [
             .init(L10n.tr("打开设置"), "⌘ ,"),
             .init(L10n.tr("切换设置侧栏页面"), "↑", "↓"),
             .init(L10n.tr("完成会前检查"), "↩"),

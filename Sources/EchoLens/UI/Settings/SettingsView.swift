@@ -3,6 +3,7 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable, Identifiable {
     case general
     case shortcuts
+    case plugins
     case audio
     case language
     case translation
@@ -14,6 +15,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return L10n.tr("通用")
         case .shortcuts: return L10n.tr("快捷键")
+        case .plugins: return L10n.tr("插件")
         case .audio: return L10n.tr("音频")
         case .language: return L10n.tr("语言")
         case .translation: return L10n.tr("翻译")
@@ -25,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .shortcuts: return "keyboard"
+        case .plugins: return "puzzlepiece.extension"
         case .audio: return "waveform"
         case .language: return "character.bubble"
         case .translation: return "globe"
@@ -35,6 +38,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @Binding var selection: SettingsSection
+    @Environment(AppState.self) private var state
     @FocusState private var focusedSection: SettingsSection?
 
     var body: some View {
@@ -42,18 +46,15 @@ struct SettingsView: View {
             sidebar
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(selection.title)
-                    .font(.system(size: 26, weight: .semibold))
-                    .tracking(-0.3)
-                    .accessibilityAddTraits(.isHeader)
-                    .settingsColumn()
-                    .padding(.top, 25)
-                    .padding(.bottom, 18)
+                if selection != .plugins {
+                    Text(selection.title).settingsPageTitle()
+                }
 
                 Group {
                     switch selection {
                     case .general: GeneralSettingsTab(settingsSection: $selection)
                     case .shortcuts: ShortcutSettings()
+                    case .plugins: PluginSettingsTab()
                     case .audio: AudioSettingsTab()
                     case .language: LanguageSettingsTab()
                     case .translation: TranslationSettingsTab()
@@ -74,6 +75,7 @@ struct SettingsView: View {
             ForEach(SettingsSection.allCases) { section in
                 let selected = selection == section
                 Button {
+                    if section == .plugins { state.pluginSettingsID = nil }
                     selection = section
                     focusedSection = section
                 } label: {
@@ -176,6 +178,15 @@ struct SettingsDisclosureStyle: DisclosureGroupStyle {
 }
 
 extension View {
+    func settingsPageTitle() -> some View {
+        font(.system(size: 26, weight: .semibold))
+            .tracking(-0.3)
+            .accessibilityAddTraits(.isHeader)
+            .settingsColumn()
+            .padding(.top, 25)
+            .padding(.bottom, 18)
+    }
+
     func settingsColumn() -> some View {
         frame(maxWidth: 900, alignment: .leading)
             .padding(.horizontal, 26)
@@ -183,28 +194,94 @@ extension View {
     }
 }
 
-struct SettingsGroup<Content: View>: View {
-    let title: String?
+struct SettingsGroupHeader<Tools: View>: View {
+    let title: String
+    let symbol: String
+    @ViewBuilder let tools: Tools
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(EchoPanelPalette.liveDot)
+                .frame(width: 21)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            tools
+        }
+        .padding(.leading, 2)
+        .frame(minHeight: 28)
+    }
+}
+
+struct SettingsGroup<Tools: View, Content: View>: View {
+    let title: String
+    let symbol: String
+    let verticalPadding: CGFloat
+    let tools: Tools
     let content: Content
 
-    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+    init(
+        _ title: String, symbol: String, verticalPadding: CGFloat = 18,
+        @ViewBuilder tools: () -> Tools = { EmptyView() },
+        @ViewBuilder content: () -> Content
+    ) {
         self.title = title
+        self.symbol = symbol
+        self.verticalPadding = verticalPadding
+        self.tools = tools()
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            if let title {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-            }
-            content
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsGroupHeader(title: title, symbol: symbol) { tools }
+            VStack(alignment: .leading, spacing: 13) { content }
+                .padding(.horizontal, 20)
+                .padding(.vertical, verticalPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EchoPanelPalette.module, in: .rect(cornerRadius: PanelMetrics.groupRadius))
+    }
+}
+
+@MainActor
+func settingsPicker<Option: Hashable>(
+    _ title: String, selection: Binding<Option>, options: [Option], label: @escaping (Option) -> String
+) -> some View {
+    ViewThatFits(in: .horizontal) {
+        EchoSegmentedPicker(title, selection: selection, options: options, optionTitle: label)
+            .fixedSize()
+            .controlSize(.small)
+        EchoMenuPicker(title, selection: selection, options: options, optionTitle: label)
+    }
+}
+
+@MainActor
+func settingsSliderRow(
+    _ title: String,
+    value: Binding<Double>,
+    in range: ClosedRange<Double>,
+    step: Double,
+    displayValue: String,
+    onEditingChanged: @escaping (Bool) -> Void = { _ in }
+) -> some View {
+    LabeledContent(title) {
+        HStack(spacing: 10) {
+            EchoSlider(value: value, in: range, step: step, label: title,
+                       accessibilityValue: displayValue, onEditingChanged: onEditingChanged)
+                .frame(minWidth: 84, idealWidth: 150, maxWidth: 240)
+
+            Text(displayValue)
+                .font(.subheadline.monospacedDigit())
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: 58, alignment: .trailing)
+                .accessibilityHidden(true)
+        }
     }
 }
 

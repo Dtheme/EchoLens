@@ -4,6 +4,7 @@ build/
 xcuserdata/
 .DS_Store
 .worktrees/
+/Private/
 
 # Unused artwork from before the project rename.
 /Assets/EchoLens-Poster.jpg

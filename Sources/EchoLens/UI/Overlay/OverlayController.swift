@@ -209,8 +209,9 @@ final class OverlayController {
             onCopy: { [weak self] in
                 guard let store = self?.danmakuStore,
                       let bullet = store.bullets.first(where: { $0.id == store.hoveredID }) else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(bullet.translation ?? bullet.original, forType: .string)
+                let translation = bullet.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = translation.flatMap { $0.isEmpty ? nil : $0 } ?? bullet.original
+                if !QuickTranslationClipboard.copyGeneratedText(text) { NSSound.beep() }
             },
             onSwitchToSubtitle: { [weak self] in self?.state.displayMode = .subtitleBar }
         )

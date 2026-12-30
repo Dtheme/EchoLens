@@ -196,10 +196,10 @@ struct SubtitleHistoryCardView: View {
     }
 
     private func copyCaption(_ caption: Caption) {
-        let translation = caption.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let content = translation.flatMap { $0.isEmpty ? nil : $0 } ?? caption.original
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(content, forType: .string)
+        guard QuickTranslationClipboard.copyGeneratedText(caption.readableTranslation ?? caption.original) else {
+            NSSound.beep()
+            return
+        }
 
         copiedID = caption.id
         resetCopyTask?.cancel()
@@ -225,7 +225,7 @@ private struct SubtitleHistoryRow: View {
     @State private var isHovered = false
 
     var body: some View {
-        let hasTranslation = caption.translation?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        let hasTranslation = caption.readableTranslation != nil
         let primarySize = min(max(14, style.fontSize * 0.78), 22)
 
         Button(action: onCopy) {

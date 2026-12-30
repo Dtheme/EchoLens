@@ -314,6 +314,7 @@ extension View {
 
 private struct EchoTextFieldChrome: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var isFocused: Bool
 
     let focus: FocusState<Bool>.Binding?
@@ -321,6 +322,8 @@ private struct EchoTextFieldChrome: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 7)
         let fieldFocus = focus ?? $isFocused
+        let focused = isEnabled && fieldFocus.wrappedValue
+        let border = Color.primary.opacity(contrast == .increased ? 0.6 : 0.13)
 
         content
             .textFieldStyle(.plain)
@@ -336,7 +339,8 @@ private struct EchoTextFieldChrome: ViewModifier {
                     .accessibilityHidden(true)
             }
             .overlay {
-                shape.strokeBorder(.primary.opacity(0.13), lineWidth: 1)
+                shape.strokeBorder(focused ? Color(nsColor: .keyboardFocusIndicatorColor) : border,
+                                   lineWidth: focused ? 2 : 1)
                     .allowsHitTesting(false)
             }
     }

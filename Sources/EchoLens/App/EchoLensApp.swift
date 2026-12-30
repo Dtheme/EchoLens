@@ -116,41 +116,70 @@ extension NSScreen {
     }
 }
 
-@MainActor private var pendingWorkspaceWindow: String?
+@MainActor private var pendingWorkspaceWindow: (id: String, task: Task<Void, Never>)?
 
 @MainActor
 func showWorkspaceWindow(_ id: String, with openWindow: OpenWindowAction) {
-    dismissMenuBarPopover()
-    pendingWorkspaceWindow = id
+    pendingWorkspaceWindow?.task.cancel()
     let screen = NSScreen.invocationScreen
+    let previousApp = NSWorkspace.shared.frontmostApplication
+    dismissMenuBarPopover()
     if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
     if NSApp.isHidden { NSApp.unhideWithoutActivation() }
     if let window = NSApp.windows.first(where: { WindowID.workspaceID(of: $0) == id }),
        !window.styleMask.contains(.fullScreen), !window.collectionBehavior.contains(.canJoinAllSpaces) {
         window.collectionBehavior.insert(.moveToActiveSpace)
     }
+
+    pendingWorkspaceWindow = (id, Task { @MainActor in
+        defer { if !Task.isCancelled { pendingWorkspaceWindow = nil } }
+        guard let window = try? await waitForWorkspaceWindow(id, windows: { NSApp.windows }),
+              !NSApp.isHidden, NSApp.isActive || NSWorkspace.shared.frontmostApplication == previousApp else { return }
+        presentWorkspaceWindow(window, on: screen)
+
+        // MenuBarExtra can return activation to the previous app after dismissal.
+        do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+        guard !Task.isCancelled, window.isVisible, !window.isMiniaturized, !NSApp.isHidden,
+              !NSApp.isActive, NSWorkspace.shared.frontmostApplication == previousApp,
+              let url = NSRunningApplication.current.bundleURL, url.pathExtension == "app" else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        configuration.createsNewApplicationInstance = false
+        configuration.addsToRecentItems = false
+        let app = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        guard !Task.isCancelled, app == NSRunningApplication.current, window.isVisible,
+              !window.isMiniaturized, !NSApp.isHidden, NSApp.isActive else { return }
+        presentWorkspaceWindow(window, on: screen)
+    })
     openWindow(id: id)
     NSApp.activate()
+}
 
-    // SwiftUI can restore the scene after the menu has returned focus to the previous app.
-    DispatchQueue.main.async {
-        guard pendingWorkspaceWindow == id else { return }
-        pendingWorkspaceWindow = nil
-        guard let window = NSApp.windows.first(where: {
+@MainActor
+func waitForWorkspaceWindow(_ id: String, windows: () -> [NSWindow]) async throws -> NSWindow? {
+    // A new SwiftUI scene may not have a visible NSWindow on the first turn.
+    for delay in [0, 40, 90, 160, 300] {
+        if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+        try Task.checkCancellation()
+        if let window = windows().first(where: {
             ($0.isVisible || $0.isMiniaturized) && WindowID.workspaceID(of: $0) == id
-        }) else { return }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        if !window.styleMask.contains(.fullScreen), let visible = screen?.visibleFrame {
-            let frame = workspaceWindowFrame(window.frame, minimumSize: window.minSize, in: visible)
-            if window.frame != frame { window.setFrame(frame, display: true) }
-        }
-        if !NSApp.isActive {
-            NSApp.activate()
-            window.orderFrontRegardless()
-        }
-        window.makeKeyAndOrderFront(nil)
-        window.attachedSheet?.makeKeyAndOrderFront(nil)
+        }) { return window }
     }
+    return nil
+}
+
+@MainActor
+private func presentWorkspaceWindow(_ window: NSWindow, on screen: NSScreen?) {
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    if !window.styleMask.contains(.fullScreen), let visible = screen?.visibleFrame {
+        let frame = workspaceWindowFrame(window.frame, minimumSize: window.minSize, in: visible)
+        if window.frame != frame { window.setFrame(frame, display: true) }
+    }
+    if !NSApp.isActive { NSApp.activate() }
+    let target = window.attachedSheet ?? window
+    window.makeKeyAndOrderFront(nil)
+    if target !== window { target.makeKeyAndOrderFront(nil) }
+    if !NSApp.isActive { target.orderFrontRegardless() }
 }
 
 func workspaceWindowFrame(_ frame: CGRect, minimumSize: CGSize, in visible: CGRect) -> CGRect {
@@ -171,6 +200,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor private var retentionChecks: Task<Void, Never>?
     @MainActor private var scheduledRetentionPolicy: TranscriptRetentionPolicy?
     private let lastObservedRetentionRawValue = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        AppState.shared.enqueuePluginFiles(urls)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -249,7 +282,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             guard let closing = notification.object as? NSWindow,
                   let id = WindowID.workspaceID(of: closing) else { return }
-            if pendingWorkspaceWindow == id { pendingWorkspaceWindow = nil }
+            if pendingWorkspaceWindow?.id == id {
+                pendingWorkspaceWindow?.task.cancel()
+                pendingWorkspaceWindow = nil
+            }
             Task { @MainActor in
                 guard pendingWorkspaceWindow == nil, !NSApp.windows.contains(where: { window in
                     WindowID.isWorkspaceWindow(window) && (window.isVisible || window.isMiniaturized)
@@ -262,14 +298,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             let state = AppState.shared
-            if state.hasUnexportedDocumentEdits {
+            if let warning = state.documentCloseWarning {
                 let alert = NSAlert()
-                alert.messageText = L10n.tr("文档译文有尚未导出的校订")
-                alert.informativeText = L10n.tr("退出后将丢失这些修改。")
+                alert.messageText = L10n.tr("退出 EchoLens")
+                alert.informativeText = warning
                 alert.addButton(withTitle: L10n.tr("取消"))
-                alert.addButton(withTitle: L10n.tr("放弃修改并退出"))
+                alert.addButton(withTitle: L10n.tr("放弃修改并退出")).hasDestructiveAction = true
                 guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
-                state.hasUnexportedDocumentEdits = false
+                state.documentCloseWarning = nil
             }
             guard state.isRunning || state.isStarting || state.isStopping else { return .terminateNow }
             Task { @MainActor in

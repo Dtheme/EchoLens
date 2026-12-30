@@ -80,7 +80,12 @@ struct PanelHairline: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var showsPanelShortcut = false
+}
+
 struct PanelShortcut: View {
+    @Environment(\.showsPanelShortcut) private var showsShortcut
     let value: String
 
     var body: some View {
@@ -88,6 +93,7 @@ struct PanelShortcut: View {
             .font(.system(size: 11).monospacedDigit())
             .tracking(0.15)
             .foregroundStyle(EchoPanelPalette.shortcutInk)
+            .opacity(showsShortcut ? 1 : 0)
             .lineLimit(1)
             .truncationMode(.middle)
             .accessibilityHidden(true)
@@ -132,6 +138,7 @@ struct PanelControlSurface: ViewModifier {
     var isPressed = false
     var isSelected = false
     var focusInk = EchoPanelPalette.primaryFill
+    var selectionFill = EchoPanelPalette.selectionFill
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius)
@@ -140,9 +147,10 @@ struct PanelControlSurface: ViewModifier {
         let focused = isEnabled && isFocused
 
         content
+            .environment(\.showsPanelShortcut, hovered || focused)
             .background {
                 ZStack {
-                    shape.fill(EchoPanelPalette.selectionFill).opacity(isSelected ? 1 : 0)
+                    shape.fill(selectionFill).opacity(isSelected ? 1 : 0)
                     shape.fill(EchoPanelPalette.rowHover).opacity(hovered ? 1 : 0)
                     shape.fill(EchoPanelPalette.controlFill).opacity(pressed ? 1 : 0)
                 }

@@ -5,11 +5,14 @@ import Observation
 @MainActor
 @Observable
 final class QuickTranslationModel {
+    enum ResultRow { case translation, value }
+
     typealias Translation = @MainActor (String, LanguageSelection, LanguageSelection, TranslationEngine) async throws -> QuickTextTranslation.Result
     typealias ImageRecognition = @Sendable (QuickTranslationImage) async throws -> String
 
     private struct ClearedDraft {
         let input: String
+        let hasImportedSource: Bool
         let image: QuickTranslationImage?
         let recognizedImageText: String?
         let source: LanguageSelection
@@ -38,11 +41,19 @@ final class QuickTranslationModel {
     @ObservationIgnored private var recognizedImageText: String?
     @ObservationIgnored private var resetCopyTask: Task<Void, Never>?
     private var clearedDraft: ClearedDraft?
+    private var valueSelected = false
+    private(set) var undoGeneration = 0
+    @ObservationIgnored private var hasImportedSource = false
+    @ObservationIgnored private var cachedPreview: (disabled: Set<String>, revision: Int, preview: QuickPreview?)?
 
     var input = "" {
         didSet {
             guard oldValue != input else { return }
-            if !input.isEmpty { clearedDraft = nil }
+            cachedPreview = nil
+            if input.isEmpty { hasImportedSource = false }
+            else { clearedDraft = nil }
+            selectImportedText = false
+            valueSelected = false
             invalidate()
         }
     }
@@ -69,9 +80,11 @@ final class QuickTranslationModel {
     private(set) var isImportingImage = false
     private(set) var isRecognizingImage = false
     private(set) var isTranslating = false
-    private(set) var didCopy = false
+    private(set) var copiedRow: ResultRow?
+    var didCopy: Bool { copiedRow == .translation }
     private(set) var resultSelectionCount = 0
     private(set) var focusRequest = 0
+    private(set) var selectImportedText = false
     private var isComposing = false
 
     init(
@@ -106,18 +119,40 @@ final class QuickTranslationModel {
     var configuredEngine: TranslationEngine { state.quickTranslationEngine }
 
     var exceedsLimit: Bool { QuickTextTranslation.exceedsLimit(input) }
+    var inlinePreview: QuickPreview? {
+        guard !isComposing, !isImportingImage, image == nil, !exceedsLimit else { return nil }
+        let plugins = state.quickActionPlugins
+        if let cachedPreview, cachedPreview.disabled == plugins.disabledIDs,
+           cachedPreview.revision == plugins.settingsRevision { return cachedPreview.preview }
+        let preview = plugins.preview(input, in: .translation)
+        cachedPreview = (plugins.disabledIDs, plugins.settingsRevision, preview)
+        return preview
+    }
+
+    var showsPanelIcon: Bool { state.showQuickTranslationIcon }
+    var calculatorLogo: PluginLogo? { state.quickActionPlugins.installed.first { $0.icon == .calculator }?.logo }
+    var panelAppearance: QuickPanelAppearance.Values { state.quickPanelAppearance.current }
+
+    var inputPrompt: String {
+        state.quickActionPlugins.hasInlinePreview ? L10n.tr("输入原文或算式") : L10n.tr("输入或粘贴原文")
+    }
+    var selectedRow: ResultRow {
+        guard let inlinePreview else { return .translation }
+        return inlinePreview.isStandalone || valueSelected || failure != nil ? .value : .translation
+    }
     var canUndoClear: Bool { clearedDraft != nil && input.isEmpty && image == nil && !isComposing }
     var hasDraft: Bool { image != nil || input.contains { !$0.isWhitespace } }
     var canRetry: Bool { translationFailure?.canRetry == true && canTranslate }
     var canTranslate: Bool {
         !isImportingImage && !isRecognizingImage && !isTranslating && !isComposing && !exceedsLimit && hasDraft
+            && inlinePreview?.isStandalone != true
     }
 
     var needsManualTranslation: Bool {
         canTranslate && typingTranslation == nil && result == nil && failure == nil
     }
 
-    func prepareToShow() {
+    func prepareToShow(allowRetry: Bool = true) {
         invalidateIfDirectionChanged()
         invalidateIfEngineChanged()
         draftExpiry?.cancel()
@@ -129,11 +164,21 @@ final class QuickTranslationModel {
         resetCopyFeedback()
         clipboardFeedback = nil
         focusRequest &+= 1
-        if configurationDestination == .languagePacks, configuredEngine == .apple { retranslate() }
+        if allowRetry, configurationDestination == .languagePacks, configuredEngine == .apple { retranslate() }
+    }
+
+    func returnFromSearch(original: String? = nil) {
+        if let original, image == nil, input.isEmpty {
+            input = original
+            hasImportedSource = !original.isEmpty
+        }
+        focusRequest &+= 1
     }
 
     func didHide() {
         resultSelectionCount = 0
+        valueSelected = false
+        selectImportedText = false
         cancelClipboardImport()
         cancelTranslation()
         clearedDraft = nil
@@ -141,6 +186,7 @@ final class QuickTranslationModel {
         resetCopyFeedback()
         closedAt = .now
         scheduleDraftExpiry()
+        if input.isEmpty { undoGeneration &+= 1 }
     }
 
     func setDraftRetention(_ retention: QuickTranslationDraftRetention) {
@@ -193,13 +239,23 @@ final class QuickTranslationModel {
         invalidate()
     }
 
-    func didEditFromKeyboard(_ text: String, isComposing: Bool) {
+    func canStartBrowserCommand(_ phrase: String, replacingAll: Bool = false) -> Bool {
+        image == nil && (replacingAll || (!hasImportedSource && (isComposing || phrase.hasPrefix(input))))
+    }
+
+    func didEditFromKeyboard(_ text: String, isComposing: Bool, replacingAll: Bool = false) {
         guard image == nil else { return }
+        if replacingAll { hasImportedSource = false }
         guard self.isComposing != isComposing || input != text else { return }
         cancelClipboardImport()
         self.isComposing = isComposing
         input = text
         scheduleTypingTranslation()
+    }
+
+    func restoreEditedSource(_ text: String) {
+        didEditFromKeyboard(text, isComposing: false)
+        hasImportedSource = !text.isEmpty
     }
 
     private func scheduleTypingTranslation() {
@@ -220,7 +276,7 @@ final class QuickTranslationModel {
         }
     }
 
-    func didPaste(_ text: String) {
+    func didPaste(_ text: String, automatically: Bool = false) {
         cancelClipboardImport()
         let replacedImage = image != nil
         clearedDraft = nil
@@ -228,6 +284,8 @@ final class QuickTranslationModel {
         image = nil
         recognizedImageText = nil
         input = text
+        hasImportedSource = !text.isEmpty
+        selectImportedText = automatically
         clipboardFeedback = nil
         if replacedImage { focusRequest &+= 1 }
         cancelTranslation()
@@ -290,7 +348,7 @@ final class QuickTranslationModel {
                               QuickTranslationClipboard.allowsAutomaticImport(from: pasteboard) else { return }
                     }
                     switch content {
-                    case .text(let text): self.didPaste(text)
+                    case .text(let text): self.didPaste(text, automatically: !reportEmpty)
                     case .image(let image): self.didPasteImage(image)
                     case nil:
                         if reportEmpty {
@@ -312,7 +370,7 @@ final class QuickTranslationModel {
 
         do {
             switch try QuickTranslationClipboard.read(from: pasteboard) {
-            case .text(let text): didPaste(text)
+            case .text(let text): didPaste(text, automatically: !reportEmpty)
             case .image(let image): didPasteImage(image)
             case nil: if reportEmpty { pasteUnavailable() }
             }
@@ -348,7 +406,8 @@ final class QuickTranslationModel {
     func clear() {
         cancelClipboardImport()
         if image != nil || !input.isEmpty {
-            clearedDraft = ClearedDraft(input: input, image: image, recognizedImageText: recognizedImageText,
+            clearedDraft = ClearedDraft(input: input, hasImportedSource: hasImportedSource,
+                                        image: image, recognizedImageText: recognizedImageText,
                                         source: source, target: target, engine: configuredEngine, result: result,
                                         failure: translationFailure,
                                         wasTranslating: pendingTranslation != nil || typingTranslation != nil)
@@ -363,6 +422,7 @@ final class QuickTranslationModel {
         cancelClipboardImport()
         clearedDraft = nil
         input = draft.input
+        hasImportedSource = draft.hasImportedSource
         image = draft.image
         if draft.source == source, !source.isAutomatic || (draft.target == .auto) == (target == .auto) {
             recognizedImageText = draft.recognizedImageText
@@ -381,36 +441,51 @@ final class QuickTranslationModel {
     }
 
     func selectResult() -> Bool {
-        guard !isImportingImage, !isComposing, result != nil else { return false }
+        guard !isImportingImage, !isComposing else { return false }
+        if let inlinePreview {
+            guard inlinePreview.value != nil else { return false }
+            valueSelected = result == nil || !valueSelected
+        } else if result == nil {
+            return false
+        }
         resultSelectionCount &+= 1
         return true
     }
 
     @discardableResult
-    func copyResult(to clipboard: NSPasteboard = .general) -> Bool {
+    func copyResult(_ row: ResultRow = .translation, to clipboard: NSPasteboard = .general) -> Bool {
         invalidateIfDirectionChanged()
         invalidateIfEngineChanged()
-        guard !isImportingImage, let result else { return false }
-        clipboard.clearContents()
+        guard !isImportingImage, !isComposing else { return false }
+        let text: String
+        switch row {
+        case .translation:
+            guard let result else { return false }
+            text = result.text
+        case .value:
+            guard let value = inlinePreview?.value else { return false }
+            text = value.text
+        }
+        let success = QuickTranslationClipboard.copyGeneratedText(text, to: clipboard)
         resetCopyFeedback()
-        didCopy = clipboard.setString(result.text, forType: .string)
-        clipboardFeedback = didCopy ? nil : L10n.tr("未能写入剪贴板，请再试一次")
-        if didCopy {
+        clipboardFeedback = success ? nil : L10n.tr("未能写入剪贴板，请再试一次")
+        if success {
+            copiedRow = row
             let deadline = ContinuousClock.now + copyFeedbackDuration
             resetCopyTask = Task { [weak self] in
                 do { try await Task.sleep(until: deadline, clock: .continuous) }
                 catch { return }
-                self?.didCopy = false
+                self?.copiedRow = nil
                 self?.resetCopyTask = nil
             }
         }
-        return didCopy
+        return success
     }
 
     private func resetCopyFeedback() {
         resetCopyTask?.cancel()
         resetCopyTask = nil
-        didCopy = false
+        copiedRow = nil
     }
 
     func translate() {

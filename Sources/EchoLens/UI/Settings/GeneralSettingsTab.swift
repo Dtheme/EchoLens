@@ -25,7 +25,7 @@ struct GeneralSettingsTab: View {
     var body: some View {
         @Bindable var bindableState = state
         SettingsPane {
-            SettingsGroup {
+            SettingsGroup(L10n.tr("应用启动"), symbol: "power") {
                 if loginStatus == .requiresApproval {
                     LabeledContent(L10n.tr("登录时启动")) {
                         HStack(spacing: 8) {
@@ -53,7 +53,11 @@ struct GeneralSettingsTab: View {
                 }
             }
 
-            SettingsGroup(L10n.tr("Echo快译")) {
+            SettingsGroup(L10n.tr("Echo快译"), symbol: "character.textbox") {
+                LabeledContent(L10n.tr("唤起时")) {
+                    EchoMenuPicker(L10n.tr("唤起时"), selection: $bindableState.quickTranslationStartMode,
+                                   options: QuickTranslationStartMode.allCases) { $0.title }
+                }
                 Toggle(L10n.tr("自动读取剪贴板"), isOn: $bindableState.quickTranslationAutoImport)
                     .help(L10n.tr("仅在快译窗口为空时导入文字或图片"))
                 LabeledContent(L10n.tr("翻译引擎")) {
@@ -78,6 +82,7 @@ struct GeneralSettingsTab: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                Divider()
                 LabeledContent(L10n.tr("关闭窗口后")) {
                     EchoMenuPicker(L10n.tr("Echo快译内容保留时长"), selection: $draftRetention,
                                    options: QuickTranslationDraftRetention.allCases) { $0.title }
@@ -88,7 +93,10 @@ struct GeneralSettingsTab: View {
                 SavedPhrasesSettings(book: state.quickPhrasebook)
             }
 
-            SettingsGroup(L10n.tr("会话记录")) {
+            SettingsGroup(L10n.tr("会话记录"), symbol: "clock.arrow.circlepath") {
+                Button(L10n.tr("查看记录")) { showWorkspaceWindow(WindowID.history, with: openWindow) }
+                    .accessibilityIdentifier("settings-open-history")
+            } content: {
                 Toggle(L10n.tr("自动保存会话"), isOn: $bindableState.saveTranscripts)
                     .onChange(of: state.saveTranscripts) { _, _ in
                         SessionController.shared.applyTranscriptSettingsChange()
@@ -104,15 +112,19 @@ struct GeneralSettingsTab: View {
                 }
             }
 
-            SettingsGroup(L10n.tr("工具与诊断")) {
+            SettingsGroup(L10n.tr("工具与诊断"), symbol: "wrench.and.screwdriver") {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { toolActions }
                         .fixedSize(horizontal: true, vertical: false)
                     VStack(alignment: .leading, spacing: 10) { toolActions }
                 }
-                if EchoLensUpdates.isConfigured {
-                    Toggle(L10n.tr("自动检查更新"), isOn: $automaticallyCheckUpdates)
+            }
+
+            if EchoLensUpdates.isConfigured {
+                SettingsGroup(L10n.tr("软件更新"), symbol: "arrow.triangle.2.circlepath") {
                     Button(L10n.tr("检查更新…"), action: EchoLensUpdates.checkForUpdates)
+                } content: {
+                    Toggle(L10n.tr("自动检查更新"), isOn: $automaticallyCheckUpdates)
                 }
             }
         }
@@ -138,6 +150,7 @@ struct GeneralSettingsTab: View {
     private var toolActions: some View {
         Button(L10n.tr("会前检查…")) { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
         Button(L10n.tr("文档与字幕翻译…")) { showWorkspaceWindow(WindowID.documentTranslation, with: openWindow) }
+            .accessibilityIdentifier("settings-open-document")
     }
 
     @ViewBuilder

@@ -2,3 +2,6 @@
 "NSAudioCaptureUsageDescription" = "EchoLens 需要录制系统音频（扬声器/耳机中的声音）来实时识别并翻译对方说的话。";
 "NSLocalNetworkUsageDescription" = "当你配置局域网内的翻译服务时，EchoLens 需要连接该服务来获取模型列表和翻译结果。";
 "NSScreenCaptureUsageDescription" = "EchoLens 需要屏幕录制权限，以便在您触发区域截屏快译时识别选区画面中的文字。";
+"NSDesktopFolderUsageDescription" = "EchoLens 使用聚焦按名称搜索桌面上的文件。搜索时不会读取文件正文。";
+"NSDocumentsFolderUsageDescription" = "EchoLens 使用聚焦按名称搜索「文稿」中的文件。搜索时不会读取文件正文。";
+"NSDownloadsFolderUsageDescription" = "EchoLens 使用聚焦按名称搜索「下载项」中的文件。搜索时不会读取文件正文。";

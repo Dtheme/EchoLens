@@ -578,6 +578,11 @@ struct Caption: Identifiable, Equatable, Codable, Sendable {
     var isOverlapSupplement: Bool { overlapSupplement == true }
     var isRecognitionIncomplete: Bool { recognitionIncomplete == true }
     var starred: Bool { isStarred == true }
+    var readableTranslation: String? {
+        guard let translation = translation?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !translation.isEmpty else { return nil }
+        return translation
+    }
     var translationNeedsRefresh: Bool { translationSourceBeforeEdit != nil }
 
     /// Normalizes star storage so unstarred captions encode no star keys (keeps legacy JSON byte-identical).

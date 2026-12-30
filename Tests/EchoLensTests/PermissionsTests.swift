@@ -8,9 +8,50 @@ import Testing
 @testable import EchoLens
 
 struct PermissionsTests {
+    @Test func filePrivacySettingsOpenOnlyTheRequestedPaneWithPrivacyFallback() {
+        let privacy = "x-apple.systempreferences:com.apple.preference.security"
+        var visited: [String] = []
+        let opened = Permissions.openPrivacySettings(.fullDiskAccess) {
+            visited.append($0.absoluteString)
+            return true
+        }
+        #expect(opened && visited == [privacy + "?Privacy_AllFiles"])
+        visited.removeAll()
+        let fallback = Permissions.openPrivacySettings(.filesAndFolders) {
+            visited.append($0.absoluteString)
+            return $0.absoluteString == privacy
+        }
+        #expect(fallback && visited == [privacy + "?Privacy_FilesAndFolders", privacy])
+        #expect(!Permissions.openPrivacySettings(.fullDiskAccess, open: { _ in false }))
+    }
+
+    @Test func folderAccessChecksOnlyAnExistingReadableLocalDirectory() async throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: root) }
+        let file = root.appending(path: "sample.txt")
+        try Data().write(to: file)
+        let link = root.appending(path: "shortcut")
+        try manager.createSymbolicLink(at: link, withDestinationURL: root)
+        try await Permissions.requestSearchAccess(to: root)
+        let remote = try #require(URL(string: "https://example.org/"))
+        for target in [file, link, remote, root.appending(path: "missing")] {
+            await #expect(throws: POSIXError.self) { try await Permissions.requestSearchAccess(to: target) }
+        }
+        if getuid() != 0 {
+            try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: root.path)
+            defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path) }
+            await #expect(throws: POSIXError(.EACCES)) { try await Permissions.requestSearchAccess(to: root) }
+        }
+    }
+
     @MainActor
     @Test func draggingApplicationPublishesFileURLWithoutOpeningSettings() throws {
-        let url = URL(fileURLWithPath: "/Applications/Test Folder/回声 EchoLens.app", isDirectory: true)
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let url = root.appending(path: "Test Folder/回声 EchoLens.app", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         var clicks = 0
         let source = ApplicationDragSource(url: url, icon: NSImage(size: NSSize(width: 48, height: 48))) {
             clicks += 1

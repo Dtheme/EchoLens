@@ -55,7 +55,8 @@ enum OverlayLayoutMath {
     ) -> NSRect {
         if let savedFrame {
             let rect = NSRectFromString(savedFrame)
-            if !rect.isEmpty, rect.width >= 280, rect.height >= 104 {
+            if rect.minX.isFinite, rect.maxX.isFinite, rect.minY.isFinite, rect.maxY.isFinite,
+               !rect.isEmpty, rect.width >= 280, rect.height >= 104 {
                 if let targetID = screenID, let targetScreen {
                     if targetScreen.frame.intersects(rect) && targetScreen.displayID == targetID {
                         return clampedFrame(rect, inside: targetScreen)

@@ -19,22 +19,14 @@ struct CloudGlossaryField: View {
     private var cleanedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Text(L10n.tr("术语与背景"))
-                    .fixedSize(horizontal: true, vertical: false)
-
-                Spacer(minLength: 0)
-
-                glossaryMenu
-                    .frame(maxWidth: 240, alignment: .trailing)
-
-                Text(L10n.tr("%@ / 500 字", "\(text.count)"))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(text.count > 500 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-
+        SettingsGroup(L10n.tr("术语与背景"), symbol: "book") {
+            glossaryMenu
+                .frame(maxWidth: 220, alignment: .trailing)
+            Text(L10n.tr("%@ / 500 字", "\(text.count)"))
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(text.count > 500 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .fixedSize(horizontal: true, vertical: false)
+        } content: {
             TextField(
                 L10n.tr("术语与背景"),
                 text: $text,
@@ -58,8 +50,6 @@ struct CloudGlossaryField: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .background(EchoPanelPalette.channel, in: .rect(cornerRadius: PanelMetrics.tileRadius))
         .onAppear { syncPresets() }
         .onChange(of: presetData) { _, _ in syncPresets() }
         .sheet(isPresented: $showsSave) { saveSheet }

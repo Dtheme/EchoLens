@@ -73,11 +73,10 @@ struct RecentCaptionsCard: View {
     }
 
     private func copyCaption(_ caption: Caption) {
-        let translation = caption.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let content = translation.flatMap { $0.isEmpty ? nil : $0 } ?? caption.original
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        guard pasteboard.setString(content, forType: .string) else { return }
+        guard QuickTranslationClipboard.copyGeneratedText(caption.readableTranslation ?? caption.original) else {
+            NSSound.beep()
+            return
+        }
 
         let feedback = CopyFeedback(captionID: caption.id)
         copyFeedback = feedback
@@ -104,8 +103,8 @@ private struct RecentCaptionRow: View {
     private var isCopied: Bool { copyAttempt != nil }
 
     var body: some View {
-        let translation = caption.translation?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasTranslation = translation?.isEmpty == false
+        let translation = caption.readableTranslation
+        let hasTranslation = translation != nil
         let rowShape = RoundedRectangle(cornerRadius: PanelMetrics.tileRadius)
 
         Button(action: onTap) {

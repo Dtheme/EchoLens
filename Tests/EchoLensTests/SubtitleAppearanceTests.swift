@@ -4,6 +4,34 @@ import Testing
 
 @MainActor
 struct SubtitleAppearanceTests {
+    @Test func invalidSavedAudioAndOverlayNumbersCannotReachIntegerFieldsOrLayout() throws {
+        let suite = "EchoLens.Settings.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Double.nan, forKey: "echoSuppression")
+        defaults.set(-Double.infinity, forKey: "overlayFontSize")
+        defaults.set(2.0, forKey: "overlayOpacity")
+        defaults.set(Double.nan, forKey: "subtitleAutoHideSeconds")
+        defaults.set(Double.infinity, forKey: "danmakuSpeed")
+        defaults.set(Int.max, forKey: "danmakuLanes")
+        let first = AppState(defaults: defaults)
+        #expect(first.echoSuppression == 0.6)
+        #expect(first.overlayFontSize == SubtitleDefaults.fontSize)
+        #expect(first.overlayOpacity == 1)
+        #expect(first.subtitleAutoHideSeconds == 6)
+        #expect(first.danmakuSpeed == 140)
+        #expect(first.danmakuLanes == 10)
+        defaults.set(-2.0, forKey: "echoSuppression")
+        defaults.set(199.0, forKey: "overlayFontSize")
+        defaults.set(0.0, forKey: "overlayOpacity")
+        defaults.set(0, forKey: "danmakuLanes")
+        defaults.set(-100.0, forKey: "danmakuSpeed")
+        let second = AppState(defaults: defaults)
+        #expect(second.echoSuppression == 0 && second.overlayFontSize == 42)
+        #expect(second.overlayOpacity == 0)
+        #expect(second.danmakuLanes == 2 && second.danmakuSpeed == 60)
+    }
+
     @Test func reducedTransparencyRespectsExplicitlyHiddenBackground() {
         #expect(SubtitleThemePalette.backgroundStrength(0, reduceTransparency: true) == 0)
         #expect(SubtitleThemePalette.backgroundStrength(0.5, reduceTransparency: true) == 1)

@@ -4,14 +4,19 @@ import SwiftUI
 
 @MainActor
 final class QuickTranslationController {
-    static let shared = QuickTranslationController()
+    static let shared = QuickTranslationController(state: .shared, actions: QuickActionsModel())
 
     var openSettings: ((SettingsSection) -> Void)?
+    var openWorkspace: ((String) -> Void)?
+    var openBrowser: (URL) -> Bool = { NSWorkspace.shared.open($0) }
 
     private static let preferredWidth: CGFloat = 620
     private static let collapsedHeight: CGFloat = 56
     private static let maximumHeight: CGFloat = 404
-    private let model = QuickTranslationModel()
+    private let state: AppState
+    private let model: QuickTranslationModel
+    private let actions: QuickActionsModel
+    private var clipboardTask: Task<Void, Never>?
     private var measuredHeight = collapsedHeight
     private lazy var panel: QuickTranslationPanel = {
         let panel = QuickTranslationPanel(size: NSSize(width: Self.preferredWidth, height: Self.collapsedHeight))
@@ -19,14 +24,25 @@ final class QuickTranslationController {
             model: model,
             onClose: { [weak self] in self?.dismiss() },
             onOpenSettings: { [weak self] in
-                guard let self, let openSettings, let destination = model.configurationDestination else { return }
+                guard let self, let openSettings else { return }
+                if actions.isActive {
+                    dismiss()
+                    state.pluginSettingsID = state.quickActionPlugins.installed.first(where: \.usesSearchFolders)?.id
+                    openSettings(.plugins)
+                    return
+                }
+                guard let destination = model.configurationDestination else { return }
                 dismiss()
-                if destination == .cloud { AppState.shared.openQuickTranslationCloudSetup() }
+                if destination == .cloud { state.openQuickTranslationCloudSetup() }
                 openSettings(destination == .languagePacks ? .language : .translation)
             },
             onHeightChange: { [weak self] height in
                 self?.resize(to: height)
-            }
+            },
+            actions: actions,
+            onSearch: { [weak self] in self?.beginSearch(.button) },
+            onReturn: { [weak self] in self?.returnToTranslation(original: $0) },
+            onPerform: { [weak self] in self?.perform($0) }
         ))
         content.sizingOptions = []
         panel.contentView = content
@@ -34,9 +50,20 @@ final class QuickTranslationController {
         panel.onOutsideInteraction = { [weak self] in self?.dismiss() }
         panel.onEscape = { [weak self] in self?.dismiss() }
         panel.onConfirm = { [weak self] in self?.confirm() }
+        panel.actions = actions
+        panel.onSlash = { [weak self] untouched in
+            guard let self, untouched || (model.input.isEmpty && model.image == nil) else { return false }
+            beginSearch(.slash)
+            return actions.isActive
+        }
+        panel.onEndSearch = { [weak self] in self?.returnToTranslation() }
+        panel.onPerform = { [weak self] in self?.perform($0) }
         panel.onTranslate = { [weak self] in self?.model.retranslate() }
         panel.onSelectResult = { [weak self] in self?.model.selectResult() ?? false }
-        panel.onCopy = { [weak self] in _ = self?.model.copyResult() }
+        panel.onCopy = { [weak self] in
+            guard let self else { return }
+            model.copyResult(model.selectedRow)
+        }
         panel.onDeleteImage = { [weak self] in
             guard let self, model.image != nil else { return false }
             model.clear()
@@ -51,7 +78,11 @@ final class QuickTranslationController {
         return panel
     }()
 
-    private init() {}
+    init(state: AppState, actions: QuickActionsModel) {
+        self.state = state
+        self.model = QuickTranslationModel(state: state)
+        self.actions = actions
+    }
 
     func toggle() {
         if !NSApp.isHidden, panel.isVisible, panel.isKeyWindow, panel.isOnActiveSpace,
@@ -75,11 +106,14 @@ final class QuickTranslationController {
     private func present(on screen: NSScreen?) {
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         let isOpening = !panel.isVisible
-        model.prepareToShow()
+        let startSearch = isOpening && state.quickTranslationStartMode == .search
+        model.prepareToShow(allowRetry: !startSearch && !actions.isActive)
+        if isOpening { panel.untouched = true }
+        if startSearch { beginSearch(.preference) }
         if !isOpening && !panel.isOnActiveSpace { panel.orderOut(nil) }
         if let visible = screen?.visibleFrame, !visible.isEmpty {
             let position = QuickTranslationWindowPosition.load()
-            let desired = !isOpening || model.hasDraft ? measuredHeight : Self.collapsedHeight
+            let desired = !isOpening || model.hasDraft || actions.isActive ? measuredHeight : Self.collapsedHeight
             let size = CGSize(width: min(Self.preferredWidth, max(1, visible.width - 40)),
                               height: min(desired, max(1, visible.height - 40)))
             let topInset = min(visible.height / 4, visible.height - size.height - 16)
@@ -91,9 +125,9 @@ final class QuickTranslationController {
             panel.center()
         }
         panel.present()
-        if isOpening {
-            Task { @MainActor [weak self] in
-                guard let self, panel.isVisible else { return }
+        if isOpening && !startSearch && !actions.isActive {
+            clipboardTask = Task { @MainActor [weak self] in
+                guard let self, !Task.isCancelled, panel.isVisible, !actions.isActive else { return }
                 model.loadClipboardIfEmpty()
             }
         }
@@ -109,15 +143,108 @@ final class QuickTranslationController {
     }
 
     private func confirm() {
-        if model.result == nil {
+        if model.selectedRow == .translation, model.result == nil {
             model.translate()
-        } else if model.copyResult() {
+        } else if model.copyResult(model.selectedRow) {
             dismiss()
         }
     }
 
+    private func beginSearch(_ origin: QuickActionsModel.Origin) {
+        guard !actions.isActive, panel.resignEditorForModeChange() else { return }
+        clipboardTask?.cancel()
+        model.stop()
+        actions.begin(origin)
+    }
+
+    private func returnToTranslation(original: String? = nil) {
+        guard panel.resignEditorForModeChange() else { return }
+        actions.end()
+        model.returnFromSearch(original: original)
+    }
+
+    private func perform(_ operation: QuickActionsModel.Operation) {
+        guard let (action, token) = actions.confirm(operation) else { return }
+        switch action {
+        case .command(let command):
+            switch command {
+            case .shot:
+                dismiss()
+                RegionCaptureController.shared.startCapture()
+            case .doc: showWindow(WindowID.documentTranslation, token: token)
+            case .history: showWindow(WindowID.history, token: token)
+            case .check: showWindow(WindowID.readiness, token: token)
+            case .settings: showWindow(WindowID.settings, token: token)
+            }
+        case .plugin(let manifest):
+            actions.completeCommand(manifest)
+        case .browser(let link):
+            complete(token, error: openBrowser(link.url) ? nil : L10n.tr("无法在默认浏览器中打开链接"))
+        case .value(let value):
+            let copied = QuickTranslationClipboard.copyGeneratedText(value.text)
+            complete(token, error: copied ? nil : L10n.tr("未能写入剪贴板，请再试一次"))
+        case .local(let item):
+            let excluded = state.excludedSearchFolders
+            Task { [weak self] in
+                let allowed = await item.isAllowed(excluding: excluded)
+                guard let self, actions.isCurrentExecution(token) else { return }
+                guard allowed, actions.selectedID == item.id else {
+                    complete(token, error: L10n.tr("无法打开该应用或文件"))
+                    return
+                }
+                await perform(operation, on: item, token: token)
+            }
+        }
+    }
+
+    private func perform(_ operation: QuickActionsModel.Operation, on item: QuickLocalItem, token: Int) async {
+        let failure = L10n.tr("无法打开该应用或文件")
+        if item.isApplication {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.createsNewApplicationInstance = false
+            do {
+                let app = try await NSWorkspace.shared.openApplication(at: item.url, configuration: configuration)
+                guard actions.finish(token: token) else { return }
+                dismiss()
+                if !app.isActive {
+                    NSApp.yieldActivation(to: app)
+                    app.activate()
+                }
+            } catch {
+                complete(token, error: failure)
+            }
+            return
+        }
+        switch operation {
+        case .activate:
+            complete(token, error: NSWorkspace.shared.open(item.url) ? nil : failure)
+        case .reveal:
+            NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            complete(token)
+        case .enqueue:
+            showWindow(WindowID.documentTranslation, token: token, file: item.url)
+        }
+    }
+
+    private func showWindow(_ id: String, token: Int, file: URL? = nil) {
+        guard let openWorkspace else {
+            complete(token, error: L10n.tr("该操作暂不可用"))
+            return
+        }
+        if let file { state.pendingDocumentImports.append(file) }
+        dismiss()
+        openWorkspace(id)
+    }
+
+    private func complete(_ token: Int, error: String? = nil) {
+        if actions.finish(token: token, error: error) { dismiss() }
+    }
+
     private func dismiss() {
         guard panel.isVisible else { return }
+        clipboardTask?.cancel()
+        actions.end()
         model.didHide()
         panel.orderOut(nil)
     }
@@ -251,6 +378,14 @@ class TranslationPanel: NSPanel {
 }
 
 final class QuickTranslationPanel: TranslationPanel {
+    var actions: QuickActionsModel?
+    weak var sourceEditor: QuickTranslationInput.Editor?
+    weak var searchEditor: QuickTranslationInput.Editor?
+    private var suppressDeleteRepeat = false
+    var untouched = true
+    var onSlash: ((Bool) -> Bool)?
+    var onEndSearch: (() -> Void)?
+    var onPerform: ((QuickActionsModel.Operation) -> Void)?
     var onMove: ((NSWindow) -> Void)?
     var onTranslate: (() -> Void)?
     var onSelectResult: (() -> Bool)?
@@ -264,13 +399,28 @@ final class QuickTranslationPanel: TranslationPanel {
         collectionBehavior.insert(.canJoinAllApplications)
     }
 
+    func resignEditorForModeChange() -> Bool {
+        guard let editor = firstResponder as? NSTextView else { return true }
+        return !editor.hasMarkedText() && makeFirstResponder(nil)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command), handleShortcut(event) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
     override func sendEvent(_ event: NSEvent) {
+        // The next keystroke can arrive before SwiftUI's deferred focus request in either direction.
+        if event.type == .keyDown, let actions,
+           firstResponder == nil || firstResponder === self || firstResponder === (actions.isActive ? sourceEditor : searchEditor) {
+            contentView?.layoutSubtreeIfNeeded()
+            if let editor = actions.isActive ? searchEditor : sourceEditor,
+               editor.window === self, !editor.isHiddenOrHasHiddenAncestor {
+                makeFirstResponder(editor)
+            }
+        }
         if event.type == .leftMouseDown {
+            untouched = false
             let moved = trackWindowDrag(from: event) { dequeue in
                 nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: .distantFuture,
                           inMode: .eventTracking, dequeue: dequeue)
@@ -304,6 +454,15 @@ final class QuickTranslationPanel: TranslationPanel {
             return false
         }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if !event.isARepeat { suppressDeleteRepeat = false }
+        if suppressDeleteRepeat, Int(event.keyCode) == kVK_Delete { return true }
+        if let actions, actions.isActive {
+            return handleSearchKey(event, modifiers, actions)
+        }
+        let initial = untouched
+        untouched = false
+        if modifiers.subtracting(.shift).isEmpty, event.characters == "/", !event.isARepeat,
+           onSlash?(initial) == true { return true }
         let action: (() -> Void)?
         switch (Int(event.keyCode), modifiers) {
         case (kVK_Escape, []): action = onEscape
@@ -315,7 +474,7 @@ final class QuickTranslationPanel: TranslationPanel {
         case (kVK_Return, .command), (kVK_ANSI_KeypadEnter, .command): action = onTranslate
         case (kVK_UpArrow, []), (kVK_DownArrow, []):
             if let editor = firstResponder as? NSTextView, editor.isEditable,
-               editor.frame.height > QuickTranslationInput.minimumHeight || editor.string.contains(where: \.isNewline) {
+               (editor as? QuickTranslationInput.Editor)?.wrapsText == true || editor.string.contains(where: \.isNewline) {
                 let edge = Int(event.keyCode) == kVK_UpArrow ? 0 : editor.string.utf16.count
                 guard editor.selectedRange() == NSRange(location: edge, length: 0) else { return false }
             }
@@ -333,6 +492,37 @@ final class QuickTranslationPanel: TranslationPanel {
         }
         guard let action else { return false }
         if !event.isARepeat { action() }
+        return true
+    }
+
+    private func handleSearchKey(_ event: NSEvent, _ modifiers: NSEvent.ModifierFlags,
+                                 _ actions: QuickActionsModel) -> Bool {
+        switch (Int(event.keyCode), modifiers) {
+        case (kVK_Escape, []):
+            if !event.isARepeat { onEndSearch?() }
+        case (kVK_Delete, []) where actions.query.isEmpty:
+            if !event.isARepeat {
+                suppressDeleteRepeat = true
+                onEndSearch?()
+            }
+        case (kVK_UpArrow, []): actions.move(by: -1)
+        case (kVK_DownArrow, []): actions.move(by: 1)
+        case (kVK_Return, _), (kVK_ANSI_KeypadEnter, _):
+            if !event.isARepeat {
+                if modifiers.isEmpty { onPerform?(.activate) }
+                if modifiers == .option { onPerform?(.enqueue) }
+            }
+        case (kVK_ANSI_R, .command):
+            if !event.isARepeat { onPerform?(.reveal) }
+        case (kVK_ANSI_C, [.command, .shift]): break
+        case (kVK_ANSI_V, .command):
+            if let editor = firstResponder as? QuickTranslationInput.Editor, editor.isSearch {
+                editor.paste(nil)
+            } else if let text = NSPasteboard.general.string(forType: .string) {
+                actions.edit(actions.query + text.components(separatedBy: .newlines).joined(separator: " "), composing: false)
+            }
+        default: return false
+        }
         return true
     }
 }

@@ -344,7 +344,7 @@ final class DanmakuStore {
     }
 }
 
-fileprivate struct DanmakuTypography {
+struct DanmakuTypography {
     static let padding: CGFloat = 12
     static let markerSize: CGFloat = 6
     static let spacing: CGFloat = 8
@@ -429,7 +429,7 @@ struct DanmakuView: View {
     }
 }
 
-private struct DanmakuCaptionView: View {
+struct DanmakuCaptionView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     let bullet: DanmakuBullet

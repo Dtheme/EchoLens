@@ -19,13 +19,18 @@ enum EchoPanelPalette {
     static let module = adaptive(light: (232, 233, 228, 0.92), dark: (45, 48, 47, 0.92))
     static let channel = adaptive(light: (247, 247, 241, 0.85), dark: (59, 63, 61, 0.88))
     static let controlFill = adaptive(light: (60, 65, 58, 0.075), dark: (232, 233, 223, 0.10))
-    static let selectionFill = adaptive(light: (74, 99, 79, 0.16), dark: (168, 200, 174, 0.22))
+    static let selectionFill = adaptive(light: (74, 99, 79, 0.16), dark: (168, 200, 174, 0.17))
     static let hairline = adaptive(light: (67, 73, 64, 0.12), dark: (204, 211, 199, 0.12))
     static let rowHover = adaptive(light: (54, 66, 57, 0.08), dark: (228, 233, 223, 0.105))
     static let iconInk = adaptive(light: (71, 80, 71, 1), dark: (192, 201, 189, 1))
-    static let detailInk = adaptive(light: (88, 96, 87, 1), dark: (169, 175, 165, 1))
-    static let placeholderInk = adaptive(light: (106, 113, 105, 1), dark: (135, 141, 133, 1))
-    static let shortcutInk = adaptive(light: (88, 95, 87, 1), dark: (175, 180, 171, 1))
+    static let detailInk = adaptive(light: (83, 90, 82, 1), dark: (180, 186, 176, 1))
+    static let placeholderInk = adaptive(light: (102, 109, 101, 1), dark: (140, 146, 138, 1))
+    static let shortcutInk = detailInk
+
+    static func secondaryText(_ contrast: ColorSchemeContrast) -> Color {
+        contrast == .increased ? consoleTitle : detailInk
+    }
+
     static let liveDot = adaptive(light: (54, 107, 79, 1), dark: (168, 200, 174, 1))
     static let warning = adaptive(light: (136, 83, 27, 1), dark: (223, 182, 128, 1))
     static let meterInk = adaptive(light: (78, 105, 85, 1), dark: (193, 200, 187, 1))
@@ -69,14 +74,16 @@ enum EchoSurfaceTexture {
 
 struct EchoWorkspaceBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    var surfaceOpacity: Double = 0.94
 
     var body: some View {
         ZStack {
             if !reduceTransparency {
                 Rectangle().fill(.regularMaterial)
+                    .opacity(min(1, surfaceOpacity / 0.94))
             }
 
-            EchoPanelPalette.surface.opacity(reduceTransparency ? 1 : 0.94)
+            EchoPanelPalette.surface.opacity(reduceTransparency ? 1 : surfaceOpacity)
 
             if let grain = EchoSurfaceTexture.grain {
                 Image(decorative: grain, scale: 2)

@@ -14,6 +14,41 @@
     <string>EchoLens</string>
     <key>CFBundleDisplayName</key>
     <string>EchoLens</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>EchoLens Plugin</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>com.echolens.plugin-package</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.echolens.plugin-package</string>
+            <key>UTTypeDescription</key>
+            <string>EchoLens Plugin</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>elpk</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>CFBundleIconFile</key>
     <string>EchoAppIcon</string>
     <key>CFBundlePackageType</key>
@@ -36,5 +71,11 @@
     <string>当你配置局域网内的翻译服务时，EchoLens 需要连接该服务来获取模型列表和翻译结果。</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>EchoLens 需要屏幕录制权限，以便在您触发区域截屏快译时识别选区画面中的文字。</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>EchoLens 使用聚焦按名称搜索桌面上的文件。搜索时不会读取文件正文。</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>EchoLens 使用聚焦按名称搜索「文稿」中的文件。搜索时不会读取文件正文。</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>EchoLens 使用聚焦按名称搜索「下载项」中的文件。搜索时不会读取文件正文。</string>
 </dict>
 </plist>

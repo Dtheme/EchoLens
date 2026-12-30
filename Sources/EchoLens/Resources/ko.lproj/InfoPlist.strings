@@ -2,3 +2,6 @@
 "NSAudioCaptureUsageDescription" = "EchoLens는 상대방의 말을 실시간으로 텍스트로 변환하고 번역하기 위해 스피커나 헤드폰으로 재생되는 시스템 오디오를 녹음합니다.";
 "NSLocalNetworkUsageDescription" = "로컬 네트워크의 번역 서비스를 설정하면 EchoLens가 해당 서비스에 연결해 모델 목록과 번역 결과를 가져옵니다.";
 "NSScreenCaptureUsageDescription" = "EchoLens에서 화면 번역을 시작할 때 선택한 영역의 텍스트를 인식하려면 화면 기록 권한이 필요합니다.";
+"NSDesktopFolderUsageDescription" = "EchoLens는 Spotlight를 사용하여 ‘데스크탑’ 폴더의 파일을 이름으로 검색합니다. 검색 시 파일 내용은 읽지 않습니다.";
+"NSDocumentsFolderUsageDescription" = "EchoLens는 Spotlight를 사용하여 ‘문서’ 폴더의 파일을 이름으로 검색합니다. 검색 시 파일 내용은 읽지 않습니다.";
+"NSDownloadsFolderUsageDescription" = "EchoLens는 Spotlight를 사용하여 ‘다운로드’ 폴더의 파일을 이름으로 검색합니다. 검색 시 파일 내용은 읽지 않습니다.";

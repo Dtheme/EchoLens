@@ -17,7 +17,7 @@ struct AudioSettingsTab: View {
     @State private var requestingMicrophone = false
     @State private var screenCaptureGranted = Permissions.screenCaptureGranted
     @State private var showDiagnostics = false
-    @State private var copiedDiagnostics = false
+    @State private var diagnosticsCopySucceeded: Bool?
     @State private var resetCopyTask: Task<Void, Never>?
 
     private var canChangeCaptureScope: Bool {
@@ -28,9 +28,9 @@ struct AudioSettingsTab: View {
         @Bindable var bindableState = state
 
         SettingsPane {
-            SettingsGroup {
+            SettingsGroup(AudioSource.microphone.displayName, symbol: "mic") {
                 audioSourceToggle(.microphone, selection: $bindableState.micEnabled)
-
+            } content: {
                 LabeledContent(L10n.tr("输入设备")) {
                     HStack(spacing: 8) {
                         EchoMenuPicker(
@@ -82,9 +82,9 @@ struct AudioSettingsTab: View {
                 audioSourceStatus(.microphone)
             }
 
-            SettingsGroup {
+            SettingsGroup(AudioSource.system.displayName, symbol: "speaker.wave.2") {
                 audioSourceToggle(.system, selection: $bindableState.systemEnabled)
-
+            } content: {
                 LabeledContent(L10n.tr("采集范围")) {
                     captureScopeControls
                 }
@@ -104,7 +104,7 @@ struct AudioSettingsTab: View {
                 }
             }
 
-            SettingsGroup(L10n.tr("输出与回声")) {
+            SettingsGroup(L10n.tr("输出与回声"), symbol: "hifispeaker") {
                 LabeledContent(L10n.tr("输出模式")) {
                     EchoSegmentedPicker(
                         L10n.tr("输出模式"),
@@ -135,22 +135,12 @@ struct AudioSettingsTab: View {
                         SessionController.shared.applyCaptureSettingsChange()
                     }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    let suppressionValue = "\(Int((state.echoSuppression * 100).rounded()))%"
-                    HStack {
-                        Text(L10n.tr("回声抑制强度"))
-                        Spacer()
-                        Text(suppressionValue)
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityHidden(true)
-
-                    EchoSlider(value: $bindableState.echoSuppression, in: 0...1, step: 0.05,
-                               label: L10n.tr("回声抑制强度"), accessibilityValue: suppressionValue)
-                    .onChange(of: state.echoSuppression) { _, _ in
-                        SessionController.shared.applyLiveTuning()
-                    }
+                settingsSliderRow(
+                    L10n.tr("回声抑制强度"), value: $bindableState.echoSuppression, in: 0...1, step: 0.05,
+                    displayValue: "\(Int((state.echoSuppression * 100).rounded()))%"
+                )
+                .onChange(of: state.echoSuppression) { _, _ in
+                    SessionController.shared.applyLiveTuning()
                 }
                 .help(L10n.tr("仅在外放且未静音时生效"))
 
@@ -162,7 +152,7 @@ struct AudioSettingsTab: View {
                     }
             }
 
-            SettingsGroup(L10n.tr("字幕")) {
+            SettingsGroup(L10n.tr("发言者与来源"), symbol: "person.2") {
                 VStack(alignment: .leading, spacing: 4) {
                     Toggle(L10n.tr("自动区分发言者"), isOn: $bindableState.automaticallyDetectSpeakers)
                         .toggleStyle(EchoSwitchStyle())
@@ -199,7 +189,6 @@ struct AudioSettingsTab: View {
             }
 
             permissionsSection
-            diagnosticsSection
         }
         .onAppear {
             reloadDevices()
@@ -214,7 +203,7 @@ struct AudioSettingsTab: View {
         .onDisappear {
             resetCopyTask?.cancel()
             resetCopyTask = nil
-            copiedDiagnostics = false
+            diagnosticsCopySucceeded = nil
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
             reloadAudioApps()
@@ -225,7 +214,9 @@ struct AudioSettingsTab: View {
     }
 
     private var permissionsSection: some View {
-        SettingsGroup(L10n.tr("权限")) {
+        SettingsGroup(L10n.tr("权限与诊断"), symbol: "hand.raised") {
+            Button(L10n.tr("会前检查…")) { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
+        } content: {
             SettingsValueRowLayout {
                 Text(L10n.tr("麦克风"))
                 HStack(spacing: 10) {
@@ -259,7 +250,6 @@ struct AudioSettingsTab: View {
                 Text(L10n.tr("系统音频录制"))
                 HStack(spacing: 10) {
                     Text(L10n.tr("首次采集时请求")).foregroundStyle(.secondary)
-                    Button(L10n.tr("会前检查…")) { showWorkspaceWindow(WindowID.readiness, with: openWindow) }
                     Button(L10n.tr("系统设置…")) { Permissions.openPrivacySettings(.systemAudio) }
                         .accessibilityLabel(L10n.tr("打开系统音频权限设置"))
                 }
@@ -286,6 +276,16 @@ struct AudioSettingsTab: View {
                 }
             }
             .accessibilityElement(children: .contain)
+
+            Divider()
+            DisclosureGroup(L10n.tr("实时采集与翻译诊断"), isExpanded: $showDiagnostics) {
+                if showDiagnostics {
+                    AudioDiagnosticsContentView(
+                        copySucceeded: diagnosticsCopySucceeded,
+                        onCopy: copyDiagnosticsReport
+                    )
+                }
+            }
         }
     }
 
@@ -303,8 +303,7 @@ struct AudioSettingsTab: View {
                 SessionController.shared.applySettingsChange()
             }
         ))
-        .font(.system(size: 15, weight: .semibold))
-        .toggleStyle(EchoSwitchStyle())
+        .toggleStyle(EchoSwitchStyle(showsLabel: false))
         .accessibilityLabel(L10n.tr("启用%@", source.displayName))
     }
 
@@ -495,31 +494,15 @@ struct AudioSettingsTab: View {
         }
     }
 
-    private var diagnosticsSection: some View {
-        SettingsGroup {
-            DisclosureGroup(L10n.tr("实时采集与翻译诊断"), isExpanded: $showDiagnostics) {
-                if showDiagnostics {
-                    AudioDiagnosticsContentView(
-                        copiedDiagnostics: $copiedDiagnostics,
-                        onCopy: copyDiagnosticsReport
-                    )
-                }
-            }
-        }
-    }
-
     private func copyDiagnosticsReport() {
         let report = PipelineDiagnostics.shared.formattedReport(state: state)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(report, forType: .string)
-
-        copiedDiagnostics = true
+        diagnosticsCopySucceeded = QuickTranslationClipboard.copyGeneratedText(report)
         resetCopyTask?.cancel()
         resetCopyTask = Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             resetCopyTask = nil
-            copiedDiagnostics = false
+            diagnosticsCopySucceeded = nil
         }
     }
 
@@ -543,7 +526,7 @@ struct AudioSettingsTab: View {
 }
 
 private struct AudioDiagnosticsContentView: View {
-    @Binding var copiedDiagnostics: Bool
+    let copySucceeded: Bool?
     let onCopy: () -> Void
 
     private var diagnostics: PipelineDiagnostics { PipelineDiagnostics.shared }
@@ -615,8 +598,9 @@ private struct AudioDiagnosticsContentView: View {
 
             HStack {
                 Button(action: onCopy) {
-                    if copiedDiagnostics {
-                        Label(L10n.tr("已复制"), systemImage: "checkmark")
+                    if let copySucceeded {
+                        Label(L10n.tr(copySucceeded ? "已复制" : "复制失败"),
+                              systemImage: copySucceeded ? "checkmark" : "exclamationmark.triangle")
                     } else {
                         Label(L10n.tr("复制诊断报告"), systemImage: "doc.on.doc")
                     }
