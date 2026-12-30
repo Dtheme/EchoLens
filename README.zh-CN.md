@@ -43,12 +43,12 @@
 
 ### 从源码构建
 
-[下载构建 5 的源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip)可获得与正式安装包对应的版本。
+[下载 EchoLens 0.2.0（构建 5）源码](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip)。应用代码与正式安装包一致。
 
-安装 Xcode 后，在终端运行以下命令，构建并打开 v0.2.0。
+安装 Xcode 后，在终端运行以下命令，构建并打开 `main` 分支的最新版本。
 
 ```sh
-git clone --branch v0.2.0 --depth 1 https://github.com/Dtheme/EchoLens.git
+git clone --branch main --depth 1 https://github.com/Dtheme/EchoLens.git
 cd EchoLens
 ./Scripts/build_app.sh release
 open build/EchoLens.app

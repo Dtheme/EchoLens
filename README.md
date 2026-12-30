@@ -43,12 +43,12 @@ Download [EchoLens v0.2.0 (build 5)](https://github.com/Dtheme/EchoLens/releases
 
 ### Build from source
 
-[Download the build 5 source](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip) for the code used in the DMG.
+[Download the source for EchoLens 0.2.0 (build 5)](https://github.com/Dtheme/EchoLens/archive/refs/tags/v0.2.0.zip). The app code matches the signed DMG.
 
-With Xcode installed, run these commands to build and open v0.2.0.
+With Xcode installed, run these commands to build and open the latest version on `main`.
 
 ```sh
-git clone --branch v0.2.0 --depth 1 https://github.com/Dtheme/EchoLens.git
+git clone --branch main --depth 1 https://github.com/Dtheme/EchoLens.git
 cd EchoLens
 ./Scripts/build_app.sh release
 open build/EchoLens.app
